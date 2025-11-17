@@ -9,7 +9,7 @@ export const Navigation = () => {
   const navLinks = [
     { label: "Events", href: "/events" },
     { label: "How it works", href: "/how-it-works" },
-    { label: "For Organizers", href: "/organizers" },
+    { label: "For Organizers", href: "/vendor/auth" },
     { label: "Help", href: "/help" },
   ];
 
@@ -21,7 +21,7 @@ export const Navigation = () => {
           <Link to="/" className="flex items-center gap-2 text-xl font-heading font-bold">
             <Ticket className="h-6 w-6 text-primary" />
             <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-              EventTix
+              bookup
             </span>
           </Link>
 

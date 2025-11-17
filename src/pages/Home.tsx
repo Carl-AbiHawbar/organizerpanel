@@ -129,18 +129,12 @@ export default function Home() {
               </Button>
             </div>
 
-            {/* CTA Buttons */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+            {/* CTA Button */}
+            <div className="flex items-center justify-center pt-4">
               <Link to="/events">
                 <Button size="lg" className="bg-primary hover:bg-primary/90 px-8">
                   <Calendar className="mr-2 h-5 w-5" />
                   Browse Events
-                </Button>
-              </Link>
-              <Link to="/organizers">
-                <Button size="lg" variant="outline" className="px-8">
-                  <Users className="mr-2 h-5 w-5" />
-                  Create an Event
                 </Button>
               </Link>
             </div>
