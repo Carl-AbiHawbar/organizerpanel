@@ -9,6 +9,8 @@ import EventDetail from "./pages/EventDetail";
 import PhoneInput from "./pages/auth/PhoneInput";
 import VendorAuth from "./pages/vendor/VendorAuth";
 import VendorDashboard from "./pages/vendor/VendorDashboard";
+import HowItWorks from "./pages/HowItWorks";
+import Help from "./pages/Help";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +28,8 @@ const App = () => (
           <Route path="/auth/phone" element={<PhoneInput />} />
           <Route path="/vendor/auth" element={<VendorAuth />} />
           <Route path="/vendor/dashboard" element={<VendorDashboard />} />
+          <Route path="/how-it-works" element={<HowItWorks />} />
+          <Route path="/help" element={<Help />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
