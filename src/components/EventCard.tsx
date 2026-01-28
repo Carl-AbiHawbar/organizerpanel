@@ -27,14 +27,14 @@ export const EventCard = ({
   const formattedDate = format(new Date(date), "MMM dd, yyyy");
 
   return (
-    <div className="glass-card rounded-xl overflow-hidden glow-hover group">
+    <div className="bg-card rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-all duration-300 group border border-border">
       <div className="relative h-48 overflow-hidden">
         <img
           src={image}
           alt={title}
           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-card/90 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
       </div>
 
       <div className="p-4 space-y-3">
@@ -46,12 +46,12 @@ export const EventCard = ({
 
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Calendar className="h-4 w-4 text-accent" />
+            <Calendar className="h-4 w-4 text-primary" />
             <span>{formattedDate}</span>
           </div>
 
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <MapPin className="h-4 w-4 text-accent" />
+            <MapPin className="h-4 w-4 text-primary" />
             <span>{venue}, {city}</span>
           </div>
 

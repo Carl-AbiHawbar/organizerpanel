@@ -38,7 +38,8 @@ const App = () => (
           <Route path="/vendor/auth" element={<VendorAuth />} />
           
           {/* Vendor Portal with Sidebar Layout */}
-          <Route path="/vendor" element={<VendorLayout />}>
+          <Route path="/vendor/*" element={<VendorLayout />}>
+            <Route index element={<VendorDashboardContent />} />
             <Route path="dashboard" element={<VendorDashboardContent />} />
             <Route path="events" element={<VendorEvents />} />
             <Route path="events/create" element={<VendorCreateEvent />} />

@@ -61,11 +61,11 @@ export default function VendorLayout() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex">
+    <div className="min-h-screen bg-secondary flex">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          "hidden md:flex flex-col border-r border-border bg-card/50 transition-all duration-300",
+          "hidden md:flex flex-col border-r border-border bg-card transition-all duration-300 shadow-sm",
           sidebarOpen ? "w-64" : "w-20"
         )}
       >
@@ -141,7 +141,7 @@ export default function VendorLayout() {
       </aside>
 
       {/* Mobile Header */}
-      <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-lg border-b border-border">
+      <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-card border-b border-border shadow-sm">
         <div className="flex items-center justify-between p-4">
           <TazakerLogo size="sm" />
           <Button
