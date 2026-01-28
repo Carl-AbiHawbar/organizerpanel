@@ -130,7 +130,7 @@ export function FeaturedCarousel() {
                     </Button>
                   </Link>
                   <Link to={`/events/${event.id}`}>
-                    <Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10">
+                    <Button size="lg" variant="outline" className="bg-transparent border-primary text-white hover:bg-primary/20">
                       Learn More
                     </Button>
                   </Link>
