@@ -153,13 +153,13 @@ export default function VendorOrders() {
             }}
             className="bg-muted/50 rounded-lg p-1"
           >
-            <ToggleGroupItem value="all" className="text-xs px-3 data-[state=on]:bg-background data-[state=on]:shadow-sm">
+            <ToggleGroupItem value="all" className="text-xs px-3 data-[state=on]:bg-primary data-[state=on]:text-white data-[state=on]:shadow-sm">
               All
             </ToggleGroupItem>
-            <ToggleGroupItem value="tier" className="text-xs px-3 data-[state=on]:bg-background data-[state=on]:shadow-sm">
+            <ToggleGroupItem value="tier" className="text-xs px-3 data-[state=on]:bg-primary data-[state=on]:text-white data-[state=on]:shadow-sm">
               By Tier
             </ToggleGroupItem>
-            <ToggleGroupItem value="zone" className="text-xs px-3 data-[state=on]:bg-background data-[state=on]:shadow-sm">
+            <ToggleGroupItem value="zone" className="text-xs px-3 data-[state=on]:bg-primary data-[state=on]:text-white data-[state=on]:shadow-sm">
               By Zone
             </ToggleGroupItem>
           </ToggleGroup>
@@ -260,15 +260,26 @@ export default function VendorOrders() {
                   </tr>
                 ))}
               </tbody>
-              <tfoot>
-                <tr className="bg-muted/30 font-semibold">
-                  <td className="py-3 px-2">Total</td>
-                  <td className="text-right py-3 px-2">{breakdownTotals.orders}</td>
-                  <td className="text-right py-3 px-2">{breakdownTotals.tickets}</td>
-                  <td className="text-right py-3 px-2 text-success">${breakdownTotals.revenue.toLocaleString()}</td>
-                </tr>
-              </tfoot>
             </table>
+          </div>
+          
+          {/* Total Summary Card */}
+          <div className="mt-4 p-4 bg-primary rounded-xl flex items-center justify-between">
+            <span className="font-semibold text-white">Total</span>
+            <div className="flex items-center gap-6">
+              <div className="text-center">
+                <p className="text-white/70 text-xs">Orders</p>
+                <p className="text-white font-bold">{breakdownTotals.orders}</p>
+              </div>
+              <div className="text-center">
+                <p className="text-white/70 text-xs">Tickets</p>
+                <p className="text-white font-bold">{breakdownTotals.tickets}</p>
+              </div>
+              <div className="text-center">
+                <p className="text-white/70 text-xs">Revenue</p>
+                <p className="text-white font-bold text-lg">${breakdownTotals.revenue.toLocaleString()}</p>
+              </div>
+            </div>
           </div>
         </div>
       )}
