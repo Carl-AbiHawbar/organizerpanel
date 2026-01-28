@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest, setOrganizerToken } from "@/services/api";
-import { Building2 } from "lucide-react";
+import { setOrganizerToken } from "@/services/api";
+import { TazakerLogo } from "@/components/TazakerLogo";
 
 export default function VendorAuth() {
   const [loading, setLoading] = useState(false);
@@ -24,14 +24,24 @@ export default function VendorAuth() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (!loginData.email || !loginData.password) {
+      toast({
+        title: "Missing fields",
+        description: "Please fill in all fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
       setLoading(true);
-      const response = await apiRequest<{ token: string }>("/organizers/login", {
-        method: "POST",
-        data: loginData,
-      });
-      setOrganizerToken(response.token);
-      toast({ title: "Login successful" });
+      // Demo mode - simulate successful login
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const demoToken = `demo_${Date.now()}_${btoa(loginData.email)}`;
+      setOrganizerToken(demoToken);
+      localStorage.setItem('organizerEmail', loginData.email);
+      toast({ title: "Login successful", description: "Welcome back!" });
       navigate("/vendor/dashboard");
     } catch (error) {
       toast({
@@ -46,14 +56,34 @@ export default function VendorAuth() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (!signupData.email || !signupData.password || !signupData.organizationName) {
+      toast({
+        title: "Missing fields",
+        description: "Please fill in all fields",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (signupData.password.length < 6) {
+      toast({
+        title: "Password too short",
+        description: "Password must be at least 6 characters",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
       setLoading(true);
-      const response = await apiRequest<{ token: string }>("/organizers/signup", {
-        method: "POST",
-        data: signupData,
-      });
-      setOrganizerToken(response.token);
-      toast({ title: "Account created successfully" });
+      // Demo mode - simulate successful signup
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const demoToken = `demo_${Date.now()}_${btoa(signupData.email)}`;
+      setOrganizerToken(demoToken);
+      localStorage.setItem('organizerEmail', signupData.email);
+      localStorage.setItem('organizerName', signupData.organizationName);
+      toast({ title: "Account created successfully", description: "Welcome to tazaker!" });
       navigate("/vendor/dashboard");
     } catch (error) {
       toast({
@@ -73,8 +103,8 @@ export default function VendorAuth() {
       <section className="pt-32 pb-20 container mx-auto px-4">
         <div className="max-w-md mx-auto">
           <div className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4">
-              <Building2 className="h-8 w-8 text-primary" />
+            <div className="inline-flex items-center justify-center mb-4">
+              <TazakerLogo size="lg" showText={false} />
             </div>
             <h1 className="text-3xl font-heading font-bold mb-2">Vendor Portal</h1>
             <p className="text-muted-foreground">Manage your events and track sales</p>
@@ -167,6 +197,10 @@ export default function VendorAuth() {
                 </form>
               </TabsContent>
             </Tabs>
+            
+            <p className="text-xs text-muted-foreground text-center mt-4">
+              Demo mode - any credentials will work
+            </p>
           </div>
         </div>
       </section>

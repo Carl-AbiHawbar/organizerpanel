@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { Ticket, Facebook, Twitter, Instagram } from "lucide-react";
+import { Facebook, Twitter, Instagram } from "lucide-react";
+import { TazakerLogo } from "@/components/TazakerLogo";
 
 export const Footer = () => {
   const sections = [
@@ -38,12 +39,7 @@ export const Footer = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2 text-xl font-heading font-bold">
-              <Ticket className="h-6 w-6 text-primary" />
-              <span className="text-primary font-bold">
-                tazaker
-              </span>
-            </div>
+            <TazakerLogo size="md" />
             <p className="text-sm text-muted-foreground">
               Discover and book the best events around you. From concerts to workshops, we've got you covered.
             </p>
