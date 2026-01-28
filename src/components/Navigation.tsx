@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Menu, X, Ticket } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { useState } from "react";
+import { TazakerLogo } from "@/components/TazakerLogo";
 
 export const Navigation = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -18,11 +19,8 @@ export const Navigation = () => {
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2 text-xl font-heading font-bold">
-            <Ticket className="h-6 w-6 text-primary" />
-            <span className="text-primary font-bold">
-              tazaker
-            </span>
+          <Link to="/" className="flex items-center">
+            <TazakerLogo size="md" />
           </Link>
 
           {/* Desktop Navigation */}
