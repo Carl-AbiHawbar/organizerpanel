@@ -59,7 +59,7 @@ export default function HowItWorks() {
       <section className="pt-32 pb-12 container mx-auto px-4">
         <div className="max-w-3xl mx-auto text-center">
           <h1 className="text-4xl md:text-5xl font-heading font-bold mb-4">
-            How <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">bookup</span> Works
+            How <span className="text-primary">tazaker</span> Works
           </h1>
           <p className="text-xl text-muted-foreground">
             Simple, secure, and seamless event ticketing for everyone
@@ -136,7 +136,7 @@ export default function HowItWorks() {
       {/* Features */}
       <section className="py-12 container mx-auto px-4">
         <div className="max-w-4xl mx-auto glass-card rounded-2xl p-8">
-          <h2 className="text-2xl font-heading font-bold mb-6 text-center">Why Choose bookup?</h2>
+          <h2 className="text-2xl font-heading font-bold mb-6 text-center">Why Choose tazaker?</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="text-center">
               <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-success/10 mb-3">
