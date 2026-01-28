@@ -40,8 +40,8 @@ export const Footer = () => {
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-xl font-heading font-bold">
               <Ticket className="h-6 w-6 text-primary" />
-              <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-                EventTix
+              <span className="text-primary font-bold">
+                tazaker
               </span>
             </div>
             <p className="text-sm text-muted-foreground">
@@ -81,7 +81,7 @@ export const Footer = () => {
         </div>
 
         <div className="mt-12 pt-8 border-t border-border text-center text-sm text-muted-foreground">
-          <p>&copy; {new Date().getFullYear()} EventTix. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} tazaker. All rights reserved.</p>
         </div>
       </div>
     </footer>

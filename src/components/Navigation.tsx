@@ -20,8 +20,8 @@ export const Navigation = () => {
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2 text-xl font-heading font-bold">
             <Ticket className="h-6 w-6 text-primary" />
-            <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-              bookup
+            <span className="text-primary font-bold">
+              tazaker
             </span>
           </Link>
 

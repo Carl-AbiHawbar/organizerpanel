@@ -61,7 +61,7 @@ export default function Help() {
     },
     {
       question: "How can I contact customer support?",
-      answer: "You can reach us via the contact form below, email us at support@bookup.com, or call our hotline. We're available 24/7 to assist you.",
+      answer: "You can reach us via the contact form below, email us at support@tazaker.com, or call our hotline. We're available 24/7 to assist you.",
     },
   ];
 
@@ -76,7 +76,7 @@ export default function Help() {
             <HelpCircle className="h-8 w-8 text-primary" />
           </div>
           <h1 className="text-4xl md:text-5xl font-heading font-bold mb-4">
-            How Can We <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">Help?</span>
+            How Can We <span className="text-primary">Help?</span>
           </h1>
           <p className="text-xl text-muted-foreground">
             Find answers to common questions or get in touch with our support team
@@ -93,7 +93,7 @@ export default function Help() {
                 <Mail className="h-6 w-6 text-primary" />
               </div>
               <h3 className="font-heading font-bold mb-2">Email Support</h3>
-              <p className="text-sm text-muted-foreground mb-3">support@bookup.com</p>
+              <p className="text-sm text-muted-foreground mb-3">support@tazaker.com</p>
               <p className="text-xs text-muted-foreground">Response within 24 hours</p>
             </div>
 
