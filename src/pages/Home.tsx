@@ -4,7 +4,7 @@ import { EventCard } from "@/components/EventCard";
 import { FeaturedCarousel } from "@/components/FeaturedCarousel";
 import { HeroSection } from "@/components/HeroSection";
 import { Button } from "@/components/ui/button";
-import { Calendar, Shield, ChevronDown } from "lucide-react";
+import { Shield, ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { apiRequest } from "@/services/api";
@@ -115,78 +115,86 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-black">
       <Navigation />
 
-      {/* Hero Section with Gradient Background */}
+      {/* Hero Section - Shotgun style */}
       <HeroSection />
 
-      {/* Featured Carousel Section */}
-      <section className="py-12 -mt-16 relative z-10">
+      {/* Popular Events Section - Dark background continuing from hero */}
+      <section className="bg-black py-16">
+        <div className="container mx-auto px-4">
+          {/* Section heading - Shotgun style */}
+          <div className="flex items-center gap-3 mb-10">
+            <h2 className="font-heading text-2xl md:text-3xl text-white tracking-wide">
+              POPULAR EVENTS IN
+            </h2>
+            <button className="flex items-center gap-2 font-heading text-2xl md:text-3xl text-white tracking-wide hover:text-white/80 transition-colors">
+              <span className="text-2xl">🇱🇧</span>
+              LEBANON
+              <ChevronDown className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* Categories */}
+          <div className="flex flex-wrap gap-3 mb-10">
+            {categories.map((category) => (
+              <Button
+                key={category.key}
+                variant="outline"
+                onClick={() => setSelectedCategory(category.key)}
+                className={`rounded-full border-white/20 ${
+                  selectedCategory === category.key
+                    ? "bg-white text-black hover:bg-white/90"
+                    : "bg-transparent text-white hover:bg-white/10"
+                }`}
+              >
+                {category.label}
+              </Button>
+            ))}
+          </div>
+
+          {/* Events grid */}
+          {loading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div key={i} className="bg-zinc-800 rounded-xl h-80 animate-pulse" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {events.map((event) => (
+                <EventCard key={event.id} {...event} />
+              ))}
+            </div>
+          )}
+
+          {/* View All Cities button - Shotgun style */}
+          <div className="text-center mt-12">
+            <Link to="/events">
+              <Button 
+                variant="outline"
+                className="rounded-full border-white/30 text-white hover:bg-white/10 px-8"
+              >
+                VIEW ALL CITIES
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Transition to light section */}
+      <div className="h-24 bg-gradient-to-b from-black to-background" />
+
+      {/* Featured Carousel Section - Light background */}
+      <section className="bg-background py-12">
         <div className="container mx-auto px-4">
           <FeaturedCarousel />
         </div>
       </section>
 
-      {/* Popular Events Section - Shotgun style heading */}
-      <section className="container mx-auto px-4 py-12">
-        <div className="flex items-center gap-4 mb-8">
-          <h2 className="text-2xl md:text-3xl font-heading">
-            POPULAR EVENTS IN
-          </h2>
-          <button className="flex items-center gap-2 text-2xl md:text-3xl font-heading text-primary">
-            LEBANON
-            <ChevronDown className="h-6 w-6" />
-          </button>
-        </div>
-
-        {/* Categories */}
-        <div className="flex flex-wrap gap-3 mb-8">
-          {categories.map((category) => (
-            <Button
-              key={category.key}
-              variant={selectedCategory === category.key ? "default" : "outline"}
-              onClick={() => setSelectedCategory(category.key)}
-              className={`rounded-full ${
-                selectedCategory === category.key
-                  ? "bg-primary hover:bg-primary/90 text-white"
-                  : "border-border hover:border-primary hover:text-primary"
-              }`}
-            >
-              {category.label}
-            </Button>
-          ))}
-        </div>
-
-        {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
-              <div key={i} className="glass-card rounded-xl h-80 animate-pulse bg-muted" />
-            ))}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {events.map((event) => (
-              <EventCard key={event.id} {...event} />
-            ))}
-          </div>
-        )}
-
-        <div className="text-center mt-12">
-          <Link to="/events">
-            <Button 
-              size="lg" 
-              variant="outline" 
-              className="rounded-full px-8"
-            >
-              {t("section.viewAll").toUpperCase()}
-            </Button>
-          </Link>
-        </div>
-      </section>
-
       {/* Security Banner */}
-      <section className="py-8">
+      <section className="bg-background py-8">
         <div className="container mx-auto px-4">
           <div className="bg-muted/50 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-4">
@@ -195,7 +203,7 @@ export default function Home() {
               </div>
               <div>
                 <h3 className="font-heading text-lg">{t("security.title")}</h3>
-                <p className="text-muted-foreground text-sm font-body">{t("security.description")}</p>
+                <p className="text-muted-foreground text-sm">{t("security.description")}</p>
               </div>
             </div>
             <Link to="/authenticity">
@@ -208,13 +216,13 @@ export default function Home() {
       </section>
 
       {/* CTA Section */}
-      <section className="py-16">
+      <section className="bg-background py-16">
         <div className="container mx-auto px-4">
           <div className="bg-gradient-to-r from-primary to-accent rounded-3xl p-8 md:p-12 text-center text-white">
-            <h2 className="text-3xl md:text-4xl font-heading mb-4">
+            <h2 className="font-heading text-3xl md:text-4xl mb-4">
               {t("cta.title").toUpperCase()}
             </h2>
-            <p className="text-white/80 mb-6 max-w-2xl mx-auto font-body">
+            <p className="text-white/80 mb-6 max-w-2xl mx-auto">
               {t("cta.description")}
             </p>
             <Link to="/vendor/auth">
