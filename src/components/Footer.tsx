@@ -1,171 +1,79 @@
 import { Link } from "react-router-dom";
-import { Facebook, Twitter, Instagram, Youtube, Shield, CreditCard, Smartphone } from "lucide-react";
-import { useLanguage } from "@/contexts/LanguageContext";
+import { Facebook, Instagram, Twitter } from "lucide-react";
 import tazakerIcon from "@/assets/tazaker-icon.jpeg";
 
 export const Footer = () => {
-  const { t } = useLanguage();
-
-  const supportLinks = [
-    { label: "Help Center", href: "/help" },
-    { label: "Contact Us", href: "/contact" },
-    { label: "Report Content", href: "/report" },
-    { label: "Refund Policy", href: "/refunds" },
-  ];
-
-  const aboutLinks = [
-    { label: "About Us", href: "/about" },
-    { label: "How it Works", href: "/how-it-works" },
-    { label: "Careers", href: "/careers" },
-    { label: "Press", href: "/press" },
-    { label: "Terms of Service", href: "/terms" },
-    { label: "Privacy Policy", href: "/privacy" },
-  ];
-
-  const authenticityLinks = [
-    { label: "Ticket Authenticity", href: "/authenticity" },
-    { label: "Buyer Protection", href: "/buyer-protection" },
-    { label: "Secure Payments", href: "/secure-payments" },
-  ];
-
   return (
-    <footer className="bg-black text-white">
-      <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {/* Brand & Socials */}
-          <div className="space-y-6">
-            <Link to="/" className="flex items-center gap-2">
+    <footer className="bg-[#0a0a0a] border-t border-zinc-800/50 py-12">
+      <div className="container mx-auto px-4 lg:px-8">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+          {/* Brand */}
+          <div className="col-span-2 md:col-span-1">
+            <Link to="/" className="flex items-center gap-2 mb-4">
               <img 
                 src={tazakerIcon} 
                 alt="tazaker" 
-                className="h-8 w-8 rounded-lg object-cover"
+                className="h-7 w-7 rounded object-cover"
               />
-              <span className="font-heading text-xl">TAZAKER</span>
+              <span className="font-heading text-[14px] text-white tracking-[0.15em]">
+                TAZAKER
+              </span>
             </Link>
-            <p className="text-sm text-white/60">
-              {t("footer.description")}
+            <p className="text-zinc-500 text-[13px] mb-4">
+              Grab your ticket, make memories.
             </p>
-            
-            {/* Social Links */}
-            <div>
-              <p className="text-sm font-semibold mb-3">{t("footer.joinSocials")}</p>
-              <div className="flex items-center gap-4">
-                <a href="#" className="text-white/60 hover:text-white transition-colors" aria-label="Facebook">
-                  <Facebook className="h-5 w-5" />
-                </a>
-                <a href="#" className="text-white/60 hover:text-white transition-colors" aria-label="Twitter">
-                  <Twitter className="h-5 w-5" />
-                </a>
-                <a href="#" className="text-white/60 hover:text-white transition-colors" aria-label="Instagram">
-                  <Instagram className="h-5 w-5" />
-                </a>
-                <a href="#" className="text-white/60 hover:text-white transition-colors" aria-label="YouTube">
-                  <Youtube className="h-5 w-5" />
-                </a>
-              </div>
+            <div className="flex gap-3">
+              <a href="#" className="text-zinc-500 hover:text-white transition-colors">
+                <Instagram className="h-5 w-5" />
+              </a>
+              <a href="#" className="text-zinc-500 hover:text-white transition-colors">
+                <Facebook className="h-5 w-5" />
+              </a>
+              <a href="#" className="text-zinc-500 hover:text-white transition-colors">
+                <Twitter className="h-5 w-5" />
+              </a>
             </div>
-
-            {/* Organizer CTA */}
-            <Link 
-              to="/vendor/auth"
-              className="inline-block px-4 py-2 border border-white/30 rounded-full text-sm hover:bg-white/10 transition-colors"
-            >
-              {t("nav.imAnOrganizer")} →
-            </Link>
           </div>
 
-          {/* Support */}
-          <div className="space-y-4">
-            <h3 className="font-heading text-base tracking-wide">{t("footer.support").toUpperCase()}</h3>
+          {/* Discover */}
+          <div>
+            <h4 className="text-white text-[13px] font-semibold mb-4">Discover</h4>
             <ul className="space-y-2">
-              {supportLinks.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    to={link.href}
-                    className="text-sm text-white/60 hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
+              <li><Link to="/events" className="text-zinc-500 text-[13px] hover:text-white transition-colors">All events</Link></li>
+              <li><Link to="/cities" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Cities</Link></li>
+              <li><Link to="/artists" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Artists</Link></li>
             </ul>
           </div>
 
-          {/* About */}
-          <div className="space-y-4">
-            <h3 className="font-heading text-base tracking-wide">{t("footer.about").toUpperCase()}</h3>
+          {/* Organizers */}
+          <div>
+            <h4 className="text-white text-[13px] font-semibold mb-4">Organizers</h4>
             <ul className="space-y-2">
-              {aboutLinks.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    to={link.href}
-                    className="text-sm text-white/60 hover:text-white transition-colors"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
+              <li><Link to="/vendor/auth" className="text-zinc-500 text-[13px] hover:text-white transition-colors">List my event</Link></li>
+              <li><Link to="/vendor/auth" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Dashboard</Link></li>
+              <li><a href="#" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Pricing</a></li>
             </ul>
           </div>
 
-          {/* Authenticity */}
-          <div className="space-y-4">
-            <h3 className="font-heading text-base tracking-wide">{t("footer.authenticity").toUpperCase()}</h3>
+          {/* Help */}
+          <div>
+            <h4 className="text-white text-[13px] font-semibold mb-4">Help</h4>
             <ul className="space-y-2">
-              {authenticityLinks.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    to={link.href}
-                    className="text-sm text-white/60 hover:text-white transition-colors flex items-center gap-2"
-                  >
-                    <Shield className="h-4 w-4 text-primary" />
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
+              <li><Link to="/help" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Help Center</Link></li>
+              <li><a href="#" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Contact us</a></li>
+              <li><Link to="/terms" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Terms of Service</Link></li>
+              <li><Link to="/privacy" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Privacy Policy</Link></li>
             </ul>
-
-            {/* Payment Methods */}
-            <div className="pt-4">
-              <p className="text-sm text-white/40 mb-3">{t("footer.acceptedPayments")}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 px-2 py-1 bg-white/10 rounded">
-                  <CreditCard className="h-4 w-4" />
-                  <span className="text-xs">Visa</span>
-                </div>
-                <div className="flex items-center gap-1 px-2 py-1 bg-white/10 rounded">
-                  <CreditCard className="h-4 w-4" />
-                  <span className="text-xs">Mastercard</span>
-                </div>
-                <div className="flex items-center gap-1 px-2 py-1 bg-white/10 rounded">
-                  <Smartphone className="h-4 w-4" />
-                  <span className="text-xs">Areeba</span>
-                </div>
-                <div className="flex items-center gap-1 px-2 py-1 bg-white/10 rounded">
-                  <Smartphone className="h-4 w-4" />
-                  <span className="text-xs">Maliks</span>
-                </div>
-                <div className="flex items-center gap-1 px-2 py-1 bg-white/10 rounded">
-                  <Smartphone className="h-4 w-4" />
-                  <span className="text-xs">Whish</span>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
 
-        {/* Bottom Bar */}
-        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-white/40">
-            &copy; {new Date().getFullYear()} tazaker. All rights reserved.
+        {/* Bottom */}
+        <div className="mt-12 pt-6 border-t border-zinc-800/50 flex flex-col md:flex-row items-center justify-between gap-4">
+          <p className="text-zinc-600 text-[12px]">
+            © {new Date().getFullYear()} tazaker. All rights reserved.
           </p>
-          <div className="flex items-center gap-4 text-xs text-white/40">
-            <span className="flex items-center gap-1">
-              <Shield className="h-4 w-4 text-green-500" />
-              {t("footer.secureTransactions")}
-            </span>
-            <span>•</span>
-            <span>{t("footer.authenticTickets")}</span>
+          <div className="flex items-center gap-4">
+            <span className="text-zinc-600 text-[12px]">🇱🇧 Lebanon</span>
           </div>
         </div>
       </div>

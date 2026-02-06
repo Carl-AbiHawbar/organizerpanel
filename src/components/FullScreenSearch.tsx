@@ -47,14 +47,7 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
 
   if (!isOpen) return null;
 
-  const trendingSearches = [
-    "Techno",
-    "House",
-    "Jazz",
-    "Hip Hop",
-    "Festivals",
-    "Concerts",
-  ];
+  const trendingSearches = ["Techno", "House", "Jazz", "Hip Hop", "Festivals"];
 
   const popularCities = [
     { name: "Beirut", flag: "🇱🇧" },
@@ -64,20 +57,19 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
   ];
 
   return (
-    <div className="fixed inset-0 z-[100] bg-[#0a0a0a] animate-fade-in">
+    <div className="fixed inset-0 z-[100] bg-[#0a0a0a]">
       <div className="h-full flex flex-col">
         {/* Header */}
-        <div className="flex items-center gap-4 px-4 lg:px-8 h-16 border-b border-zinc-800 animate-fade-in" style={{ animationDelay: '0.1s' }}>
+        <div className="flex items-center gap-4 px-4 lg:px-8 h-14 border-b border-zinc-800/50">
           <button
             onClick={onClose}
-            className="p-2 hover:bg-zinc-800 rounded-full transition-all duration-300 text-white hover:rotate-90"
-            aria-label="Close search"
+            className="p-2 text-white hover:bg-zinc-800 rounded-full transition-colors"
           >
             <X className="h-5 w-5" />
           </button>
           
           <form onSubmit={handleSearch} className="flex-1 flex items-center">
-            <div className="flex-1 flex items-center gap-3 bg-zinc-800/80 rounded-full px-4 py-2.5 transition-all duration-300 focus-within:bg-zinc-700/80 focus-within:ring-2 focus-within:ring-primary/50">
+            <div className="flex-1 flex items-center gap-3 bg-[#27272a] rounded-full px-4 py-2">
               <Search className="h-4 w-4 text-zinc-500" />
               <input
                 ref={inputRef}
@@ -90,7 +82,7 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
             {searchQuery && (
               <button
                 type="submit"
-                className="ml-3 p-2.5 bg-white rounded-full text-black hover:bg-zinc-200 transition-all duration-300 hover:scale-110 animate-scale-in"
+                className="ml-3 p-2 bg-white rounded-full text-black hover:bg-zinc-200 transition-colors"
               >
                 <ArrowRight className="h-4 w-4" />
               </button>
@@ -100,23 +92,21 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto px-4 lg:px-8 py-8">
-          <div className="max-w-2xl mx-auto space-y-10">
-            {/* Trending Searches */}
-            <div className="opacity-0 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-              <h3 className="text-[13px] text-zinc-500 uppercase tracking-wide mb-4">
+          <div className="max-w-xl mx-auto space-y-8">
+            {/* Trending */}
+            <div>
+              <h3 className="text-zinc-500 text-[12px] uppercase tracking-wide mb-3">
                 Trending Searches
               </h3>
               <div className="flex flex-wrap gap-2">
-                {trendingSearches.map((term, index) => (
+                {trendingSearches.map((term) => (
                   <button
                     key={term}
                     onClick={() => {
-                      setSearchQuery(term);
                       navigate(`/events?search=${encodeURIComponent(term)}`);
                       onClose();
                     }}
-                    className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-full text-[13px] text-white transition-all duration-300 hover:scale-105 opacity-0 animate-fade-in"
-                    style={{ animationDelay: `${0.3 + index * 0.05}s` }}
+                    className="px-4 py-2 bg-[#27272a] hover:bg-[#3f3f46] rounded-full text-[13px] text-white transition-colors"
                   >
                     {term}
                   </button>
@@ -124,24 +114,23 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
               </div>
             </div>
 
-            {/* Popular Cities */}
-            <div className="opacity-0 animate-fade-in-up" style={{ animationDelay: '0.4s' }}>
-              <h3 className="text-[13px] text-zinc-500 uppercase tracking-wide mb-4">
+            {/* Cities */}
+            <div>
+              <h3 className="text-zinc-500 text-[12px] uppercase tracking-wide mb-3">
                 Popular Cities
               </h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {popularCities.map((city, index) => (
+              <div className="grid grid-cols-2 gap-3">
+                {popularCities.map((city) => (
                   <button
                     key={city.name}
                     onClick={() => {
                       navigate(`/events?city=${encodeURIComponent(city.name)}`);
                       onClose();
                     }}
-                    className="flex items-center gap-3 p-4 bg-zinc-800/50 hover:bg-zinc-800 rounded-xl text-white transition-all duration-300 hover:scale-105 opacity-0 animate-fade-in"
-                    style={{ animationDelay: `${0.5 + index * 0.1}s` }}
+                    className="flex items-center gap-3 p-4 bg-[#18181b] hover:bg-[#27272a] rounded-xl text-white transition-colors"
                   >
                     <span className="text-xl">{city.flag}</span>
-                    <span className="text-[14px] font-medium">{city.name}</span>
+                    <span className="text-[14px]">{city.name}</span>
                   </button>
                 ))}
               </div>
