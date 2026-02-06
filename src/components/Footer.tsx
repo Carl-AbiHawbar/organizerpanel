@@ -1,8 +1,11 @@
 import { Link } from "react-router-dom";
 import { Facebook, Twitter, Instagram, Youtube, Shield, CreditCard, Smartphone } from "lucide-react";
 import { TazakerLogo } from "@/components/TazakerLogo";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export const Footer = () => {
+  const { t } = useLanguage();
+
   const supportLinks = [
     { label: "Help Center", href: "/help" },
     { label: "Contact Us", href: "/contact" },
@@ -33,12 +36,12 @@ export const Footer = () => {
           <div className="space-y-6">
             <TazakerLogo size="lg" inverted />
             <p className="text-sm text-background/70">
-              Your trusted platform for discovering and booking unforgettable events.
+              {t("footer.description")}
             </p>
             
             {/* Social Links */}
             <div>
-              <p className="text-sm font-semibold mb-3">Join us on our socials</p>
+              <p className="text-sm font-semibold mb-3">{t("footer.joinSocials")}</p>
               <div className="flex items-center gap-4">
                 <a href="#" className="text-background/70 hover:text-background transition-colors" aria-label="Facebook">
                   <Facebook className="h-5 w-5" />
@@ -60,13 +63,13 @@ export const Footer = () => {
               to="/vendor/auth"
               className="inline-block px-4 py-2 border border-background/30 rounded-lg text-sm hover:bg-background/10 transition-colors"
             >
-              I'm an Organizer →
+              {t("nav.imAnOrganizer")} →
             </Link>
           </div>
 
           {/* Support */}
           <div className="space-y-4">
-            <h3 className="font-heading font-semibold text-lg">Support</h3>
+            <h3 className="font-heading text-lg">{t("footer.support")}</h3>
             <ul className="space-y-2">
               {supportLinks.map((link) => (
                 <li key={link.href}>
@@ -83,7 +86,7 @@ export const Footer = () => {
 
           {/* About */}
           <div className="space-y-4">
-            <h3 className="font-heading font-semibold text-lg">About</h3>
+            <h3 className="font-heading text-lg">{t("footer.about")}</h3>
             <ul className="space-y-2">
               {aboutLinks.map((link) => (
                 <li key={link.href}>
@@ -100,7 +103,7 @@ export const Footer = () => {
 
           {/* Authenticity */}
           <div className="space-y-4">
-            <h3 className="font-heading font-semibold text-lg">Authenticity</h3>
+            <h3 className="font-heading text-lg">{t("footer.authenticity")}</h3>
             <ul className="space-y-2">
               {authenticityLinks.map((link) => (
                 <li key={link.href}>
@@ -117,8 +120,8 @@ export const Footer = () => {
 
             {/* Payment Methods */}
             <div className="pt-4">
-              <p className="text-sm text-background/50 mb-3">Accepted Payments</p>
-              <div className="flex items-center gap-3">
+              <p className="text-sm text-background/50 mb-3">{t("footer.acceptedPayments")}</p>
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="flex items-center gap-1 px-2 py-1 bg-background/10 rounded">
                   <CreditCard className="h-4 w-4" />
                   <span className="text-xs">Visa</span>
@@ -130,6 +133,14 @@ export const Footer = () => {
                 <div className="flex items-center gap-1 px-2 py-1 bg-background/10 rounded">
                   <Smartphone className="h-4 w-4" />
                   <span className="text-xs">Areeba</span>
+                </div>
+                <div className="flex items-center gap-1 px-2 py-1 bg-background/10 rounded">
+                  <Smartphone className="h-4 w-4" />
+                  <span className="text-xs">Maliks</span>
+                </div>
+                <div className="flex items-center gap-1 px-2 py-1 bg-background/10 rounded">
+                  <Smartphone className="h-4 w-4" />
+                  <span className="text-xs">Whish</span>
                 </div>
               </div>
             </div>
@@ -144,10 +155,10 @@ export const Footer = () => {
           <div className="flex items-center gap-4 text-xs text-background/50">
             <span className="flex items-center gap-1">
               <Shield className="h-4 w-4 text-success" />
-              100% Secure Transactions
+              {t("footer.secureTransactions")}
             </span>
             <span>•</span>
-            <span>Authentic Tickets Guaranteed</span>
+            <span>{t("footer.authenticTickets")}</span>
           </div>
         </div>
       </div>

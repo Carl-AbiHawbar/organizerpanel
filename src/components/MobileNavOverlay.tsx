@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { X, ChevronRight, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TazakerLogo } from "@/components/TazakerLogo";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface MobileNavOverlayProps {
   isOpen: boolean;
@@ -9,12 +11,14 @@ interface MobileNavOverlayProps {
 }
 
 export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => {
+  const { t } = useLanguage();
+
   if (!isOpen) return null;
 
   const navLinks = [
-    { label: "Events", href: "/events" },
-    { label: "How it works", href: "/how-it-works" },
-    { label: "Help", href: "/help" },
+    { label: t("nav.events"), href: "/events" },
+    { label: t("nav.howItWorks"), href: "/how-it-works" },
+    { label: t("nav.help"), href: "/help" },
   ];
 
   return (
@@ -23,13 +27,16 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-4 border-b border-border">
           <TazakerLogo size="md" />
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-muted rounded-full transition-colors"
-            aria-label="Close menu"
-          >
-            <X className="h-6 w-6" />
-          </button>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher />
+            <button
+              onClick={onClose}
+              className="p-2 hover:bg-muted rounded-full transition-colors"
+              aria-label="Close menu"
+            >
+              <X className="h-6 w-6" />
+            </button>
+          </div>
         </div>
 
         {/* Navigation Links */}
@@ -54,7 +61,7 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
           >
             <div className="flex items-center gap-3">
               <Ticket className="h-5 w-5 text-primary" />
-              <span className="text-lg font-medium text-primary">I'm an Organizer</span>
+              <span className="text-lg font-medium text-primary">{t("nav.imAnOrganizer")}</span>
             </div>
             <ChevronRight className="h-5 w-5 text-primary" />
           </Link>
@@ -64,12 +71,12 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
         <div className="p-4 border-t border-border space-y-3">
           <Link to="/auth/phone" onClick={onClose} className="block">
             <Button variant="outline" size="lg" className="w-full h-12 text-base">
-              Login
+              {t("nav.login")}
             </Button>
           </Link>
           <Link to="/auth/phone" onClick={onClose} className="block">
             <Button size="lg" className="w-full h-12 text-base bg-primary hover:bg-primary/90">
-              Sign up
+              {t("nav.signup")}
             </Button>
           </Link>
         </div>
