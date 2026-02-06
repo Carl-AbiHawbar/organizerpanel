@@ -8,8 +8,8 @@ export const HeroSection = () => {
   const { t } = useLanguage();
 
   return (
-    <section className="relative pt-16 min-h-[80vh] flex items-center overflow-hidden">
-      {/* Background Image with Gradient */}
+    <section className="relative min-h-screen flex items-center overflow-hidden">
+      {/* Background Image with Gradient - Full screen like shotgun */}
       <div 
         className="absolute inset-0 bg-cover bg-center bg-no-repeat"
         style={{ 
@@ -17,21 +17,28 @@ export const HeroSection = () => {
         }}
       />
       
-      {/* Overlay for better text readability */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-transparent" />
+      {/* Dark overlay for text readability */}
+      <div className="absolute inset-0 bg-gradient-to-br from-black/40 via-transparent to-black/20" />
       
-      <div className="container mx-auto px-4 py-12 md:py-20 relative z-10">
-        <div className="max-w-2xl">
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white leading-tight mb-6">
-            {t("hero.title1")}<br />
-            <span className="text-primary">{t("hero.title2")}</span> {t("hero.title3")}
+      <div className="container mx-auto px-4 py-20 relative z-10">
+        <div className="max-w-3xl mx-auto text-center md:text-left md:mx-0">
+          {/* Main Heading - Shotgun style uppercase */}
+          <h1 className="text-4xl md:text-6xl lg:text-7xl font-heading text-white leading-[1.1] mb-6">
+            GRAB YOUR TICKET,
+            <br />
+            <span className="text-primary">MAKE MEMORIES</span>
           </h1>
-          <p className="text-white/80 text-lg mb-8 max-w-md">
+          
+          <p className="text-white/70 text-lg md:text-xl mb-8 max-w-lg font-body">
             {t("hero.subtitle")}
           </p>
-          <div className="flex flex-col sm:flex-row gap-4">
+          
+          <div className="flex flex-col sm:flex-row gap-4 justify-center md:justify-start">
             <Link to="/events">
-              <Button size="lg" className="bg-primary hover:bg-primary/90 h-12 px-8">
+              <Button 
+                size="lg" 
+                className="bg-primary hover:bg-primary/90 h-12 px-8 rounded-full text-base font-semibold"
+              >
                 {t("hero.exploreEvents")}
               </Button>
             </Link>
@@ -39,7 +46,7 @@ export const HeroSection = () => {
               <Button 
                 size="lg" 
                 variant="outline" 
-                className="h-12 px-8 border-white/30 text-white hover:bg-white/10 hover:text-white"
+                className="h-12 px-8 rounded-full border-white/30 text-white hover:bg-white/10 hover:text-white"
               >
                 <Ticket className="h-4 w-4 mr-2" />
                 {t("nav.imAnOrganizer")}
@@ -48,6 +55,9 @@ export const HeroSection = () => {
           </div>
         </div>
       </div>
+      
+      {/* Bottom gradient fade to white */}
+      <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-background to-transparent" />
     </section>
   );
 };

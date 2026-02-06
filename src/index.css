@@ -2,6 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* MonumentExtended Font */
+@font-face {
+  font-family: 'MonumentExtended';
+  src: url('/fonts/MonumentExtended-Ultrabold.otf') format('opentype');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
 All colors MUST be HSL.
 */
@@ -64,7 +73,7 @@ All colors MUST be HSL.
   }
 }
 
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@400;600;700&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
 
 @layer base {
   * {
@@ -76,23 +85,28 @@ All colors MUST be HSL.
     font-family: 'Inter', sans-serif;
   }
 
+  /* MonumentExtended for main headings - Shotgun style */
   h1, h2, h3 {
-    font-family: 'Bebas Neue', 'Poppins', sans-serif;
-    font-weight: 400;
-    letter-spacing: 0.02em;
+    font-family: 'MonumentExtended', 'Arial Black', sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
   }
 
   h4, h5, h6 {
-    font-family: 'Poppins', sans-serif;
+    font-family: 'Inter', sans-serif;
     font-weight: 600;
   }
 
   .font-heading {
-    font-family: 'Bebas Neue', 'Poppins', sans-serif;
-    font-weight: 400;
-    letter-spacing: 0.02em;
+    font-family: 'MonumentExtended', 'Arial Black', sans-serif;
+    font-weight: 800;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
+  }
+
+  .font-body {
+    font-family: 'Inter', sans-serif;
   }
 
   .glass-card {
