@@ -2,13 +2,12 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { EventCard } from "@/components/EventCard";
 import { FeaturedCarousel } from "@/components/FeaturedCarousel";
+import { Ticket3D } from "@/components/Ticket3D";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Search, Calendar } from "lucide-react";
+import { Calendar, Shield, Ticket } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { apiRequest } from "@/services/api";
-import { useToast } from "@/hooks/use-toast";
 
 interface Event {
   id: string;
@@ -35,7 +34,6 @@ export default function Home() {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState("All Events");
-  const { toast } = useToast();
 
   useEffect(() => {
     fetchFeaturedEvents();
@@ -119,26 +117,47 @@ export default function Home() {
     <div className="min-h-screen bg-background">
       <Navigation />
 
-      {/* Hero Carousel Section */}
-      <section className="pt-20 pb-8">
-        <div className="container mx-auto px-4">
-          <FeaturedCarousel />
+      {/* Hero Section with 3D Ticket */}
+      <section className="pt-16 bg-gradient-to-b from-foreground via-foreground to-background">
+        <div className="container mx-auto px-4 py-12 md:py-20">
+          <div className="grid md:grid-cols-2 gap-8 items-center">
+            <div className="text-center md:text-left space-y-6">
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white leading-tight">
+                Your Ticket to<br />
+                <span className="text-primary">Unforgettable</span> Events
+              </h1>
+              <p className="text-white/70 text-lg max-w-md mx-auto md:mx-0">
+                Discover concerts, nightlife, workshops and more. Book with confidence on tazaker.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-4 justify-center md:justify-start">
+                <Link to="/events">
+                  <Button size="lg" className="bg-primary hover:bg-primary/90 h-12 px-8">
+                    Explore Events
+                  </Button>
+                </Link>
+                <Link to="/vendor/auth">
+                  <Button 
+                    size="lg" 
+                    variant="outline" 
+                    className="h-12 px-8 border-white/30 text-white hover:bg-white/10 hover:text-white"
+                  >
+                    <Ticket className="h-4 w-4 mr-2" />
+                    I'm an Organizer
+                  </Button>
+                </Link>
+              </div>
+            </div>
+            <div className="hidden md:block">
+              <Ticket3D />
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Search Bar */}
-      <section className="container mx-auto px-4 py-6">
-        <div className="max-w-2xl mx-auto glass-card p-2 rounded-2xl flex flex-col md:flex-row gap-2">
-          <div className="flex-1 relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-            <Input
-              placeholder="Search events, artists, venues..."
-              className="pl-12 bg-background border-0 h-12"
-            />
-          </div>
-          <Button size="lg" className="bg-primary hover:bg-primary/90 h-12 px-8">
-            Search
-          </Button>
+      {/* Featured Carousel Section */}
+      <section className="py-8">
+        <div className="container mx-auto px-4">
+          <FeaturedCarousel />
         </div>
       </section>
 
@@ -152,7 +171,7 @@ export default function Home() {
               onClick={() => setSelectedCategory(category)}
               className={
                 selectedCategory === category
-                  ? "bg-primary hover:bg-primary/90"
+                  ? "bg-primary hover:bg-primary/90 text-white"
                   : "border-border hover:border-primary hover:text-primary"
               }
             >
@@ -197,6 +216,28 @@ export default function Home() {
               View All Events
             </Button>
           </Link>
+        </div>
+      </section>
+
+      {/* Security Banner */}
+      <section className="py-8">
+        <div className="container mx-auto px-4">
+          <div className="bg-muted/50 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="p-3 bg-success/10 rounded-full">
+                <Shield className="h-8 w-8 text-success" />
+              </div>
+              <div>
+                <h3 className="font-heading font-semibold text-lg">100% Secure & Authentic</h3>
+                <p className="text-muted-foreground text-sm">All tickets are verified and transactions are protected</p>
+              </div>
+            </div>
+            <Link to="/authenticity">
+              <Button variant="outline" size="sm">
+                Learn More
+              </Button>
+            </Link>
+          </div>
         </div>
       </section>
 
