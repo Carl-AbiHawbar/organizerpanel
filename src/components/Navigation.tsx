@@ -29,47 +29,47 @@ export const Navigation = () => {
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
           scrolled 
             ? "bg-background border-b border-border" 
-            : "bg-black"
+            : "bg-transparent"
         }`}
       >
-        <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between h-14 gap-4">
-            {/* Logo - Shotgun style */}
+        <div className="container mx-auto px-4 lg:px-6">
+          <div className="flex items-center h-14 gap-6">
+            {/* Logo - exactly like shotgun */}
             <Link to="/" className="flex items-center gap-2 shrink-0">
               <img 
                 src={tazakerIcon} 
                 alt="tazaker" 
-                className="h-7 w-7 rounded-lg object-cover"
+                className="h-6 w-6 rounded object-cover"
               />
-              <span className={`font-heading text-lg tracking-wider ${
+              <span className={`font-heading text-base tracking-[0.2em] ${
                 scrolled ? "text-foreground" : "text-white"
               }`}>
                 TAZAKER
               </span>
             </Link>
 
-            {/* Desktop Search Bar - Shotgun style gray pill */}
-            <div className="hidden md:flex flex-1 max-w-sm mx-4">
+            {/* Desktop Search Bar - shotgun style */}
+            <div className="hidden md:flex flex-1 max-w-md">
               <button
                 onClick={() => setSearchOpen(true)}
-                className={`w-full flex items-center gap-3 px-4 py-2 rounded-full text-sm transition-colors ${
+                className={`w-full flex items-center gap-2 px-4 py-2 rounded-full text-sm transition-colors ${
                   scrolled 
                     ? "bg-muted text-muted-foreground hover:bg-muted/80" 
-                    : "bg-white/10 text-white/60 hover:bg-white/15"
+                    : "bg-zinc-800/80 text-zinc-400 hover:bg-zinc-700/80"
                 }`}
               >
-                <Search className="h-4 w-4" />
-                <span>Search for an event, artist, organizer or city</span>
+                <Search className="h-4 w-4 opacity-60" />
+                <span className="text-left">Search for an event, artist, organizer or city</span>
               </button>
             </div>
 
-            {/* Desktop Navigation - Shotgun style */}
-            <div className="hidden md:flex items-center gap-4">
+            {/* Desktop Navigation - exactly like shotgun */}
+            <div className="hidden md:flex items-center gap-6 ml-auto">
               <button 
-                className={`flex items-center gap-1 text-sm font-medium tracking-wide transition-colors ${
+                className={`flex items-center gap-1 text-sm tracking-wide transition-colors ${
                   scrolled 
-                    ? "text-foreground hover:text-foreground/80" 
-                    : "text-white hover:text-white/80"
+                    ? "text-foreground hover:text-foreground/70" 
+                    : "text-white hover:text-white/70"
                 }`}
               >
                 EXPLORE
@@ -78,14 +78,13 @@ export const Navigation = () => {
               
               <Link
                 to="/vendor/auth"
-                className={`text-sm font-medium tracking-wide transition-colors flex items-center gap-0.5 ${
+                className={`text-sm tracking-wide transition-colors ${
                   scrolled 
-                    ? "text-foreground hover:text-foreground/80" 
-                    : "text-white hover:text-white/80"
+                    ? "text-foreground hover:text-foreground/70" 
+                    : "text-white hover:text-white/70"
                 }`}
               >
-                I'M AN ORGANIZER
-                <span className="text-[10px] relative -top-1">↗</span>
+                I'M AN ORGANIZER<sup className="text-[8px] ml-0.5">↗</sup>
               </Link>
 
               <LanguageSwitcher inverted={!scrolled} />
@@ -93,10 +92,11 @@ export const Navigation = () => {
               <Link to="/auth/phone">
                 <Button 
                   size="sm"
-                  className={`rounded-full px-4 h-8 text-xs font-medium tracking-wide ${
+                  variant="outline"
+                  className={`rounded-sm h-9 px-4 text-xs tracking-wide font-medium ${
                     scrolled 
-                      ? "bg-foreground text-background hover:bg-foreground/90" 
-                      : "bg-white text-black hover:bg-white/90"
+                      ? "border-border text-foreground hover:bg-muted" 
+                      : "border-zinc-600 text-white hover:bg-zinc-800"
                   }`}
                 >
                   LOGIN / SIGN UP
@@ -105,7 +105,7 @@ export const Navigation = () => {
             </div>
 
             {/* Mobile Right Side */}
-            <div className="flex md:hidden items-center gap-1">
+            <div className="flex md:hidden items-center gap-1 ml-auto">
               <button
                 onClick={() => setSearchOpen(true)}
                 className={`p-2 transition-colors ${
@@ -128,10 +128,7 @@ export const Navigation = () => {
         </div>
       </nav>
 
-      {/* Full Screen Search Overlay */}
       <FullScreenSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
-
-      {/* Mobile Navigation Overlay */}
       <MobileNavOverlay isOpen={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
     </>
   );

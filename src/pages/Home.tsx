@@ -24,18 +24,7 @@ interface Event {
 export default function Home() {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState("all");
   const { t } = useLanguage();
-
-  const categories = [
-    { key: "all", label: t("category.all") },
-    { key: "concerts", label: t("category.concerts") },
-    { key: "nightlife", label: t("category.nightlife") },
-    { key: "workshops", label: t("category.workshops") },
-    { key: "sports", label: t("category.sports") },
-    { key: "theater", label: t("category.theater") },
-    { key: "comedy", label: t("category.comedy") },
-  ];
 
   useEffect(() => {
     fetchFeaturedEvents();
@@ -115,66 +104,54 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-black">
+    <div className="min-h-screen bg-[#0a0a0a]">
       <Navigation />
 
-      {/* Hero Section - Shotgun style */}
+      {/* Hero Section */}
       <HeroSection />
 
-      {/* Popular Events Section - Dark background continuing from hero */}
-      <section className="bg-black py-16">
-        <div className="container mx-auto px-4">
-          {/* Section heading - Shotgun style */}
-          <div className="flex items-center gap-3 mb-10">
-            <h2 className="font-heading text-2xl md:text-3xl text-white tracking-wide">
+      {/* Popular Events Section - exactly like shotgun */}
+      <section className="bg-[#0a0a0a] py-16">
+        <div className="container mx-auto px-4 lg:px-6">
+          {/* Section heading - exactly like shotgun */}
+          <div className="flex items-center gap-2 mb-12">
+            <h2 className="font-heading text-xl md:text-2xl text-white tracking-wide">
               POPULAR EVENTS IN
             </h2>
-            <button className="flex items-center gap-2 font-heading text-2xl md:text-3xl text-white tracking-wide hover:text-white/80 transition-colors">
-              <span className="text-2xl">🇱🇧</span>
+            <button className="flex items-center gap-1.5 font-heading text-xl md:text-2xl text-white tracking-wide hover:opacity-80 transition-opacity">
+              <span className="text-xl">🇱🇧</span>
               LEBANON
-              <ChevronDown className="h-5 w-5" />
+              <ChevronDown className="h-4 w-4 mt-0.5" />
             </button>
-          </div>
-
-          {/* Categories */}
-          <div className="flex flex-wrap gap-3 mb-10">
-            {categories.map((category) => (
-              <Button
-                key={category.key}
-                variant="outline"
-                onClick={() => setSelectedCategory(category.key)}
-                className={`rounded-full border-white/20 ${
-                  selectedCategory === category.key
-                    ? "bg-white text-black hover:bg-white/90"
-                    : "bg-transparent text-white hover:bg-white/10"
-                }`}
-              >
-                {category.label}
-              </Button>
-            ))}
           </div>
 
           {/* Events grid */}
           {loading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="bg-zinc-800 rounded-xl h-80 animate-pulse" />
+                <div key={i} className="bg-zinc-900 rounded-xl h-72 animate-pulse" />
               ))}
             </div>
-          ) : (
+          ) : events.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {events.map((event) => (
                 <EventCard key={event.id} {...event} />
               ))}
             </div>
+          ) : (
+            <div className="text-center py-20">
+              <p className="text-zinc-500">
+                No upcoming events in <span className="inline-flex items-center gap-1">🇱🇧 Lebanon</span>
+              </p>
+            </div>
           )}
 
-          {/* View All Cities button - Shotgun style */}
-          <div className="text-center mt-12">
+          {/* View All Cities button - exactly like shotgun */}
+          <div className="text-center mt-16">
             <Link to="/events">
               <Button 
                 variant="outline"
-                className="rounded-full border-white/30 text-white hover:bg-white/10 px-8"
+                className="rounded-sm border-zinc-700 text-white hover:bg-zinc-800 px-6 tracking-wide"
               >
                 VIEW ALL CITIES
               </Button>
@@ -183,31 +160,31 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Transition to light section */}
-      <div className="h-24 bg-gradient-to-b from-black to-background" />
+      {/* Light section transition */}
+      <div className="h-16 bg-gradient-to-b from-[#0a0a0a] to-background" />
 
-      {/* Featured Carousel Section - Light background */}
+      {/* Featured Carousel */}
       <section className="bg-background py-12">
-        <div className="container mx-auto px-4">
+        <div className="container mx-auto px-4 lg:px-6">
           <FeaturedCarousel />
         </div>
       </section>
 
       {/* Security Banner */}
       <section className="bg-background py-8">
-        <div className="container mx-auto px-4">
+        <div className="container mx-auto px-4 lg:px-6">
           <div className="bg-muted/50 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="p-3 bg-success/10 rounded-full">
                 <Shield className="h-8 w-8 text-success" />
               </div>
               <div>
-                <h3 className="font-heading text-lg">{t("security.title")}</h3>
+                <h3 className="font-heading text-base">{t("security.title")}</h3>
                 <p className="text-muted-foreground text-sm">{t("security.description")}</p>
               </div>
             </div>
             <Link to="/authenticity">
-              <Button variant="outline" size="sm" className="rounded-full">
+              <Button variant="outline" size="sm" className="rounded-sm">
                 {t("security.learnMore")}
               </Button>
             </Link>
@@ -217,16 +194,16 @@ export default function Home() {
 
       {/* CTA Section */}
       <section className="bg-background py-16">
-        <div className="container mx-auto px-4">
-          <div className="bg-gradient-to-r from-primary to-accent rounded-3xl p-8 md:p-12 text-center text-white">
-            <h2 className="font-heading text-3xl md:text-4xl mb-4">
-              {t("cta.title").toUpperCase()}
+        <div className="container mx-auto px-4 lg:px-6">
+          <div className="bg-gradient-to-r from-primary to-accent rounded-2xl p-8 md:p-12 text-center text-white">
+            <h2 className="font-heading text-2xl md:text-3xl mb-4">
+              READY TO HOST YOUR OWN EVENT?
             </h2>
-            <p className="text-white/80 mb-6 max-w-2xl mx-auto">
+            <p className="text-white/80 mb-6 max-w-2xl mx-auto text-sm">
               {t("cta.description")}
             </p>
             <Link to="/vendor/auth">
-              <Button size="lg" className="bg-white text-primary hover:bg-white/90 rounded-full px-8">
+              <Button size="lg" className="bg-white text-primary hover:bg-white/90 rounded-sm px-8">
                 {t("cta.button")}
               </Button>
             </Link>
