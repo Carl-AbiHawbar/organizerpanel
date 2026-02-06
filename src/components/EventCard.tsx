@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { MapPin, Heart } from "lucide-react";
+import { Heart } from "lucide-react";
 import { format } from "date-fns";
 
 interface EventCardProps {
@@ -26,9 +26,9 @@ export const EventCard = ({
 
   return (
     <Link to={`/events/${id}`} className="block group">
-      <div className="relative rounded-lg overflow-hidden bg-zinc-900/50">
+      <div className="relative rounded-xl overflow-hidden bg-zinc-900">
         {/* Image */}
-        <div className="relative aspect-[16/10] overflow-hidden">
+        <div className="relative aspect-[4/3] overflow-hidden">
           <img
             src={image}
             alt={title}
@@ -36,35 +36,34 @@ export const EventCard = ({
           />
           
           {/* Date badge - shotgun style */}
-          <div className="absolute top-2 left-2 bg-zinc-900/90 backdrop-blur-sm text-white text-xs px-2 py-1 rounded">
+          <div className="absolute top-3 left-3 bg-black/80 backdrop-blur-sm text-white text-[11px] px-2.5 py-1 rounded-md font-medium">
             {formattedDate}
           </div>
           
           {/* Heart button - shotgun style */}
           <button 
-            className="absolute top-2 right-2 p-1.5 bg-zinc-900/50 backdrop-blur-sm rounded text-white/60 hover:text-white hover:bg-zinc-900/80 transition-colors"
+            className="absolute top-3 right-3 p-2 text-white/70 hover:text-white transition-colors"
             onClick={(e) => {
               e.preventDefault();
             }}
           >
-            <Heart className="h-4 w-4" />
+            <Heart className="h-5 w-5" />
           </button>
         </div>
 
         {/* Info - shotgun style */}
-        <div className="p-3 space-y-1">
-          <h3 className="font-heading text-sm text-white leading-tight line-clamp-2 tracking-wide">
+        <div className="p-4 space-y-1.5">
+          <h3 className="font-heading text-[13px] text-white leading-tight line-clamp-2 tracking-[0.02em]">
             {title.toUpperCase()}
           </h3>
           
-          <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-            <MapPin className="h-3 w-3" />
-            <span className="truncate">{venue}</span>
-          </div>
+          <p className="text-[13px] text-zinc-400 truncate">
+            {venue} • {city}
+          </p>
           
           {startingPrice > 0 && (
-            <p className="text-xs text-zinc-500">
-              From <span className="text-white">${startingPrice}</span>
+            <p className="text-[12px] text-zinc-500">
+              From <span className="text-white font-medium">${startingPrice}</span>
             </p>
           )}
         </div>
