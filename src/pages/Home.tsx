@@ -111,47 +111,59 @@ export default function Home() {
       <HeroSection />
 
       {/* Popular Events Section - exactly like shotgun */}
-      <section className="bg-[#0a0a0a] py-16">
-        <div className="container mx-auto px-4 lg:px-6">
+      <section className="bg-[#0a0a0a] py-20">
+        <div className="container mx-auto px-4 lg:px-8">
           {/* Section heading - exactly like shotgun */}
-          <div className="flex items-center gap-2 mb-12">
-            <h2 className="font-heading text-xl md:text-2xl text-white tracking-wide">
+          <div className="flex items-center gap-3 mb-16">
+            <h2 className="font-heading text-[20px] md:text-[24px] text-white tracking-[0.02em]">
               POPULAR EVENTS IN
             </h2>
-            <button className="flex items-center gap-1.5 font-heading text-xl md:text-2xl text-white tracking-wide hover:opacity-80 transition-opacity">
-              <span className="text-xl">🇱🇧</span>
+            <button className="flex items-center gap-2 font-heading text-[20px] md:text-[24px] text-white tracking-[0.02em] hover:opacity-80 transition-opacity">
+              <img 
+                src="https://flagcdn.com/w40/lb.png" 
+                alt="Lebanon" 
+                className="w-6 h-6 rounded-full object-cover"
+              />
               LEBANON
-              <ChevronDown className="h-4 w-4 mt-0.5" />
+              <ChevronDown className="h-4 w-4" />
             </button>
           </div>
 
           {/* Events grid */}
           {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <div key={i} className="bg-zinc-900 rounded-xl h-72 animate-pulse" />
               ))}
             </div>
           ) : events.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {events.map((event) => (
                 <EventCard key={event.id} {...event} />
               ))}
             </div>
           ) : (
-            <div className="text-center py-20">
-              <p className="text-zinc-500">
-                No upcoming events in <span className="inline-flex items-center gap-1">🇱🇧 Lebanon</span>
+            <div className="text-center py-24">
+              <p className="text-zinc-500 text-[15px]">
+                No upcoming events in{" "}
+                <span className="inline-flex items-center gap-1.5">
+                  <img 
+                    src="https://flagcdn.com/w40/lb.png" 
+                    alt="Lebanon" 
+                    className="w-4 h-4 rounded-full object-cover"
+                  />
+                  Lebanon
+                </span>
               </p>
             </div>
           )}
 
           {/* View All Cities button - exactly like shotgun */}
-          <div className="text-center mt-16">
+          <div className="text-center mt-20">
             <Link to="/events">
               <Button 
                 variant="outline"
-                className="rounded-sm border-zinc-700 text-white hover:bg-zinc-800 px-6 tracking-wide"
+                className="rounded-full h-11 border-zinc-700 text-white bg-transparent hover:bg-zinc-800 hover:text-white px-8 text-[13px] tracking-wide"
               >
                 VIEW ALL CITIES
               </Button>
