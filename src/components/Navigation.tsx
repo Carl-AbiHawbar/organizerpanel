@@ -1,12 +1,12 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Menu, Search, Ticket } from "lucide-react";
+import { Menu, Search, Ticket, ChevronDown } from "lucide-react";
 import { useState, useEffect } from "react";
-import { TazakerLogo } from "@/components/TazakerLogo";
 import { FullScreenSearch } from "@/components/FullScreenSearch";
 import { MobileNavOverlay } from "@/components/MobileNavOverlay";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/contexts/LanguageContext";
+import tazakerIcon from "@/assets/tazaker-icon.jpeg";
 
 export const Navigation = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -16,7 +16,6 @@ export const Navigation = () => {
 
   useEffect(() => {
     const handleScroll = () => {
-      // Single threshold transition - black to white
       setScrolled(window.scrollY > 50);
     };
 
@@ -24,91 +23,93 @@ export const Navigation = () => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const navLinks = [
-    { label: t("nav.events"), href: "/events" },
-    { label: t("nav.howItWorks"), href: "/how-it-works" },
-    { label: t("nav.help"), href: "/help" },
-  ];
-
   const isInverted = !scrolled;
 
   return (
     <>
       <nav 
-        className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-lg border-b transition-all duration-500 ${
+        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
           scrolled 
-            ? "bg-background/95 border-border" 
-            : "bg-transparent border-white/10"
+            ? "bg-background/95 backdrop-blur-lg border-b border-border" 
+            : "bg-transparent"
         }`}
       >
         <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between h-16">
+          <div className="flex items-center justify-between h-16 gap-4">
             {/* Logo */}
-            <Link to="/" className="flex items-center">
-              <TazakerLogo size="md" inverted={isInverted} />
+            <Link to="/" className="flex items-center gap-2 shrink-0">
+              <img 
+                src={tazakerIcon} 
+                alt="tazaker" 
+                className="h-8 w-8 rounded-full object-cover"
+              />
+              <span className={`font-heading text-xl hidden sm:block ${
+                isInverted ? "text-white" : "text-foreground"
+              }`}>
+                TAZAKER
+              </span>
             </Link>
 
-            {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center gap-8">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  to={link.href}
-                  className={`text-sm transition-colors ${
-                    isInverted 
-                      ? "text-white/70 hover:text-white" 
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              ))}
-              <Link
-                to="/vendor/auth"
-                className={`text-sm font-medium transition-colors flex items-center gap-2 ${
+            {/* Desktop Search Bar - Shotgun style */}
+            <div className="hidden md:flex flex-1 max-w-md mx-4">
+              <button
+                onClick={() => setSearchOpen(true)}
+                className={`w-full flex items-center gap-3 px-4 py-2 rounded-full transition-colors ${
                   isInverted 
-                    ? "text-white hover:text-primary" 
-                    : "text-foreground hover:text-primary"
+                    ? "bg-white/10 hover:bg-white/20 text-white/60" 
+                    : "bg-muted hover:bg-muted/80 text-muted-foreground"
                 }`}
               >
-                <Ticket className="h-4 w-4" />
-                {t("nav.imAnOrganizer")}
+                <Search className="h-4 w-4" />
+                <span className="text-sm">{t("nav.search")}</span>
+              </button>
+            </div>
+
+            {/* Desktop Navigation */}
+            <div className="hidden md:flex items-center gap-6">
+              <button 
+                className={`flex items-center gap-1 text-sm font-medium transition-colors ${
+                  isInverted 
+                    ? "text-white/80 hover:text-white" 
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                EXPLORE
+                <ChevronDown className="h-4 w-4" />
+              </button>
+              
+              <Link
+                to="/vendor/auth"
+                className={`text-sm font-medium transition-colors flex items-center gap-1 ${
+                  isInverted 
+                    ? "text-white/80 hover:text-white" 
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t("nav.imAnOrganizer").toUpperCase()}
+                <span className="text-xs">↗</span>
               </Link>
             </div>
 
             {/* Desktop Right Side */}
             <div className="hidden md:flex items-center gap-2">
               <LanguageSwitcher inverted={isInverted} />
-              <button
-                onClick={() => setSearchOpen(true)}
-                className={`p-2 transition-colors ${
-                  isInverted 
-                    ? "text-white/70 hover:text-white" 
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-                aria-label="Search"
-              >
-                <Search className="h-5 w-5" />
-              </button>
               <Link to="/auth/phone">
                 <Button 
-                  variant="ghost" 
                   size="sm"
-                  className={isInverted ? "text-white hover:bg-white/10" : ""}
+                  className={`rounded-full px-4 ${
+                    isInverted 
+                      ? "bg-white text-foreground hover:bg-white/90" 
+                      : "bg-foreground text-background hover:bg-foreground/90"
+                  }`}
                 >
-                  {t("nav.login")}
-                </Button>
-              </Link>
-              <Link to="/auth/phone">
-                <Button size="sm" className="bg-primary hover:bg-primary/90">
-                  {t("nav.signup")}
+                  {t("nav.login").toUpperCase()} / {t("nav.signup").toUpperCase()}
                 </Button>
               </Link>
             </div>
 
             {/* Mobile Right Side */}
             <div className="flex md:hidden items-center gap-1">
-              <LanguageSwitcher inverted={isInverted} />
               <button
                 onClick={() => setSearchOpen(true)}
                 className={`p-2 transition-colors ${
@@ -118,6 +119,7 @@ export const Navigation = () => {
               >
                 <Search className="h-5 w-5" />
               </button>
+              <LanguageSwitcher inverted={isInverted} />
               <button
                 className={`p-2 ${isInverted ? "text-white" : "text-foreground"}`}
                 onClick={() => setMobileMenuOpen(true)}

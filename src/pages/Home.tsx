@@ -3,9 +3,8 @@ import { Footer } from "@/components/Footer";
 import { EventCard } from "@/components/EventCard";
 import { FeaturedCarousel } from "@/components/FeaturedCarousel";
 import { HeroSection } from "@/components/HeroSection";
-import { TicketShowcase } from "@/components/TicketShowcase";
 import { Button } from "@/components/ui/button";
-import { Calendar, Shield } from "lucide-react";
+import { Calendar, Shield, ChevronDown } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { apiRequest } from "@/services/api";
@@ -48,7 +47,6 @@ export default function Home() {
       const data = await apiRequest<Event[]>('/events?featured=true');
       setEvents(data);
     } catch (error) {
-      // Sample data for demonstration
       setEvents([
         {
           id: "1",
@@ -123,49 +121,41 @@ export default function Home() {
       {/* Hero Section with Gradient Background */}
       <HeroSection />
 
-      {/* 3D Ticket Showcase Section */}
-      <TicketShowcase />
-
       {/* Featured Carousel Section */}
-      <section className="py-8">
+      <section className="py-12 -mt-16 relative z-10">
         <div className="container mx-auto px-4">
           <FeaturedCarousel />
         </div>
       </section>
 
-      {/* Categories */}
-      <section className="container mx-auto px-4 py-6">
-        <div className="flex flex-wrap gap-3 justify-center">
+      {/* Popular Events Section - Shotgun style heading */}
+      <section className="container mx-auto px-4 py-12">
+        <div className="flex items-center gap-4 mb-8">
+          <h2 className="text-2xl md:text-3xl font-heading">
+            POPULAR EVENTS IN
+          </h2>
+          <button className="flex items-center gap-2 text-2xl md:text-3xl font-heading text-primary">
+            LEBANON
+            <ChevronDown className="h-6 w-6" />
+          </button>
+        </div>
+
+        {/* Categories */}
+        <div className="flex flex-wrap gap-3 mb-8">
           {categories.map((category) => (
             <Button
               key={category.key}
               variant={selectedCategory === category.key ? "default" : "outline"}
               onClick={() => setSelectedCategory(category.key)}
-              className={
+              className={`rounded-full ${
                 selectedCategory === category.key
                   ? "bg-primary hover:bg-primary/90 text-white"
                   : "border-border hover:border-primary hover:text-primary"
-              }
+              }`}
             >
               {category.label}
             </Button>
           ))}
-        </div>
-      </section>
-
-      {/* Upcoming Events */}
-      <section className="container mx-auto px-4 py-12">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h2 className="text-3xl font-heading mb-2">{t("section.upcomingEvents")}</h2>
-            <p className="text-muted-foreground">{t("section.upcomingEventsDesc")}</p>
-          </div>
-          <Link to="/events">
-            <Button variant="outline" className="hidden md:flex items-center gap-2">
-              <Calendar className="h-4 w-4" />
-              {t("section.viewAll")}
-            </Button>
-          </Link>
         </div>
 
         {loading ? (
@@ -182,10 +172,14 @@ export default function Home() {
           </div>
         )}
 
-        <div className="text-center mt-12 md:hidden">
+        <div className="text-center mt-12">
           <Link to="/events">
-            <Button size="lg" variant="outline">
-              {t("section.viewAll")}
+            <Button 
+              size="lg" 
+              variant="outline" 
+              className="rounded-full px-8"
+            >
+              {t("section.viewAll").toUpperCase()}
             </Button>
           </Link>
         </div>
@@ -201,11 +195,11 @@ export default function Home() {
               </div>
               <div>
                 <h3 className="font-heading text-lg">{t("security.title")}</h3>
-                <p className="text-muted-foreground text-sm">{t("security.description")}</p>
+                <p className="text-muted-foreground text-sm font-body">{t("security.description")}</p>
               </div>
             </div>
             <Link to="/authenticity">
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="rounded-full">
                 {t("security.learnMore")}
               </Button>
             </Link>
@@ -218,13 +212,13 @@ export default function Home() {
         <div className="container mx-auto px-4">
           <div className="bg-gradient-to-r from-primary to-accent rounded-3xl p-8 md:p-12 text-center text-white">
             <h2 className="text-3xl md:text-4xl font-heading mb-4">
-              {t("cta.title")}
+              {t("cta.title").toUpperCase()}
             </h2>
-            <p className="text-white/80 mb-6 max-w-2xl mx-auto">
+            <p className="text-white/80 mb-6 max-w-2xl mx-auto font-body">
               {t("cta.description")}
             </p>
             <Link to="/vendor/auth">
-              <Button size="lg" className="bg-white text-primary hover:bg-white/90">
+              <Button size="lg" className="bg-white text-primary hover:bg-white/90 rounded-full px-8">
                 {t("cta.button")}
               </Button>
             </Link>
