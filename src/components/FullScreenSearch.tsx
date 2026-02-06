@@ -3,6 +3,7 @@ import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface FullScreenSearchProps {
   isOpen: boolean;
@@ -13,6 +14,7 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
   const [searchQuery, setSearchQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (isOpen && inputRef.current) {
@@ -49,12 +51,20 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
 
   if (!isOpen) return null;
 
+  const categories = [
+    { key: "concerts", label: t("category.concerts") },
+    { key: "nightlife", label: t("category.nightlife") },
+    { key: "workshops", label: t("category.workshops") },
+    { key: "sports", label: t("category.sports") },
+    { key: "comedy", label: t("category.comedy") },
+  ];
+
   return (
     <div className="fixed inset-0 z-[100] bg-background/95 backdrop-blur-lg animate-in fade-in duration-200">
       <div className="container mx-auto px-4 h-full flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between py-4 border-b border-border">
-          <span className="text-lg font-heading font-semibold">Search</span>
+          <span className="text-lg font-heading">{t("nav.search").split(",")[0]}</span>
           <button
             onClick={onClose}
             className="p-2 hover:bg-muted rounded-full transition-colors"
@@ -73,7 +83,7 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
                 ref={inputRef}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search events, artists, venues..."
+                placeholder={t("nav.search")}
                 className="pl-16 pr-6 h-16 text-xl bg-muted/50 border-0 rounded-2xl focus-visible:ring-primary"
               />
             </div>
@@ -82,24 +92,24 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
               size="lg"
               className="w-full h-14 text-lg bg-primary hover:bg-primary/90 rounded-xl"
             >
-              Search Events
+              {t("nav.events")}
             </Button>
           </form>
 
           {/* Quick Links */}
           <div className="mt-12 text-center">
-            <p className="text-muted-foreground mb-4">Popular searches</p>
+            <p className="text-muted-foreground mb-4">{t("category.all")}</p>
             <div className="flex flex-wrap gap-2 justify-center">
-              {["Concerts", "Nightlife", "Workshops", "Sports", "Comedy"].map((tag) => (
+              {categories.map((cat) => (
                 <button
-                  key={tag}
+                  key={cat.key}
                   onClick={() => {
-                    navigate(`/events?category=${encodeURIComponent(tag)}`);
+                    navigate(`/events?category=${encodeURIComponent(cat.key)}`);
                     onClose();
                   }}
                   className="px-4 py-2 bg-muted hover:bg-muted/80 rounded-full text-sm transition-colors"
                 >
-                  {tag}
+                  {cat.label}
                 </button>
               ))}
             </div>

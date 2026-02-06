@@ -2,12 +2,14 @@ import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { EventCard } from "@/components/EventCard";
 import { FeaturedCarousel } from "@/components/FeaturedCarousel";
-import { Ticket3D } from "@/components/Ticket3D";
+import { HeroSection } from "@/components/HeroSection";
+import { TicketShowcase } from "@/components/TicketShowcase";
 import { Button } from "@/components/ui/button";
-import { Calendar, Shield, Ticket } from "lucide-react";
+import { Calendar, Shield } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { apiRequest } from "@/services/api";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface Event {
   id: string;
@@ -20,20 +22,21 @@ interface Event {
   organizer: string;
 }
 
-const categories = [
-  "All Events",
-  "Concerts",
-  "Nightlife",
-  "Workshops",
-  "Sports",
-  "Theater",
-  "Comedy",
-];
-
 export default function Home() {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState("All Events");
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const { t } = useLanguage();
+
+  const categories = [
+    { key: "all", label: t("category.all") },
+    { key: "concerts", label: t("category.concerts") },
+    { key: "nightlife", label: t("category.nightlife") },
+    { key: "workshops", label: t("category.workshops") },
+    { key: "sports", label: t("category.sports") },
+    { key: "theater", label: t("category.theater") },
+    { key: "comedy", label: t("category.comedy") },
+  ];
 
   useEffect(() => {
     fetchFeaturedEvents();
@@ -117,42 +120,11 @@ export default function Home() {
     <div className="min-h-screen bg-background">
       <Navigation />
 
-      {/* Hero Section with 3D Ticket */}
-      <section className="pt-16 bg-gradient-to-b from-foreground via-foreground to-background">
-        <div className="container mx-auto px-4 py-12 md:py-20">
-          <div className="grid md:grid-cols-2 gap-8 items-center">
-            <div className="text-center md:text-left space-y-6">
-              <h1 className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold text-white leading-tight">
-                Your Ticket to<br />
-                <span className="text-primary">Unforgettable</span> Events
-              </h1>
-              <p className="text-white/70 text-lg max-w-md mx-auto md:mx-0">
-                Discover concerts, nightlife, workshops and more. Book with confidence on tazaker.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-4 justify-center md:justify-start">
-                <Link to="/events">
-                  <Button size="lg" className="bg-primary hover:bg-primary/90 h-12 px-8">
-                    Explore Events
-                  </Button>
-                </Link>
-                <Link to="/vendor/auth">
-                  <Button 
-                    size="lg" 
-                    variant="outline" 
-                    className="h-12 px-8 border-white/30 text-white hover:bg-white/10 hover:text-white"
-                  >
-                    <Ticket className="h-4 w-4 mr-2" />
-                    I'm an Organizer
-                  </Button>
-                </Link>
-              </div>
-            </div>
-            <div className="hidden md:block">
-              <Ticket3D />
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Hero Section with Gradient Background */}
+      <HeroSection />
+
+      {/* 3D Ticket Showcase Section */}
+      <TicketShowcase />
 
       {/* Featured Carousel Section */}
       <section className="py-8">
@@ -166,16 +138,16 @@ export default function Home() {
         <div className="flex flex-wrap gap-3 justify-center">
           {categories.map((category) => (
             <Button
-              key={category}
-              variant={selectedCategory === category ? "default" : "outline"}
-              onClick={() => setSelectedCategory(category)}
+              key={category.key}
+              variant={selectedCategory === category.key ? "default" : "outline"}
+              onClick={() => setSelectedCategory(category.key)}
               className={
-                selectedCategory === category
+                selectedCategory === category.key
                   ? "bg-primary hover:bg-primary/90 text-white"
                   : "border-border hover:border-primary hover:text-primary"
               }
             >
-              {category}
+              {category.label}
             </Button>
           ))}
         </div>
@@ -185,13 +157,13 @@ export default function Home() {
       <section className="container mx-auto px-4 py-12">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h2 className="text-3xl font-heading font-bold mb-2">Upcoming Events</h2>
-            <p className="text-muted-foreground">Don't miss out on these amazing experiences</p>
+            <h2 className="text-3xl font-heading mb-2">{t("section.upcomingEvents")}</h2>
+            <p className="text-muted-foreground">{t("section.upcomingEventsDesc")}</p>
           </div>
           <Link to="/events">
             <Button variant="outline" className="hidden md:flex items-center gap-2">
               <Calendar className="h-4 w-4" />
-              View All
+              {t("section.viewAll")}
             </Button>
           </Link>
         </div>
@@ -213,7 +185,7 @@ export default function Home() {
         <div className="text-center mt-12 md:hidden">
           <Link to="/events">
             <Button size="lg" variant="outline">
-              View All Events
+              {t("section.viewAll")}
             </Button>
           </Link>
         </div>
@@ -228,13 +200,13 @@ export default function Home() {
                 <Shield className="h-8 w-8 text-success" />
               </div>
               <div>
-                <h3 className="font-heading font-semibold text-lg">100% Secure & Authentic</h3>
-                <p className="text-muted-foreground text-sm">All tickets are verified and transactions are protected</p>
+                <h3 className="font-heading text-lg">{t("security.title")}</h3>
+                <p className="text-muted-foreground text-sm">{t("security.description")}</p>
               </div>
             </div>
             <Link to="/authenticity">
               <Button variant="outline" size="sm">
-                Learn More
+                {t("security.learnMore")}
               </Button>
             </Link>
           </div>
@@ -245,15 +217,15 @@ export default function Home() {
       <section className="py-16">
         <div className="container mx-auto px-4">
           <div className="bg-gradient-to-r from-primary to-accent rounded-3xl p-8 md:p-12 text-center text-white">
-            <h2 className="text-3xl md:text-4xl font-heading font-bold mb-4">
-              Ready to host your own event?
+            <h2 className="text-3xl md:text-4xl font-heading mb-4">
+              {t("cta.title")}
             </h2>
             <p className="text-white/80 mb-6 max-w-2xl mx-auto">
-              Join thousands of organizers who trust tazaker to manage their events and ticket sales.
+              {t("cta.description")}
             </p>
             <Link to="/vendor/auth">
               <Button size="lg" className="bg-white text-primary hover:bg-white/90">
-                Start Selling Tickets
+                {t("cta.button")}
               </Button>
             </Link>
           </div>

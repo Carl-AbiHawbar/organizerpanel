@@ -5,23 +5,19 @@ import { useState, useEffect } from "react";
 import { TazakerLogo } from "@/components/TazakerLogo";
 import { FullScreenSearch } from "@/components/FullScreenSearch";
 import { MobileNavOverlay } from "@/components/MobileNavOverlay";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export const Navigation = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const { t } = useLanguage();
 
   useEffect(() => {
     const handleScroll = () => {
-      const scrollY = window.scrollY;
-      const threshold = 100;
-      
-      setScrolled(scrollY > 10);
-      
-      // Calculate scroll progress for gradient (0 to 1)
-      const progress = Math.min(scrollY / threshold, 1);
-      setScrollProgress(progress);
+      // Single threshold transition - black to white
+      setScrolled(window.scrollY > 50);
     };
 
     window.addEventListener("scroll", handleScroll);
@@ -29,33 +25,27 @@ export const Navigation = () => {
   }, []);
 
   const navLinks = [
-    { label: "Events", href: "/events" },
-    { label: "How it works", href: "/how-it-works" },
-    { label: "Help", href: "/help" },
+    { label: t("nav.events"), href: "/events" },
+    { label: t("nav.howItWorks"), href: "/how-it-works" },
+    { label: t("nav.help"), href: "/help" },
   ];
 
-  // Dynamic background based on scroll
-  const navBackground = scrollProgress < 1 
-    ? `rgba(0, 0, 0, ${0.9 - scrollProgress * 0.9})`
-    : "rgba(255, 255, 255, 0.95)";
-  
-  const textColorClass = scrollProgress < 0.5 ? "text-white" : "text-foreground";
-  const mutedTextClass = scrollProgress < 0.5 ? "text-white/70" : "text-muted-foreground";
+  const isInverted = !scrolled;
 
   return (
     <>
       <nav 
-        className="fixed top-0 left-0 right-0 z-50 backdrop-blur-lg border-b transition-all duration-300"
-        style={{ 
-          backgroundColor: navBackground,
-          borderColor: scrollProgress < 0.5 ? "rgba(255,255,255,0.1)" : "hsl(var(--border))"
-        }}
+        className={`fixed top-0 left-0 right-0 z-50 backdrop-blur-lg border-b transition-all duration-500 ${
+          scrolled 
+            ? "bg-background/95 border-border" 
+            : "bg-transparent border-white/10"
+        }`}
       >
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between h-16">
             {/* Logo */}
             <Link to="/" className="flex items-center">
-              <TazakerLogo size="md" inverted={scrollProgress < 0.5} />
+              <TazakerLogo size="md" inverted={isInverted} />
             </Link>
 
             {/* Desktop Navigation */}
@@ -64,25 +54,38 @@ export const Navigation = () => {
                 <Link
                   key={link.href}
                   to={link.href}
-                  className={`text-sm ${mutedTextClass} hover:${textColorClass} transition-colors`}
+                  className={`text-sm transition-colors ${
+                    isInverted 
+                      ? "text-white/70 hover:text-white" 
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
                 >
                   {link.label}
                 </Link>
               ))}
               <Link
                 to="/vendor/auth"
-                className={`text-sm font-medium ${textColorClass} hover:text-primary transition-colors flex items-center gap-2`}
+                className={`text-sm font-medium transition-colors flex items-center gap-2 ${
+                  isInverted 
+                    ? "text-white hover:text-primary" 
+                    : "text-foreground hover:text-primary"
+                }`}
               >
                 <Ticket className="h-4 w-4" />
-                I'm an Organizer
+                {t("nav.imAnOrganizer")}
               </Link>
             </div>
 
             {/* Desktop Right Side */}
-            <div className="hidden md:flex items-center gap-4">
+            <div className="hidden md:flex items-center gap-2">
+              <LanguageSwitcher inverted={isInverted} />
               <button
                 onClick={() => setSearchOpen(true)}
-                className={`p-2 ${mutedTextClass} hover:${textColorClass} transition-colors`}
+                className={`p-2 transition-colors ${
+                  isInverted 
+                    ? "text-white/70 hover:text-white" 
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
                 aria-label="Search"
               >
                 <Search className="h-5 w-5" />
@@ -91,29 +94,32 @@ export const Navigation = () => {
                 <Button 
                   variant="ghost" 
                   size="sm"
-                  className={scrollProgress < 0.5 ? "text-white hover:bg-white/10" : ""}
+                  className={isInverted ? "text-white hover:bg-white/10" : ""}
                 >
-                  Login
+                  {t("nav.login")}
                 </Button>
               </Link>
               <Link to="/auth/phone">
                 <Button size="sm" className="bg-primary hover:bg-primary/90">
-                  Sign up
+                  {t("nav.signup")}
                 </Button>
               </Link>
             </div>
 
             {/* Mobile Right Side */}
-            <div className="flex md:hidden items-center gap-2">
+            <div className="flex md:hidden items-center gap-1">
+              <LanguageSwitcher inverted={isInverted} />
               <button
                 onClick={() => setSearchOpen(true)}
-                className={`p-2 ${textColorClass} transition-colors`}
+                className={`p-2 transition-colors ${
+                  isInverted ? "text-white" : "text-foreground"
+                }`}
                 aria-label="Search"
               >
                 <Search className="h-5 w-5" />
               </button>
               <button
-                className={`p-2 ${textColorClass}`}
+                className={`p-2 ${isInverted ? "text-white" : "text-foreground"}`}
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Open menu"
               >

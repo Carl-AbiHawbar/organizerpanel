@@ -64,7 +64,7 @@ All colors MUST be HSL.
   }
 }
 
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Poppins:wght@400;600;700&family=Inter:wght@400;500;600&display=swap');
 
 @layer base {
   * {
@@ -76,9 +76,23 @@ All colors MUST be HSL.
     font-family: 'Inter', sans-serif;
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  h1, h2, h3 {
+    font-family: 'Bebas Neue', 'Poppins', sans-serif;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  h4, h5, h6 {
     font-family: 'Poppins', sans-serif;
     font-weight: 600;
+  }
+
+  .font-heading {
+    font-family: 'Bebas Neue', 'Poppins', sans-serif;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
   }
 
   .glass-card {
@@ -94,5 +108,14 @@ All colors MUST be HSL.
   .glow-hover:hover {
     box-shadow: var(--shadow-glow);
     transform: translateY(-2px);
+  }
+
+  /* RTL Support */
+  [dir="rtl"] {
+    text-align: right;
+  }
+
+  [dir="rtl"] .flex-row {
+    flex-direction: row-reverse;
   }
 }

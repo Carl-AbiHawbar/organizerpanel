@@ -1,0 +1,61 @@
+import { Globe } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { cn } from "@/lib/utils";
+
+interface LanguageSwitcherProps {
+  inverted?: boolean;
+}
+
+const languages = [
+  { code: "en" as const, label: "English", flag: "🇺🇸" },
+  { code: "ar" as const, label: "العربية", flag: "🇱🇧" },
+  { code: "fr" as const, label: "Français", flag: "🇫🇷" },
+];
+
+export const LanguageSwitcher = ({ inverted = false }: LanguageSwitcherProps) => {
+  const { language, setLanguage } = useLanguage();
+  const currentLang = languages.find((l) => l.code === language);
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          className={cn(
+            "flex items-center gap-1.5 p-2 rounded-md transition-colors",
+            inverted
+              ? "text-white/80 hover:text-white hover:bg-white/10"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted"
+          )}
+          aria-label="Select language"
+        >
+          <Globe className="h-4 w-4" />
+          <span className="text-sm font-medium uppercase">{language}</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-[140px]">
+        {languages.map((lang) => (
+          <DropdownMenuItem
+            key={lang.code}
+            onClick={() => setLanguage(lang.code)}
+            className={cn(
+              "flex items-center gap-2 cursor-pointer",
+              language === lang.code && "bg-muted"
+            )}
+          >
+            <span className="text-base">{lang.flag}</span>
+            <span className="flex-1">{lang.label}</span>
+            {language === lang.code && (
+              <span className="text-primary text-xs">✓</span>
+            )}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
