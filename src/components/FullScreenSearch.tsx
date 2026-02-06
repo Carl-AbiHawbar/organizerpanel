@@ -1,9 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, X } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { Search, X, ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useLanguage } from "@/contexts/LanguageContext";
 
 interface FullScreenSearchProps {
   isOpen: boolean;
@@ -14,11 +11,10 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
   const [searchQuery, setSearchQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
-  const { t } = useLanguage();
 
   useEffect(() => {
     if (isOpen && inputRef.current) {
-      inputRef.current.focus();
+      setTimeout(() => inputRef.current?.focus(), 100);
     }
   }, [isOpen]);
 
@@ -51,67 +47,102 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
 
   if (!isOpen) return null;
 
-  const categories = [
-    { key: "concerts", label: t("category.concerts") },
-    { key: "nightlife", label: t("category.nightlife") },
-    { key: "workshops", label: t("category.workshops") },
-    { key: "sports", label: t("category.sports") },
-    { key: "comedy", label: t("category.comedy") },
+  const trendingSearches = [
+    "Techno",
+    "House",
+    "Jazz",
+    "Hip Hop",
+    "Festivals",
+    "Concerts",
+  ];
+
+  const popularCities = [
+    { name: "Beirut", flag: "🇱🇧" },
+    { name: "Paris", flag: "🇫🇷" },
+    { name: "London", flag: "🇬🇧" },
+    { name: "Berlin", flag: "🇩🇪" },
   ];
 
   return (
-    <div className="fixed inset-0 z-[100] bg-background/95 backdrop-blur-lg animate-in fade-in duration-200">
-      <div className="container mx-auto px-4 h-full flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between py-4 border-b border-border">
-          <span className="text-lg font-heading">{t("nav.search").split(",")[0]}</span>
+    <div className="fixed inset-0 z-[100] bg-[#0a0a0a] animate-in fade-in duration-200">
+      <div className="h-full flex flex-col">
+        {/* Header - exactly like shotgun */}
+        <div className="flex items-center gap-4 px-4 lg:px-8 h-16 border-b border-zinc-800">
           <button
             onClick={onClose}
-            className="p-2 hover:bg-muted rounded-full transition-colors"
+            className="p-2 hover:bg-zinc-800 rounded-full transition-colors text-white"
             aria-label="Close search"
           >
-            <X className="h-6 w-6" />
+            <X className="h-5 w-5" />
           </button>
-        </div>
-
-        {/* Search Form */}
-        <div className="flex-1 flex flex-col items-center justify-center -mt-20">
-          <form onSubmit={handleSearch} className="w-full max-w-2xl space-y-6">
-            <div className="relative">
-              <Search className="absolute left-6 top-1/2 -translate-y-1/2 h-6 w-6 text-muted-foreground" />
-              <Input
+          
+          <form onSubmit={handleSearch} className="flex-1 flex items-center">
+            <div className="flex-1 flex items-center gap-3 bg-zinc-800/80 rounded-full px-4 py-2.5">
+              <Search className="h-4 w-4 text-zinc-500" />
+              <input
                 ref={inputRef}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t("nav.search")}
-                className="pl-16 pr-6 h-16 text-xl bg-muted/50 border-0 rounded-2xl focus-visible:ring-primary"
+                placeholder="Search for an event, artist, organizer or city"
+                className="flex-1 bg-transparent text-white text-[14px] placeholder:text-zinc-500 focus:outline-none"
               />
             </div>
-            <Button
-              type="submit"
-              size="lg"
-              className="w-full h-14 text-lg bg-primary hover:bg-primary/90 rounded-xl"
-            >
-              {t("nav.events")}
-            </Button>
+            {searchQuery && (
+              <button
+                type="submit"
+                className="ml-3 p-2.5 bg-white rounded-full text-black hover:bg-zinc-200 transition-colors"
+              >
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
           </form>
+        </div>
 
-          {/* Quick Links */}
-          <div className="mt-12 text-center">
-            <p className="text-muted-foreground mb-4">{t("category.all")}</p>
-            <div className="flex flex-wrap gap-2 justify-center">
-              {categories.map((cat) => (
-                <button
-                  key={cat.key}
-                  onClick={() => {
-                    navigate(`/events?category=${encodeURIComponent(cat.key)}`);
-                    onClose();
-                  }}
-                  className="px-4 py-2 bg-muted hover:bg-muted/80 rounded-full text-sm transition-colors"
-                >
-                  {cat.label}
-                </button>
-              ))}
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto px-4 lg:px-8 py-8">
+          <div className="max-w-2xl mx-auto space-y-10">
+            {/* Trending Searches */}
+            <div>
+              <h3 className="text-[13px] text-zinc-500 uppercase tracking-wide mb-4">
+                Trending Searches
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {trendingSearches.map((term) => (
+                  <button
+                    key={term}
+                    onClick={() => {
+                      setSearchQuery(term);
+                      navigate(`/events?search=${encodeURIComponent(term)}`);
+                      onClose();
+                    }}
+                    className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-full text-[13px] text-white transition-colors"
+                  >
+                    {term}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Popular Cities */}
+            <div>
+              <h3 className="text-[13px] text-zinc-500 uppercase tracking-wide mb-4">
+                Popular Cities
+              </h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {popularCities.map((city) => (
+                  <button
+                    key={city.name}
+                    onClick={() => {
+                      navigate(`/events?city=${encodeURIComponent(city.name)}`);
+                      onClose();
+                    }}
+                    className="flex items-center gap-3 p-4 bg-zinc-800/50 hover:bg-zinc-800 rounded-xl text-white transition-colors"
+                  >
+                    <span className="text-xl">{city.flag}</span>
+                    <span className="text-[14px] font-medium">{city.name}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </div>

@@ -172,31 +172,30 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Light section transition */}
-      <div className="h-16 bg-gradient-to-b from-[#0a0a0a] to-background" />
-
+      {/* Keep dark background throughout - no light section */}
+      
       {/* Featured Carousel */}
-      <section className="bg-background py-12">
-        <div className="container mx-auto px-4 lg:px-6">
+      <section className="bg-[#0a0a0a] py-16 border-t border-zinc-800/50">
+        <div className="container mx-auto px-4 lg:px-8">
           <FeaturedCarousel />
         </div>
       </section>
 
-      {/* Security Banner */}
-      <section className="bg-background py-8">
-        <div className="container mx-auto px-4 lg:px-6">
-          <div className="bg-muted/50 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-4">
+      {/* Security Banner - dark theme */}
+      <section className="bg-[#0a0a0a] py-8">
+        <div className="container mx-auto px-4 lg:px-8">
+          <div className="bg-zinc-900 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="p-3 bg-success/10 rounded-full">
-                <Shield className="h-8 w-8 text-success" />
+              <div className="p-3 bg-emerald-500/10 rounded-full">
+                <Shield className="h-8 w-8 text-emerald-500" />
               </div>
               <div>
-                <h3 className="font-heading text-base">{t("security.title")}</h3>
-                <p className="text-muted-foreground text-sm">{t("security.description")}</p>
+                <h3 className="font-heading text-[14px] text-white">{t("security.title")}</h3>
+                <p className="text-zinc-400 text-[13px]">{t("security.description")}</p>
               </div>
             </div>
             <Link to="/authenticity">
-              <Button variant="outline" size="sm" className="rounded-sm">
+              <Button variant="outline" size="sm" className="rounded-full border-zinc-700 text-white bg-transparent hover:bg-zinc-800 hover:text-white">
                 {t("security.learnMore")}
               </Button>
             </Link>
@@ -204,18 +203,18 @@ export default function Home() {
         </div>
       </section>
 
-      {/* CTA Section */}
-      <section className="bg-background py-16">
-        <div className="container mx-auto px-4 lg:px-6">
-          <div className="bg-gradient-to-r from-primary to-accent rounded-2xl p-8 md:p-12 text-center text-white">
-            <h2 className="font-heading text-2xl md:text-3xl mb-4">
+      {/* CTA Section - dark theme */}
+      <section className="bg-[#0a0a0a] py-16">
+        <div className="container mx-auto px-4 lg:px-8">
+          <div className="bg-gradient-to-r from-primary to-accent rounded-2xl p-8 md:p-12 text-center">
+            <h2 className="font-heading text-[22px] md:text-[26px] mb-4 text-white">
               READY TO HOST YOUR OWN EVENT?
             </h2>
-            <p className="text-white/80 mb-6 max-w-2xl mx-auto text-sm">
+            <p className="text-white/70 mb-6 max-w-2xl mx-auto text-[14px]">
               {t("cta.description")}
             </p>
             <Link to="/vendor/auth">
-              <Button size="lg" className="bg-white text-primary hover:bg-white/90 rounded-sm px-8">
+              <Button size="lg" className="bg-white text-zinc-900 hover:bg-zinc-100 rounded-full px-8 h-12 text-[13px] font-medium">
                 {t("cta.button")}
               </Button>
             </Link>
