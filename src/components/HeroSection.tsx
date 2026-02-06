@@ -2,18 +2,19 @@ import heroGradient from "@/assets/hero-gradient.jpeg";
 
 export const HeroSection = () => {
   return (
-    <section className="relative min-h-[75vh] bg-[#0a0a0a] overflow-hidden">
-      {/* Gradient on top-left corner - exactly like shotgun, extends behind nav */}
-      <img 
-        src={heroGradient}
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute -left-20 -top-20 z-0 w-[60vw] max-w-[900px] h-auto"
-        style={{ 
-          opacity: 0.9,
-          transform: 'rotate(-5deg)',
-        }}
-      />
+    <section className="relative min-h-[75vh] bg-[#0a0a0a] overflow-visible">
+      {/* Gradient on top-left corner - exactly like shotgun, full visibility */}
+      <div className="absolute left-0 top-0 w-[50vw] max-w-[700px] h-auto z-0 pointer-events-none">
+        <img 
+          src={heroGradient}
+          alt=""
+          aria-hidden="true"
+          className="w-full h-auto object-contain"
+          style={{ 
+            opacity: 0.85,
+          }}
+        />
+      </div>
       
       {/* Content container */}
       <div className="relative z-10 container mx-auto px-4 lg:px-8 pt-24 lg:pt-28">
