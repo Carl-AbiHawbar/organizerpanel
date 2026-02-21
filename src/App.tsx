@@ -16,9 +16,13 @@ import VendorEventDetail from "./pages/vendor/VendorEventDetail";
 import VendorCreateEvent from "./pages/vendor/VendorCreateEvent";
 import VendorOrders from "./pages/vendor/VendorOrders";
 import VendorAttendees from "./pages/vendor/VendorAttendees";
+import VendorCheckin from "./pages/vendor/VendorCheckin";
+import VendorPR from "./pages/vendor/VendorPR";
 import VendorAnalytics from "./pages/vendor/VendorAnalytics";
-import VendorPayouts from "./pages/vendor/VendorPayouts";
+import VendorFinance from "./pages/vendor/VendorFinance";
+import VendorUsers from "./pages/vendor/VendorUsers";
 import VendorSettings from "./pages/vendor/VendorSettings";
+import VendorAuditLog from "./pages/vendor/VendorAuditLog";
 import HowItWorks from "./pages/HowItWorks";
 import Help from "./pages/Help";
 import NotFound from "./pages/NotFound";
@@ -48,14 +52,17 @@ const App = () => (
               <Route path="events/:id" element={<VendorEventDetail />} />
               <Route path="orders" element={<VendorOrders />} />
               <Route path="attendees" element={<VendorAttendees />} />
+              <Route path="checkin" element={<VendorCheckin />} />
+              <Route path="pr" element={<VendorPR />} />
               <Route path="analytics" element={<VendorAnalytics />} />
-              <Route path="payouts" element={<VendorPayouts />} />
+              <Route path="finance" element={<VendorFinance />} />
+              <Route path="users" element={<VendorUsers />} />
               <Route path="settings" element={<VendorSettings />} />
+              <Route path="audit-log" element={<VendorAuditLog />} />
             </Route>
             
             <Route path="/how-it-works" element={<HowItWorks />} />
             <Route path="/help" element={<Help />} />
-            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
