@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Calendar, MapPin } from "lucide-react";
+import heroGradient from "@/assets/hero-gradient.jpeg";
 
 interface FeaturedEvent {
   id: string;
@@ -87,6 +88,15 @@ export function FeaturedCarousel() {
       onMouseEnter={() => setIsAutoPlaying(false)}
       onMouseLeave={() => setIsAutoPlaying(true)}
     >
+      {/* Hero gradient overlay — top-left, sits above slides */}
+      <div className="absolute left-0 top-0 w-[60vw] max-w-[700px] h-auto z-20 pointer-events-none">
+        <img
+          src={heroGradient}
+          alt=""
+          aria-hidden="true"
+          className="w-full h-auto object-contain opacity-70 mix-blend-screen"
+        />
+      </div>
       {/* Slides */}
       <div
         className="flex transition-transform duration-700 ease-out h-full"
