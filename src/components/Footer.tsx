@@ -1,79 +1,69 @@
 import { Link } from "react-router-dom";
-import { Facebook, Instagram, Twitter } from "lucide-react";
-import tazakerIcon from "@/assets/tazaker-icon.jpeg";
+import { Instagram, Facebook, Twitter } from "lucide-react";
 
 export const Footer = () => {
   return (
-    <footer className="bg-[#0a0a0a] border-t border-zinc-800/50 py-12">
+    <footer className="bg-[#0a0a0a] border-t border-zinc-800/30 py-14">
       <div className="container mx-auto px-4 lg:px-8">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-          {/* Brand */}
-          <div className="col-span-2 md:col-span-1">
-            <Link to="/" className="flex items-center gap-2 mb-4">
-              <img 
-                src={tazakerIcon} 
-                alt="tazaker" 
-                className="h-7 w-7 rounded object-cover"
-              />
-              <span className="font-heading text-[14px] text-white tracking-[0.15em]">
-                TAZAKER
-              </span>
-            </Link>
-            <p className="text-zinc-500 text-[13px] mb-4">
-              Grab your ticket, make memories.
-            </p>
+          {/* Support */}
+          <div>
+            <h4 className="text-white text-[13px] font-semibold mb-4">Support</h4>
+            <ul className="space-y-2.5">
+              <li><Link to="/help" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Help Center</Link></li>
+              <li><a href="#" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Contact Us</a></li>
+              <li><a href="#" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Report Content</a></li>
+              <li><a href="#" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Refunds</a></li>
+            </ul>
+          </div>
+
+          {/* About */}
+          <div>
+            <h4 className="text-white text-[13px] font-semibold mb-4">About</h4>
+            <ul className="space-y-2.5">
+              <li><Link to="/events" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">All events</Link></li>
+              <li><Link to="/vendor/auth" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">I'm an Organizer</Link></li>
+              <li><Link to="/terms" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Terms of Service</Link></li>
+              <li><Link to="/privacy" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Privacy Policy</Link></li>
+            </ul>
+          </div>
+
+          {/* Authenticity */}
+          <div>
+            <h4 className="text-white text-[13px] font-semibold mb-4">Authenticity</h4>
+            <ul className="space-y-2.5">
+              <li className="text-zinc-500 text-[13px] font-light flex items-center gap-2">
+                <span className="w-5 h-5 rounded bg-zinc-800 flex items-center justify-center text-[10px]">V</span> Visa
+              </li>
+              <li className="text-zinc-500 text-[13px] font-light flex items-center gap-2">
+                <span className="w-5 h-5 rounded bg-zinc-800 flex items-center justify-center text-[10px]">M</span> Mastercard
+              </li>
+              <li className="text-zinc-500 text-[13px] font-light flex items-center gap-2">
+                <span className="w-5 h-5 rounded bg-zinc-800 flex items-center justify-center text-[10px]">A</span> Areeba
+              </li>
+              <li className="text-zinc-500 text-[13px] font-light flex items-center gap-2">
+                <span className="w-5 h-5 rounded bg-zinc-800 flex items-center justify-center text-[10px]">W</span> Whish
+              </li>
+            </ul>
+          </div>
+
+          {/* Socials */}
+          <div>
+            <h4 className="text-white text-[13px] font-semibold mb-4">Join us on our socials</h4>
             <div className="flex gap-3">
-              <a href="#" className="text-zinc-500 hover:text-white transition-colors">
-                <Instagram className="h-5 w-5" />
+              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:bg-white/10 transition-all">
+                <Instagram className="h-4 w-4" />
               </a>
-              <a href="#" className="text-zinc-500 hover:text-white transition-colors">
-                <Facebook className="h-5 w-5" />
+              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:bg-white/10 transition-all">
+                <Facebook className="h-4 w-4" />
               </a>
-              <a href="#" className="text-zinc-500 hover:text-white transition-colors">
-                <Twitter className="h-5 w-5" />
+              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:bg-white/10 transition-all">
+                <Twitter className="h-4 w-4" />
               </a>
             </div>
-          </div>
-
-          {/* Discover */}
-          <div>
-            <h4 className="text-white text-[13px] font-semibold mb-4">Discover</h4>
-            <ul className="space-y-2">
-              <li><Link to="/events" className="text-zinc-500 text-[13px] hover:text-white transition-colors">All events</Link></li>
-              <li><Link to="/cities" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Cities</Link></li>
-              <li><Link to="/artists" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Artists</Link></li>
-            </ul>
-          </div>
-
-          {/* Organizers */}
-          <div>
-            <h4 className="text-white text-[13px] font-semibold mb-4">Organizers</h4>
-            <ul className="space-y-2">
-              <li><Link to="/vendor/auth" className="text-zinc-500 text-[13px] hover:text-white transition-colors">List my event</Link></li>
-              <li><Link to="/vendor/auth" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Dashboard</Link></li>
-              <li><a href="#" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Pricing</a></li>
-            </ul>
-          </div>
-
-          {/* Help */}
-          <div>
-            <h4 className="text-white text-[13px] font-semibold mb-4">Help</h4>
-            <ul className="space-y-2">
-              <li><Link to="/help" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Help Center</Link></li>
-              <li><a href="#" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Contact us</a></li>
-              <li><Link to="/terms" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Terms of Service</Link></li>
-              <li><Link to="/privacy" className="text-zinc-500 text-[13px] hover:text-white transition-colors">Privacy Policy</Link></li>
-            </ul>
-          </div>
-        </div>
-
-        {/* Bottom */}
-        <div className="mt-12 pt-6 border-t border-zinc-800/50 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-zinc-600 text-[12px]">
-            © {new Date().getFullYear()} tazaker. All rights reserved.
-          </p>
-          <div className="flex items-center gap-4">
-            <span className="text-zinc-600 text-[12px]">🇱🇧 Lebanon</span>
+            <p className="text-zinc-600 text-[11px] font-light mt-4">
+              © {new Date().getFullYear()} tazaker. All rights reserved.
+            </p>
           </div>
         </div>
       </div>

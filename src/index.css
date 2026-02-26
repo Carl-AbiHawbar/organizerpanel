@@ -11,69 +11,47 @@
   font-display: swap;
 }
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
 
 @layer base {
   :root {
-    /* Clean white background */
     --background: 0 0% 100%;
     --foreground: 0 0% 10%;
-
-    /* Card with subtle shadow */
     --card: 0 0% 100%;
     --card-foreground: 0 0% 10%;
-
-    /* Popover */
     --popover: 0 0% 100%;
     --popover-foreground: 0 0% 10%;
-
-    /* Vibrant red primary - tazaker brand */
     --primary: 354 85% 55%;
     --primary-foreground: 0 0% 100%;
-    
-    /* Dark maroon accent */
     --accent: 354 50% 25%;
     --accent-foreground: 0 0% 100%;
-
-    /* Light surfaces */
     --secondary: 0 0% 96%;
     --secondary-foreground: 0 0% 10%;
-
     --muted: 0 0% 94%;
     --muted-foreground: 0 0% 45%;
-
-    /* Success green */
     --success: 166 68% 45%;
     --success-foreground: 0 0% 100%;
-
-    /* Error red */
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
-
-    /* Borders and inputs */
     --border: 0 0% 90%;
     --input: 0 0% 90%;
     --ring: 354 85% 55%;
-
-    /* Border radius */
     --radius: 0.75rem;
+
+    /* Vendor dark tokens */
+    --vendor-bg: 0 0% 4%;
+    --vendor-card: 0 0% 9%;
+    --vendor-border: 0 0% 16%;
+    --vendor-muted: 0 0% 20%;
 
     /* Gradients */
     --gradient-hero: linear-gradient(135deg, hsl(354 85% 55%), hsl(354 70% 45%));
     --gradient-card: linear-gradient(135deg, hsl(0 0% 100%), hsl(0 0% 98%));
-    
-    /* Shadows */
     --shadow-glow: 0 0 40px hsl(354 85% 55% / 0.2);
     --shadow-card: 0 4px 20px -4px hsl(0 0% 0% / 0.1);
-    
-    /* Transitions */
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
 
 @layer base {
   * {
@@ -83,9 +61,9 @@ All colors MUST be HSL.
   body {
     @apply bg-background text-foreground;
     font-family: 'Inter', sans-serif;
+    font-weight: 300;
   }
 
-  /* MonumentExtended for main headings - Shotgun style */
   h1, h2, h3 {
     font-family: 'MonumentExtended', 'Arial Black', sans-serif;
     font-weight: 800;
@@ -107,11 +85,23 @@ All colors MUST be HSL.
 
   .font-body {
     font-family: 'Inter', sans-serif;
+    font-weight: 300;
   }
 
+  /* Glassmorphism card */
   .glass-card {
-    background: hsl(0 0% 100%);
-    border: 1px solid hsl(var(--border));
+    background: hsla(0, 0%, 100%, 0.05);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid hsla(0, 0%, 100%, 0.08);
+    box-shadow: 0 0 20px 0 hsla(354, 85%, 55%, 0.02);
+  }
+
+  .glass-card-light {
+    background: hsla(0, 0%, 100%, 0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid hsla(0, 0%, 0%, 0.06);
     box-shadow: var(--shadow-card);
   }
 
@@ -124,6 +114,67 @@ All colors MUST be HSL.
     transform: translateY(-2px);
   }
 
+  /* Holographic shimmer effect */
+  .holographic {
+    background: linear-gradient(
+      135deg,
+      hsla(354, 85%, 55%, 0.15) 0%,
+      hsla(280, 70%, 60%, 0.1) 25%,
+      hsla(200, 80%, 60%, 0.1) 50%,
+      hsla(354, 85%, 55%, 0.15) 75%,
+      hsla(40, 90%, 60%, 0.1) 100%
+    );
+    background-size: 400% 400%;
+    animation: holographic-shift 6s ease-in-out infinite;
+  }
+
+  @keyframes holographic-shift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+
+  /* Gold shimmer for tier badges */
+  .gold-shimmer {
+    background: linear-gradient(
+      110deg,
+      hsl(45, 80%, 50%) 0%,
+      hsl(45, 100%, 70%) 40%,
+      hsl(45, 80%, 50%) 60%,
+      hsl(45, 100%, 70%) 100%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 2s linear infinite;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .silver-shimmer {
+    background: linear-gradient(110deg, hsl(0, 0%, 65%) 0%, hsl(0, 0%, 85%) 40%, hsl(0, 0%, 65%) 60%, hsl(0, 0%, 85%) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 2.5s linear infinite;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .bronze-shimmer {
+    background: linear-gradient(110deg, hsl(25, 60%, 45%) 0%, hsl(25, 80%, 60%) 40%, hsl(25, 60%, 45%) 60%, hsl(25, 80%, 60%) 100%);
+    background-size: 200% 100%;
+    animation: shimmer 3s linear infinite;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Liquid ink wave effect */
+  .ink-wave {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
   /* RTL Support */
   [dir="rtl"] {
     text-align: right;
@@ -133,7 +184,6 @@ All colors MUST be HSL.
     flex-direction: row-reverse;
   }
 
-  /* Hide scrollbar */
   .scrollbar-hide {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -143,8 +193,39 @@ All colors MUST be HSL.
     display: none;
   }
 
-  /* Smooth scroll */
   html {
     scroll-behavior: smooth;
+  }
+
+  /* Scanning animation */
+  @keyframes scan-line {
+    0% { transform: translateY(-100%); }
+    100% { transform: translateY(200%); }
+  }
+
+  .scan-animation {
+    animation: scan-line 1.5s ease-in-out infinite;
+  }
+
+  /* Odometer flip */
+  @keyframes flip-in {
+    0% { transform: rotateX(90deg); opacity: 0; }
+    100% { transform: rotateX(0deg); opacity: 1; }
+  }
+
+  .odometer-flip {
+    animation: flip-in 0.4s ease-out;
+    display: inline-block;
+  }
+
+  /* Vendor dark mode classes */
+  .vendor-dark {
+    background: hsl(var(--vendor-bg));
+    color: hsl(0, 0%, 90%);
+  }
+
+  .vendor-card {
+    background: hsl(var(--vendor-card));
+    border: 1px solid hsl(var(--vendor-border));
   }
 }
