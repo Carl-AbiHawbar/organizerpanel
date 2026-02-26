@@ -15,7 +15,7 @@ interface Artist {
 const artists: Artist[] = [
   { id: "1", name: "Kettama", image: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=400", label: "Nü Androids", tier: "gold", verified: true },
   { id: "2", name: "Sara Landry", image: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=400", label: "Brunch Electronik", tier: "silver", verified: true },
-  { id: "3", name: "Black Coffee", image: "https://images.unsplash.com/photo-1571266028243-e4733b0f0bb0?w=400", label: "Fashion Week", tier: "gold", verified: true },
+  { id: "3", name: "Black Coffee", image: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=400", label: "Fashion Week", tier: "gold", verified: true },
   { id: "4", name: "Mind Against", image: "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=400", label: "Sunday Love", tier: "bronze", verified: true },
   { id: "5", name: "WhoMadeWho", image: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=400", label: "The Spotlight", tier: "silver", verified: false },
 ];

@@ -20,16 +20,16 @@ export default function Home() {
 
       {/* WHITE CONTENT — slides up and over the hero */}
       <div className="relative z-10">
-        {/* Curved leading edge */}
-        <div className="relative -mt-10">
+        {/* Curved leading edge that overlaps the hero */}
+        <div className="relative">
           <svg
-            viewBox="0 0 1440 40"
+            viewBox="0 0 1440 80"
             fill="none"
-            className="w-full h-10 block"
+            className="w-full h-20 block -mb-px"
             preserveAspectRatio="none"
           >
             <path
-              d="M0 40h1440V10C1200 0 960 4 720 10S240 24 0 10v30z"
+              d="M0 80h1440V20C1200 0 960 8 720 20S240 44 0 20v60z"
               fill="#0a0a0a"
             />
           </svg>
