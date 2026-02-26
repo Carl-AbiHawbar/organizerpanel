@@ -4,59 +4,56 @@ import { FeaturedCarousel } from "@/components/FeaturedCarousel";
 import { FeaturedArtists } from "@/components/FeaturedArtists";
 import { AppPromoSection } from "@/components/AppPromoSection";
 import { OrganizerSection } from "@/components/OrganizerSection";
-import { useEffect, useRef, useState } from "react";
 
 export default function Home() {
-  const whiteRef = useRef<HTMLDivElement>(null);
-  const [whiteVisible, setWhiteVisible] = useState(false);
-
-  useEffect(() => {
-    const el = whiteRef.current;
-    if (!el) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        setWhiteVisible(entry.isIntersecting && entry.boundingClientRect.top <= 56);
-      },
-      { threshold: 0, rootMargin: "-56px 0px 0px 0px" }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   return (
-    <div className="min-h-screen bg-[#0a0a0a] relative">
-      <Navigation forceLight={whiteVisible} />
+    <div className="relative">
+      {/* Header with mix-blend-mode: difference for auto color inversion */}
+      <Navigation blendMode />
 
-      {/* PINNED DARK HERO — stays fixed behind */}
-      <div className="fixed inset-0 z-0">
-        <div className="h-screen">
-          <FeaturedCarousel />
-        </div>
-      </div>
-
-      {/* Spacer to allow scrolling past the pinned hero */}
-      <div className="h-screen relative z-0 pointer-events-none" />
+      {/* STICKY BLACK HERO — stays pinned while content scrolls over */}
+      <section
+        className="sticky top-0 z-[1] h-screen w-full bg-black"
+      >
+        <FeaturedCarousel />
+      </section>
 
       {/* WHITE CONTENT — slides up and over the hero */}
-      <div
-        ref={whiteRef}
-        className="relative z-10"
-      >
-        {/* Curved top edge for the "curtain" effect */}
-        <div className="relative">
-          <div className="absolute -top-12 left-0 right-0 h-12 z-10">
-            <svg viewBox="0 0 1440 48" fill="none" className="w-full h-full" preserveAspectRatio="none">
-              <path d="M0 48h1440V12C1200 0 960 4 720 12S240 28 0 12v36z" fill="white" />
-            </svg>
-          </div>
+      <div className="relative z-10">
+        {/* Curved leading edge */}
+        <div className="relative -mt-10">
+          <svg
+            viewBox="0 0 1440 40"
+            fill="none"
+            className="w-full h-10 block"
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M0 40h1440V10C1200 0 960 4 720 10S240 24 0 10v30z"
+              fill="#0a0a0a"
+            />
+          </svg>
         </div>
 
-        {/* Featured Artists — dark section sitting on top */}
+        {/* Featured Artists — dark band */}
         <section className="bg-[#0a0a0a] py-12">
           <FeaturedArtists />
         </section>
+
+        {/* Curved transition dark→white */}
+        <div className="relative">
+          <svg
+            viewBox="0 0 1440 40"
+            fill="none"
+            className="w-full h-10 block bg-[#0a0a0a]"
+            preserveAspectRatio="none"
+          >
+            <path
+              d="M0 0h1440v30C1200 40 960 36 720 30S240 16 0 30V0z"
+              fill="white"
+            />
+          </svg>
+        </div>
 
         {/* White sections */}
         <div className="bg-white">
