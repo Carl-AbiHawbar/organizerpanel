@@ -9,13 +9,16 @@ import heroGradient from "@/assets/hero-gradient.jpeg";
 export default function Home() {
   return (
     <div className="relative min-h-screen bg-[#0a0a0a]">
-      {/* Gradient blob — top-left only, clipped */}
-      <div className="absolute left-0 top-0 w-[70vw] max-w-[900px] max-h-[700px] overflow-hidden pointer-events-none z-0">
+      {/* Gradient blob — top-left only, fades out */}
+      <div
+        className="absolute left-0 top-0 w-[70vw] max-w-[900px] max-h-[500px] overflow-hidden pointer-events-none z-0"
+        style={{ maskImage: 'linear-gradient(to bottom, black 40%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to bottom, black 40%, transparent 100%)' }}
+      >
         <img
           src={heroGradient}
           alt=""
           aria-hidden="true"
-          className="w-full h-auto object-contain opacity-80"
+          className="w-full h-auto object-contain opacity-70"
         />
       </div>
 
@@ -27,23 +30,26 @@ export default function Home() {
         <FeaturedCarousel />
       </section>
 
-      {/* Featured Artists */}
-      <section className="relative z-[1] py-12">
-        <FeaturedArtists />
-      </section>
+      {/* Everything below hero gets a solid dark bg to cover the gradient blob */}
+      <div className="relative z-[1] bg-[#0a0a0a]">
+        {/* Featured Artists */}
+        <section className="py-12">
+          <FeaturedArtists />
+        </section>
 
-      {/* App Promo */}
-      <section className="relative z-[1] py-12">
-        <AppPromoSection />
-      </section>
+        {/* App Promo */}
+        <section className="py-12">
+          <AppPromoSection />
+        </section>
 
-      {/* Organizer */}
-      <section className="relative z-[1] py-12">
-        <OrganizerSection />
-      </section>
+        {/* Organizer */}
+        <section className="py-12">
+          <OrganizerSection />
+        </section>
 
-      {/* Footer */}
-      <Footer />
+        {/* Footer */}
+        <Footer />
+      </div>
     </div>
   );
 }
