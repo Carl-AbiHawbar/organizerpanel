@@ -35,26 +35,18 @@ export default function Home() {
         </section>
       </div>
 
-      {/* ===== TRANSITION: dark → white ===== */}
-      <div className="relative">
-        <div className="h-40 bg-gradient-to-b from-[#0a0a0a] to-white" />
-      </div>
-
-      {/* ===== WHITE ZONE ===== */}
-      <div className="bg-white">
         {/* App Promo */}
-        <section className="relative">
+        <section className="relative z-[1] py-12">
           <AppPromoSection />
         </section>
 
         {/* Organizer */}
-        <section className="relative">
+        <section className="relative z-[1] py-12">
           <OrganizerSection />
         </section>
 
         {/* Footer */}
         <Footer />
-      </div>
     </div>
   );
 }
