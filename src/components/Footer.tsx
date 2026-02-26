@@ -1,14 +1,48 @@
 import { Link } from "react-router-dom";
-import { Instagram, Facebook, Twitter } from "lucide-react";
 
 export const Footer = () => {
   return (
     <footer className="bg-[#0a0a0a] border-t border-zinc-800/30 py-14">
       <div className="container mx-auto px-4 lg:px-8">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
+        {/* Top — Logo + Socials */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 mb-12">
+          <span className="font-heading text-[14px] tracking-[0.1em] lowercase text-white">
+            tazaker
+          </span>
+          <div>
+            <p className="text-zinc-500 text-[12px] font-light mb-3 tracking-wide uppercase">
+              Join us on our socials
+            </p>
+            <div className="flex gap-3">
+              {/* Instagram */}
+              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="Instagram">
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="2" y="2" width="20" height="20" rx="5" />
+                  <circle cx="12" cy="12" r="5" />
+                  <circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none" />
+                </svg>
+              </a>
+              {/* TikTok */}
+              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="TikTok">
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1 0-5.78c.27 0 .54.04.79.1V9a6.33 6.33 0 1 0 5.49 6.28V9.74a8.16 8.16 0 0 0 3.82.95V7.3a4.85 4.85 0 0 1-1-.61z" />
+                </svg>
+              </a>
+              {/* X / Twitter */}
+              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="X">
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
+              </a>
+            </div>
+          </div>
+        </div>
+
+        {/* 3-Column Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 mb-12">
           {/* Support */}
           <div>
-            <h4 className="text-white text-[13px] font-semibold mb-4">Support</h4>
+            <h4 className="text-white text-[12px] font-semibold tracking-wider uppercase mb-4">Support</h4>
             <ul className="space-y-2.5">
               <li><Link to="/help" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Help Center</Link></li>
               <li><a href="#" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Contact Us</a></li>
@@ -19,51 +53,45 @@ export const Footer = () => {
 
           {/* About */}
           <div>
-            <h4 className="text-white text-[13px] font-semibold mb-4">About</h4>
+            <h4 className="text-white text-[12px] font-semibold tracking-wider uppercase mb-4">About</h4>
             <ul className="space-y-2.5">
-              <li><Link to="/events" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">All events</Link></li>
-              <li><Link to="/vendor/auth" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">I'm an Organizer</Link></li>
+              <li><a href="#" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Our Story</a></li>
               <li><Link to="/terms" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Terms of Service</Link></li>
               <li><Link to="/privacy" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Privacy Policy</Link></li>
+              <li><Link to="/vendor/auth" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">I'm an Organizer</Link></li>
             </ul>
           </div>
 
           {/* Authenticity */}
           <div>
-            <h4 className="text-white text-[13px] font-semibold mb-4">Authenticity</h4>
-            <ul className="space-y-2.5">
-              <li className="text-zinc-500 text-[13px] font-light flex items-center gap-2">
-                <span className="w-5 h-5 rounded bg-zinc-800 flex items-center justify-center text-[10px]">V</span> Visa
-              </li>
-              <li className="text-zinc-500 text-[13px] font-light flex items-center gap-2">
-                <span className="w-5 h-5 rounded bg-zinc-800 flex items-center justify-center text-[10px]">M</span> Mastercard
-              </li>
-              <li className="text-zinc-500 text-[13px] font-light flex items-center gap-2">
-                <span className="w-5 h-5 rounded bg-zinc-800 flex items-center justify-center text-[10px]">A</span> Areeba
-              </li>
-              <li className="text-zinc-500 text-[13px] font-light flex items-center gap-2">
-                <span className="w-5 h-5 rounded bg-zinc-800 flex items-center justify-center text-[10px]">W</span> Whish
-              </li>
-            </ul>
-          </div>
-
-          {/* Socials */}
-          <div>
-            <h4 className="text-white text-[13px] font-semibold mb-4">Join us on our socials</h4>
-            <div className="flex gap-3">
-              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:bg-white/10 transition-all">
-                <Instagram className="h-4 w-4" />
-              </a>
-              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:bg-white/10 transition-all">
-                <Facebook className="h-4 w-4" />
-              </a>
-              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 hover:text-white hover:bg-white/10 transition-all">
-                <Twitter className="h-4 w-4" />
-              </a>
+            <h4 className="text-white text-[12px] font-semibold tracking-wider uppercase mb-4">Authenticity</h4>
+            <div className="space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="flex gap-2">
+                  <span className="flex items-center justify-center w-9 h-6 rounded bg-zinc-800 text-[10px] font-bold text-white tracking-wide">VISA</span>
+                  <span className="flex items-center justify-center w-9 h-6 rounded bg-zinc-800 text-[10px] font-bold text-white tracking-wide">MC</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="flex items-center justify-center h-6 px-2 rounded bg-zinc-800 text-[10px] font-medium text-zinc-400">Areeba</span>
+                <span className="flex items-center justify-center h-6 px-2 rounded bg-zinc-800 text-[10px] font-medium text-zinc-400">Malik's Wish</span>
+                <span className="flex items-center justify-center h-6 px-2 rounded bg-zinc-800 text-[10px] font-medium text-zinc-400">Whish</span>
+              </div>
+              <p className="text-zinc-600 text-[11px] font-light mt-2">
+                100% Secure Transactions · Authentic Tickets Guaranteed
+              </p>
             </div>
-            <p className="text-zinc-600 text-[11px] font-light mt-4">
-              © {new Date().getFullYear()} tazaker. All rights reserved.
-            </p>
+          </div>
+        </div>
+
+        {/* Bottom bar */}
+        <div className="border-t border-zinc-800/30 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <p className="text-zinc-600 text-[11px] font-light">
+            © {new Date().getFullYear()} tazaker. All rights reserved.
+          </p>
+          <div className="flex items-center gap-4">
+            <Link to="/terms" className="text-zinc-600 text-[11px] font-light hover:text-white transition-colors">Terms</Link>
+            <Link to="/privacy" className="text-zinc-600 text-[11px] font-light hover:text-white transition-colors">Privacy</Link>
           </div>
         </div>
       </div>
