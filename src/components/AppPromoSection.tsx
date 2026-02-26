@@ -3,21 +3,21 @@ import { Link } from "react-router-dom";
 
 export const AppPromoSection = () => {
   return (
-    <section className="py-16 bg-white">
+    <section className="py-16">
       <div className="container mx-auto px-4 lg:px-8">
         <div className="text-center mb-12">
-          <h2 className="font-heading text-[22px] md:text-[26px] text-zinc-900 tracking-[0.02em] mb-4">
+          <h2 className="font-heading text-[22px] md:text-[26px] text-white tracking-[0.02em] mb-4">
             LOOKING TO GO OUT? ALL THE EVENTS YOU LOVE ARE RIGHT THERE!
           </h2>
           <Link to="#">
-            <Button className="rounded-full h-11 px-6 text-[13px] font-light bg-zinc-900 text-white hover:bg-zinc-800">
+            <Button className="rounded-full h-11 px-6 text-[13px] font-light bg-white text-zinc-900 hover:bg-white/90">
               Get the tazaker app
             </Button>
           </Link>
         </div>
 
         <div className="grid md:grid-cols-2 gap-6">
-          <div className="relative rounded-2xl overflow-hidden aspect-[16/10] group glass-card-light">
+          <div className="relative rounded-2xl overflow-hidden aspect-[16/10] group glass-card">
             <img
               src="https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=800"
               alt="Discover events"
@@ -31,7 +31,7 @@ export const AppPromoSection = () => {
             </div>
           </div>
 
-          <div className="relative rounded-2xl overflow-hidden aspect-[16/10] group glass-card-light">
+          <div className="relative rounded-2xl overflow-hidden aspect-[16/10] group glass-card">
             <img
               src="https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800"
               alt="Resell tickets"

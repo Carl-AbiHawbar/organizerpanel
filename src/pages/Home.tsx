@@ -4,65 +4,46 @@ import { FeaturedCarousel } from "@/components/FeaturedCarousel";
 import { FeaturedArtists } from "@/components/FeaturedArtists";
 import { AppPromoSection } from "@/components/AppPromoSection";
 import { OrganizerSection } from "@/components/OrganizerSection";
+import heroGradient from "@/assets/hero-gradient.jpeg";
 
 export default function Home() {
   return (
-    <div className="relative">
-      {/* Header with mix-blend-mode: difference for auto color inversion */}
+    <div className="relative bg-[#0a0a0a] min-h-screen">
+      {/* Page-level gradient blob — top-left, fixed behind everything */}
+      <div className="absolute left-0 top-0 w-[60vw] max-w-[800px] h-auto z-0 pointer-events-none">
+        <img
+          src={heroGradient}
+          alt=""
+          aria-hidden="true"
+          className="w-full h-auto object-contain opacity-80"
+        />
+      </div>
+
+      {/* Navigation */}
       <Navigation blendMode />
 
-      {/* STICKY BLACK HERO — stays pinned while content scrolls over */}
-      <section
-        className="sticky top-0 z-[1] h-screen w-full bg-black"
-      >
+      {/* Hero — app promo card like shotgun.live */}
+      <section className="relative z-[1] pt-20 pb-12">
         <FeaturedCarousel />
       </section>
 
-      {/* WHITE CONTENT — slides up and over the hero */}
-      <div className="relative z-10">
-        {/* Curved leading edge that overlaps the hero */}
-        <div className="relative">
-          <svg
-            viewBox="0 0 1440 80"
-            fill="none"
-            className="w-full h-20 block -mb-px"
-            preserveAspectRatio="none"
-          >
-            <path
-              d="M0 80h1440V20C1200 0 960 8 720 20S240 44 0 20v60z"
-              fill="#0a0a0a"
-            />
-          </svg>
-        </div>
+      {/* Featured Artists */}
+      <section className="relative z-[1] py-12">
+        <FeaturedArtists />
+      </section>
 
-        {/* Featured Artists — dark band */}
-        <section className="bg-[#0a0a0a] py-12">
-          <FeaturedArtists />
-        </section>
+      {/* App Promo */}
+      <section className="relative z-[1]">
+        <AppPromoSection />
+      </section>
 
-        {/* Curved transition dark→white */}
-        <div className="relative">
-          <svg
-            viewBox="0 0 1440 40"
-            fill="none"
-            className="w-full h-10 block bg-[#0a0a0a]"
-            preserveAspectRatio="none"
-          >
-            <path
-              d="M0 0h1440v30C1200 40 960 36 720 30S240 16 0 30V0z"
-              fill="white"
-            />
-          </svg>
-        </div>
+      {/* Organizer */}
+      <section className="relative z-[1]">
+        <OrganizerSection />
+      </section>
 
-        {/* White sections */}
-        <div className="bg-white">
-          <AppPromoSection />
-          <OrganizerSection />
-        </div>
-
-        <Footer />
-      </div>
+      {/* Footer */}
+      <Footer />
     </div>
   );
 }
