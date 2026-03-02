@@ -14,10 +14,10 @@ export default function Home() {
         className="absolute left-0 top-0 w-[80vw] max-w-[1000px] h-[600px] pointer-events-none z-0"
         style={{
           background: `
-            radial-gradient(ellipse 80% 70% at 15% 20%, hsla(280, 80%, 45%, 0.4) 0%, transparent 70%),
-            radial-gradient(ellipse 60% 50% at 30% 10%, hsla(320, 70%, 50%, 0.3) 0%, transparent 60%),
-            radial-gradient(ellipse 50% 60% at 5% 40%, hsla(240, 70%, 50%, 0.25) 0%, transparent 60%),
-            radial-gradient(ellipse 40% 40% at 25% 35%, hsla(354, 85%, 55%, 0.2) 0%, transparent 50%)
+            radial-gradient(ellipse 80% 70% at 15% 20%, hsla(354, 85%, 45%, 0.45) 0%, transparent 70%),
+            radial-gradient(ellipse 60% 50% at 30% 10%, hsla(354, 70%, 55%, 0.3) 0%, transparent 60%),
+            radial-gradient(ellipse 50% 60% at 5% 40%, hsla(354, 60%, 35%, 0.3) 0%, transparent 60%),
+            radial-gradient(ellipse 40% 40% at 25% 35%, hsla(10, 80%, 50%, 0.2) 0%, transparent 50%)
           `,
           maskImage: 'linear-gradient(to bottom, black 30%, transparent 100%)',
           WebkitMaskImage: 'linear-gradient(to bottom, black 30%, transparent 100%)',
