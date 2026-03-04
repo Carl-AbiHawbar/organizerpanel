@@ -9,29 +9,23 @@ import { ScrollReveal } from "@/components/ScrollReveal";
 export default function Home() {
   return (
     <div className="relative min-h-screen bg-[#0a0a0a]">
-      {/* Curved accent shape + gloss sweep behind hero */}
-      <div className="absolute inset-x-0 top-0 h-[700px] pointer-events-none z-0 overflow-hidden">
-        {/* Curved blob shape */}
-        <svg
-          className="absolute -top-20 -left-20 w-[110vw] h-[700px]"
-          viewBox="0 0 1440 700"
-          fill="none"
-          preserveAspectRatio="none"
-        >
-          <path
-            d="M0 0h1440v420c0 0-200 180-500 200S400 500 200 520S0 580 0 580V0z"
-            fill="url(#heroGrad)"
-          />
-          <defs>
-            <linearGradient id="heroGrad" x1="0" y1="0" x2="1440" y2="700" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="hsla(354,85%,45%,0.4)" />
-              <stop offset="40%" stopColor="hsla(354,70%,35%,0.2)" />
-              <stop offset="100%" stopColor="hsla(354,60%,25%,0)" />
-            </linearGradient>
-          </defs>
-        </svg>
+      {/* Gradient blob — top-left */}
+      <div
+        className="absolute left-0 top-0 w-[80vw] max-w-[1000px] h-[600px] pointer-events-none z-0"
+        style={{
+          background: `
+            radial-gradient(ellipse 80% 70% at 15% 20%, hsla(354, 85%, 45%, 0.45) 0%, transparent 70%),
+            radial-gradient(ellipse 60% 50% at 30% 10%, hsla(354, 70%, 55%, 0.3) 0%, transparent 60%),
+            radial-gradient(ellipse 50% 60% at 5% 40%, hsla(354, 60%, 35%, 0.3) 0%, transparent 60%),
+            radial-gradient(ellipse 40% 40% at 25% 35%, hsla(10, 80%, 50%, 0.2) 0%, transparent 50%)
+          `,
+          maskImage: 'linear-gradient(to bottom, black 30%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, black 30%, transparent 100%)',
+        }}
+      />
 
-        {/* Animated gloss sweep */}
+      {/* Animated gloss sweep */}
+      <div className="absolute inset-x-0 top-0 h-[600px] pointer-events-none z-0 overflow-hidden">
         <div className="absolute inset-0 hero-gloss" />
       </div>
 
