@@ -9,23 +9,23 @@ import { ScrollReveal } from "@/components/ScrollReveal";
 export default function Home() {
   return (
     <div className="relative min-h-screen bg-[#0a0a0a]">
-      {/* Gradient blob — top-left */}
+      {/* Large gradient — orange top-left → white bottom-right */}
       <div
-        className="absolute left-0 top-0 w-[80vw] max-w-[1000px] h-[600px] pointer-events-none z-0"
+        className="absolute left-0 top-0 w-full h-[900px] pointer-events-none z-0"
         style={{
           background: `
-            radial-gradient(ellipse 80% 70% at 15% 20%, hsla(354, 85%, 45%, 0.45) 0%, transparent 70%),
-            radial-gradient(ellipse 60% 50% at 30% 10%, hsla(354, 70%, 55%, 0.3) 0%, transparent 60%),
-            radial-gradient(ellipse 50% 60% at 5% 40%, hsla(354, 60%, 35%, 0.3) 0%, transparent 60%),
-            radial-gradient(ellipse 40% 40% at 25% 35%, hsla(10, 80%, 50%, 0.2) 0%, transparent 50%)
+            radial-gradient(ellipse 90% 80% at 10% 10%, hsla(25, 95%, 55%, 0.5) 0%, transparent 60%),
+            radial-gradient(ellipse 70% 60% at 25% 5%, hsla(35, 90%, 60%, 0.35) 0%, transparent 55%),
+            radial-gradient(ellipse 60% 70% at 0% 30%, hsla(15, 85%, 45%, 0.35) 0%, transparent 55%),
+            radial-gradient(ellipse 80% 60% at 85% 90%, hsla(0, 0%, 100%, 0.08) 0%, transparent 50%)
           `,
-          maskImage: 'linear-gradient(to bottom, black 30%, transparent 100%)',
-          WebkitMaskImage: 'linear-gradient(to bottom, black 30%, transparent 100%)',
+          maskImage: 'linear-gradient(to bottom, black 40%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, black 40%, transparent 100%)',
         }}
       />
 
       {/* Animated gloss sweep */}
-      <div className="absolute inset-x-0 top-0 h-[600px] pointer-events-none z-0 overflow-hidden">
+      <div className="absolute inset-x-0 top-0 h-[900px] pointer-events-none z-0 overflow-hidden">
         <div className="absolute inset-0 hero-gloss" />
       </div>
 
