@@ -74,16 +74,13 @@ export function FeaturedCarousel() {
     return () => clearInterval(interval);
   }, [isAutoPlaying, nextSlide]);
 
-  // Touch swipe handlers
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.touches[0].clientX;
     setIsAutoPlaying(false);
   };
-
   const handleTouchMove = (e: React.TouchEvent) => {
     touchEndX.current = e.touches[0].clientX;
   };
-
   const handleTouchEnd = () => {
     const diff = touchStartX.current - touchEndX.current;
     if (Math.abs(diff) > 50) {
@@ -102,133 +99,179 @@ export function FeaturedCarousel() {
     });
   };
 
+  const currentEvent = featuredEvents[currentIndex];
+
   return (
     <div className="container mx-auto px-4 lg:px-8">
       <div
-        className="relative rounded-2xl overflow-hidden bg-[#18181b]/80 backdrop-blur-sm border border-white/5"
+        className="relative rounded-2xl overflow-hidden border border-white/5"
         onMouseEnter={() => setIsAutoPlaying(false)}
         onMouseLeave={() => setIsAutoPlaying(true)}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
       >
-        {/* "GET YOUR TICKETS" curved badge — top-right */}
-        <div className="absolute top-0 right-0 z-20 pointer-events-none">
-          <svg
-            className="w-[160px] h-[160px] sm:w-[200px] sm:h-[200px] md:w-[260px] md:h-[260px]"
-            viewBox="0 0 260 260"
-            fill="none"
-          >
-            <path
-              d="M260 0H80C80 0 120 10 160 50C200 90 260 180 260 260V0Z"
-              fill="hsla(354, 85%, 50%, 0.9)"
-            />
-          </svg>
-          <div className="absolute top-4 right-3 sm:top-5 sm:right-4 md:top-7 md:right-5 text-right">
-            <span className="font-heading text-[11px] sm:text-[13px] md:text-[16px] text-white leading-[1.1] tracking-wide block">
-              GET YOUR
-            </span>
-            <span className="font-heading text-[11px] sm:text-[13px] md:text-[16px] text-white leading-[1.1] tracking-wide block">
-              TICKETS
-            </span>
-          </div>
-        </div>
+        {/* Anghami-style layout: image left with curved edge, colored area right */}
+        <div className="relative min-h-[400px] sm:min-h-[420px] md:min-h-[460px] lg:min-h-[500px]">
+          
+          {/* Background color area (visible behind curved edge) */}
+          <div className="absolute inset-0 bg-[#0f0f0f]" />
 
-        {/* Slides */}
-        <div
-          className="flex transition-transform duration-700 ease-out"
-          style={{ transform: `translateX(-${currentIndex * 100}%)` }}
-        >
-          {featuredEvents.map((event) => (
-            <div key={event.id} className="min-w-full relative aspect-[4/5] sm:aspect-[16/9] md:aspect-[16/7]">
-              {/* Background Image */}
-              <div className="absolute inset-0">
-                <img
-                  src={event.image}
-                  alt={event.title}
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/10" />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/50 via-transparent to-transparent" />
-              </div>
-
-              {/* Content */}
-              <div className="absolute bottom-0 left-0 right-0 p-5 sm:p-8 md:p-12">
-                <div className="max-w-2xl space-y-2 sm:space-y-3 md:space-y-4">
-                  <span className="inline-block px-3 py-1 text-[10px] sm:text-[11px] font-semibold tracking-wider bg-primary text-primary-foreground rounded-full uppercase">
-                    Featured
-                  </span>
-                  <h2 className="text-xl sm:text-3xl md:text-4xl lg:text-5xl font-heading text-white leading-[1.1]">
-                    {event.title}
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 md:gap-4 text-white/80 text-xs sm:text-sm">
-                    <div className="flex items-center gap-1.5">
-                      <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      <span className="font-light">{formatDate(event.date)}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                      <span className="font-light">
-                        {event.venue}, {event.city}
-                      </span>
-                    </div>
-                  </div>
-                  {/* Buttons — hidden on mobile, visible on sm+ */}
-                  <div className="hidden sm:flex flex-wrap items-center gap-3 pt-2">
-                    <Link to={`/events/${event.id}`}>
-                      <Button
-                        size="lg"
-                        className="bg-primary hover:bg-primary/90 rounded-full h-11 px-6 text-[13px] font-light"
-                      >
-                        Get Tickets — ${event.startingPrice}
-                      </Button>
-                    </Link>
-                    <Link to={`/events/${event.id}`}>
-                      <Button
-                        size="lg"
-                        variant="outline"
-                        className="bg-transparent border-white/20 text-white hover:bg-white/10 rounded-full h-11 px-6 text-[13px] font-light"
-                      >
-                        Learn More
-                      </Button>
-                    </Link>
+          {/* Slides — image with curved clip-path */}
+          <div className="absolute inset-0">
+            <div
+              className="flex transition-transform duration-700 ease-out h-full"
+              style={{ transform: `translateX(-${currentIndex * 100}%)` }}
+            >
+              {featuredEvents.map((event) => (
+                <div key={event.id} className="min-w-full relative h-full">
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      clipPath: "path('M0 0 L850 0 Q720 200 780 400 Q820 500 900 600 L0 600 Z')",
+                    }}
+                  >
+                    <img
+                      src={event.image}
+                      alt={event.title}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-transparent to-transparent" />
                   </div>
                 </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Mobile: full image, no clip path — override on small screens */}
+          <div className="absolute inset-0 md:hidden">
+            <div
+              className="flex transition-transform duration-700 ease-out h-full"
+              style={{ transform: `translateX(-${currentIndex * 100}%)` }}
+            >
+              {featuredEvents.map((event) => (
+                <div key={event.id} className="min-w-full relative h-full">
+                  <img
+                    src={event.image}
+                    alt={event.title}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10" />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Desktop curved clip with SVG overlay for smooth edge */}
+          <div className="hidden md:block absolute top-0 right-0 w-[45%] h-full pointer-events-none z-10">
+            <svg
+              className="absolute left-0 top-0 h-full w-[120px]"
+              viewBox="0 0 120 500"
+              preserveAspectRatio="none"
+              fill="none"
+            >
+              <path
+                d="M120 0 C60 100, 80 200, 40 280 C0 360, 60 420, 120 500"
+                stroke="none"
+                fill="#0f0f0f"
+              />
+              <path
+                d="M120 0 L120 500 C60 420, 0 360, 40 280 C80 200, 60 100, 120 0 Z"
+                fill="#0f0f0f"
+              />
+            </svg>
+          </div>
+
+          {/* Right side — "GET YOUR TICKETS" text (desktop) */}
+          <div className="hidden md:flex absolute top-0 right-0 w-[35%] h-full z-20 flex-col justify-center items-start pl-4 lg:pl-8 pr-8 lg:pr-12">
+            <h2 className="font-heading text-[28px] lg:text-[40px] xl:text-[48px] text-white leading-[0.95] tracking-tight uppercase">
+              GET
+              <br />
+              YOUR
+              <br />
+              TICKETS
+            </h2>
+            <p className="text-white/50 text-[13px] lg:text-[14px] font-light mt-4 max-w-[200px]">
+              Discover the best events happening near you.
+            </p>
+          </div>
+
+          {/* Content overlay — bottom-left event info */}
+          <div className="absolute bottom-0 left-0 right-0 md:right-[40%] p-5 sm:p-6 md:p-10 z-20">
+            <div className="space-y-2 sm:space-y-3">
+              <span className="inline-block px-3 py-1 text-[10px] sm:text-[11px] font-semibold tracking-wider bg-primary text-primary-foreground rounded-full uppercase">
+                Featured
+              </span>
+              <h2 className="text-xl sm:text-2xl md:text-3xl lg:text-4xl font-heading text-white leading-[1.1]">
+                {currentEvent.title}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-white/70 text-xs sm:text-sm">
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  <span className="font-light">{formatDate(currentEvent.date)}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  <span className="font-light">
+                    {currentEvent.venue}, {currentEvent.city}
+                  </span>
+                </div>
+              </div>
+              {/* Buttons — hidden on mobile */}
+              <div className="hidden sm:flex flex-wrap items-center gap-3 pt-2">
+                <Link to={`/events/${currentEvent.id}`}>
+                  <Button
+                    size="lg"
+                    className="bg-primary hover:bg-primary/90 rounded-full h-11 px-6 text-[13px] font-light"
+                  >
+                    Get Tickets — ${currentEvent.startingPrice}
+                  </Button>
+                </Link>
+                <Link to={`/events/${currentEvent.id}`}>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="bg-transparent border-white/20 text-white hover:bg-white/10 rounded-full h-11 px-6 text-[13px] font-light"
+                  >
+                    Learn More
+                  </Button>
+                </Link>
               </div>
             </div>
-          ))}
-        </div>
+          </div>
 
-        {/* Nav Arrows — hidden on mobile */}
-        <button
-          onClick={prevSlide}
-          className="hidden sm:flex absolute left-3 md:left-6 top-1/2 -translate-y-1/2 w-10 h-10 md:w-12 md:h-12 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
-          aria-label="Previous slide"
-        >
-          <ChevronLeft className="h-5 w-5 md:h-6 md:w-6" />
-        </button>
-        <button
-          onClick={nextSlide}
-          className="hidden sm:flex absolute right-3 md:right-6 top-1/2 -translate-y-1/2 w-10 h-10 md:w-12 md:h-12 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
-          aria-label="Next slide"
-        >
-          <ChevronRight className="h-5 w-5 md:h-6 md:w-6" />
-        </button>
+          {/* Nav Arrows — hidden on mobile */}
+          <button
+            onClick={prevSlide}
+            className="hidden sm:flex absolute left-3 md:left-6 top-1/2 -translate-y-1/2 z-30 w-10 h-10 md:w-12 md:h-12 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
+            aria-label="Previous slide"
+          >
+            <ChevronLeft className="h-5 w-5 md:h-6 md:w-6" />
+          </button>
+          <button
+            onClick={nextSlide}
+            className="hidden sm:flex absolute right-3 md:right-[38%] top-1/2 -translate-y-1/2 z-30 w-10 h-10 md:w-12 md:h-12 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 items-center justify-center text-white hover:bg-white/20 transition-colors"
+            aria-label="Next slide"
+          >
+            <ChevronRight className="h-5 w-5 md:h-6 md:w-6" />
+          </button>
 
-        {/* Dots */}
-        <div className="absolute bottom-3 sm:bottom-4 md:bottom-6 left-1/2 -translate-x-1/2 flex gap-2">
-          {featuredEvents.map((_, index) => (
-            <button
-              key={index}
-              onClick={() => setCurrentIndex(index)}
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                index === currentIndex
-                  ? "bg-white w-6 sm:w-8"
-                  : "bg-white/40 w-1.5 hover:bg-white/60"
-              }`}
-              aria-label={`Go to slide ${index + 1}`}
-            />
-          ))}
+          {/* Dots */}
+          <div className="absolute bottom-3 sm:bottom-5 left-1/2 md:left-[30%] -translate-x-1/2 flex gap-2 z-30">
+            {featuredEvents.map((_, index) => (
+              <button
+                key={index}
+                onClick={() => setCurrentIndex(index)}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  index === currentIndex
+                    ? "bg-white w-6 sm:w-8"
+                    : "bg-white/40 w-1.5 hover:bg-white/60"
+                }`}
+                aria-label={`Go to slide ${index + 1}`}
+              />
+            ))}
+          </div>
         </div>
       </div>
     </div>

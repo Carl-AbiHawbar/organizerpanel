@@ -249,9 +249,9 @@
   background: linear-gradient(
     105deg,
     transparent 30%,
-    hsla(354, 80%, 60%, 0.08) 45%,
-    hsla(354, 90%, 70%, 0.15) 50%,
-    hsla(354, 80%, 60%, 0.08) 55%,
+    hsla(30, 90%, 60%, 0.08) 45%,
+    hsla(25, 95%, 65%, 0.15) 50%,
+    hsla(30, 90%, 60%, 0.08) 55%,
     transparent 70%
   );
   animation: gloss-sweep 4s ease-in-out infinite;
