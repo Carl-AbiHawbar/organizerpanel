@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Menu, Search, ChevronDown } from "lucide-react";
+import { Search, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { FullScreenSearch } from "@/components/FullScreenSearch";
 import { MobileNavOverlay } from "@/components/MobileNavOverlay";
@@ -74,10 +74,22 @@ export const Navigation = ({ forceLight = false, blendMode = false }: Navigation
                 <Search className="h-5 w-5" />
               </button>
               <button
-                className="p-2.5 rounded-full text-white/80 hover:bg-white/10 transition-colors"
-                onClick={() => setMobileMenuOpen(true)}
+                className="relative p-2.5 rounded-full text-white/80 hover:bg-white/10 transition-colors w-10 h-10 flex items-center justify-center"
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               >
-                <Menu className="h-5 w-5" />
+                <span className="flex flex-col items-center justify-center w-5 h-5">
+                  <span
+                    className={`block h-[1.5px] w-5 bg-current rounded-full transition-all duration-300 ease-out ${
+                      mobileMenuOpen ? "rotate-45 translate-y-[3px]" : ""
+                    }`}
+                  />
+                  <span
+                    className={`block h-[1.5px] w-5 bg-current rounded-full transition-all duration-300 ease-out mt-[4.5px] ${
+                      mobileMenuOpen ? "-rotate-45 -translate-y-[3px]" : ""
+                    }`}
+                  />
+                </span>
               </button>
             </div>
           </div>
