@@ -229,3 +229,31 @@
     border: 1px solid hsl(var(--vendor-border));
   }
 }
+
+/* Hero gloss sweep animation */
+@keyframes gloss-sweep {
+  0% {
+    transform: translateX(-100%) rotate(-15deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(200%) rotate(-15deg);
+    opacity: 0;
+  }
+}
+
+.hero-gloss {
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    hsla(354, 80%, 60%, 0.08) 45%,
+    hsla(354, 90%, 70%, 0.15) 50%,
+    hsla(354, 80%, 60%, 0.08) 55%,
+    transparent 70%
+  );
+  animation: gloss-sweep 4s ease-in-out infinite;
+  animation-delay: 1s;
+}
