@@ -45,6 +45,16 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
     }
   };
 
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      requestAnimationFrame(() => setVisible(true));
+    } else {
+      setVisible(false);
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const trendingSearches = ["Techno", "House", "Jazz", "Hip Hop", "Festivals"];
@@ -57,7 +67,10 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
   ];
 
   return (
-    <div className="fixed inset-0 z-[100] bg-[#0a0a0a]">
+    <div
+      className="fixed inset-0 z-[100] bg-[#0a0a0a] transition-opacity duration-300 ease-out"
+      style={{ opacity: visible ? 1 : 0 }}
+    >
       <div className="h-full flex flex-col">
         {/* Header */}
         <div className="flex items-center gap-4 px-4 lg:px-8 h-14 border-b border-zinc-800/50">
