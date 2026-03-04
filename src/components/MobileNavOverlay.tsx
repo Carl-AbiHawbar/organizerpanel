@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { X, ChevronRight, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TazakerLogo } from "@/components/TazakerLogo";
+
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -26,7 +26,9 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
       <div className="flex flex-col h-full">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-4 border-b border-border">
-          <TazakerLogo size="md" />
+          <span className="font-heading text-[15px] tracking-[0.08em] lowercase text-foreground">
+            tazaker
+          </span>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
             <button
