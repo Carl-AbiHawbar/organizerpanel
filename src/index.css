@@ -44,8 +44,15 @@
     --vendor-border: 0 0% 16%;
     --vendor-muted: 0 0% 20%;
 
-    /* Gradients */
+    /* Tazaker brand: warm red gradient, cream/gold */
+    --brand-red-dark: 5 55% 18%;
+    --brand-red-mid: 8 55% 28%;
+    --brand-red: 8 60% 42%;
+    --brand-red-bright: 10 65% 52%;
+    --brand-cream: 40 33% 94%;
+    --brand-gold: 43 45% 55%;
     --gradient-hero: linear-gradient(135deg, hsl(354 85% 55%), hsl(354 70% 45%));
+    --gradient-brand-hero: linear-gradient(135deg, hsl(5 55% 18%) 0%, hsl(8 50% 25%) 30%, hsl(10 55% 35%) 60%, hsl(10 65% 48%) 100%);
     --gradient-card: linear-gradient(135deg, hsl(0 0% 100%), hsl(0 0% 98%));
     --shadow-glow: 0 0 40px hsl(354 85% 55% / 0.2);
     --shadow-card: 0 4px 20px -4px hsl(0 0% 0% / 0.1);
@@ -86,6 +93,16 @@
   .font-body {
     font-family: 'Inter', sans-serif;
     font-weight: 300;
+  }
+
+  /* Hero image: Anghami-style shape — rounded top, straight bottom */
+  .hero-image-shape {
+    border-radius: 2.5rem 2.5rem 0 0;
+  }
+  @media (min-width: 1024px) {
+    .hero-image-shape {
+      border-radius: 3rem 3rem 0 0;
+    }
   }
 
   /* Glassmorphism card */
@@ -156,10 +173,16 @@
     -webkit-text-fill-color: transparent;
   }
 
-  .bronze-shimmer {
-    background: linear-gradient(110deg, hsl(25, 60%, 45%) 0%, hsl(25, 80%, 60%) 40%, hsl(25, 60%, 45%) 60%, hsl(25, 80%, 60%) 100%);
+  .platinum-shimmer {
+    background: linear-gradient(
+      110deg,
+      hsl(270, 90%, 70%) 0%,
+      hsl(280, 95%, 65%) 35%,
+      hsl(290, 90%, 60%) 65%,
+      hsl(300, 95%, 70%) 100%
+    );
     background-size: 200% 100%;
-    animation: shimmer 3s linear infinite;
+    animation: shimmer 2s linear infinite;
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
   }
@@ -256,4 +279,55 @@
   );
   animation: gloss-sweep 4s ease-in-out infinite;
   animation-delay: 1s;
+}
+
+/* Below hero: white background — text turns black, branding colors preserved */
+.below-hero-light .font-heading.text-white,
+.below-hero-light h2.text-white,
+.below-hero-light h4.text-white {
+  color: #0a0a0a !important;
+}
+.below-hero-light .text-white\/50,
+.below-hero-light p.text-white\/50 {
+  color: #52525b !important;
+}
+.below-hero-light .text-zinc-500 {
+  color: #52525b !important;
+}
+.below-hero-light .text-zinc-600 {
+  color: #71717a !important;
+}
+.below-hero-light footer {
+  background: rgba(255, 255, 255, 0.9) !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+.below-hero-light footer .text-white,
+.below-hero-light footer h4 {
+  color: #0a0a0a !important;
+}
+.below-hero-light footer .text-zinc-500,
+.below-hero-light footer a.text-zinc-500 {
+  color: #52525b !important;
+}
+.below-hero-light footer a:hover {
+  color: hsl(10, 65%, 42%) !important;
+}
+.below-hero-light footer .bg-white\/5,
+.below-hero-light footer .border-white\/10 {
+  background-color: rgba(0, 0, 0, 0.06) !important;
+  border-color: rgba(0, 0, 0, 0.1) !important;
+}
+.below-hero-light footer .hover\:text-white:hover,
+.below-hero-light footer .hover\:bg-white\/10:hover {
+  color: #0a0a0a !important;
+  background-color: rgba(0, 0, 0, 0.08) !important;
+}
+.below-hero-light footer .bg-zinc-800 {
+  background-color: rgba(0, 0, 0, 0.08) !important;
+}
+.below-hero-light footer .text-zinc-400 {
+  color: #71717a !important;
+}
+.below-hero-light footer .text-white {
+  color: #0a0a0a !important;
 }

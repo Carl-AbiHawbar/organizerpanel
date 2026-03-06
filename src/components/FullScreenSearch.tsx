@@ -68,8 +68,13 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
 
   return (
     <div
-      className="fixed inset-0 z-[100] bg-[#0a0a0a] transition-opacity duration-300 ease-out"
-      style={{ opacity: visible ? 1 : 0 }}
+      className="fixed inset-0 z-[100] transition-opacity duration-300 ease-out"
+      style={{
+        opacity: visible ? 1 : 0,
+        background: "rgba(10, 10, 10, 0.92)",
+        backdropFilter: "blur(8px)",
+        WebkitBackdropFilter: "blur(8px)",
+      }}
     >
       <div className="h-full flex flex-col">
         {/* Header */}

@@ -42,6 +42,7 @@ const translations: Record<Language, Record<string, string>> = {
     "section.viewAll": "View All",
     "section.popularOrganizers": "Popular Organizers",
     "section.popularArtists": "Popular Artists",
+    "section.featuredArtists": "Featured Artists",
     
     // Security
     "security.title": "100% Secure & Authentic",
@@ -66,6 +67,7 @@ const translations: Record<Language, Record<string, string>> = {
     // Common
     "common.from": "From",
     "common.followersCount": "followers",
+    "common.showMore": "Show more",
   },
   ar: {
     // Navigation
@@ -99,6 +101,7 @@ const translations: Record<Language, Record<string, string>> = {
     "section.viewAll": "عرض الكل",
     "section.popularOrganizers": "المنظمون المشهورون",
     "section.popularArtists": "الفنانون المشهورون",
+    "section.featuredArtists": "الفنانون المميزون",
     
     // Security
     "security.title": "آمن وموثق 100%",
@@ -123,6 +126,7 @@ const translations: Record<Language, Record<string, string>> = {
     // Common
     "common.from": "من",
     "common.followersCount": "متابع",
+    "common.showMore": "عرض المزيد",
   },
   fr: {
     // Navigation
@@ -156,6 +160,7 @@ const translations: Record<Language, Record<string, string>> = {
     "section.viewAll": "Voir tout",
     "section.popularOrganizers": "Organisateurs populaires",
     "section.popularArtists": "Artistes populaires",
+    "section.featuredArtists": "Artistes à la une",
     
     // Security
     "security.title": "100% Sécurisé et Authentique",
@@ -180,28 +185,32 @@ const translations: Record<Language, Record<string, string>> = {
     // Common
     "common.from": "À partir de",
     "common.followersCount": "abonnés",
+    "common.showMore": "Voir plus",
   },
 };
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
+const STORAGE_KEY = "language";
+
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguageState] = useState<Language>(() => {
-    const saved = localStorage.getItem("language");
-    return (saved as Language) || "en";
+    if (typeof window === "undefined") return "en";
+    const saved = localStorage.getItem(STORAGE_KEY) as Language | null;
+    return saved === "ar" || saved === "fr" ? saved : "en";
   });
-
-  const setLanguage = (lang: Language) => {
-    setLanguageState(lang);
-    localStorage.setItem("language", lang);
-    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    document.documentElement.lang = lang;
-  };
 
   useEffect(() => {
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
     document.documentElement.lang = language;
   }, [language]);
+
+  const setLanguage = (lang: Language) => {
+    setLanguageState(lang);
+    localStorage.setItem(STORAGE_KEY, lang);
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.documentElement.lang = lang;
+  };
 
   const t = (key: string): string => {
     return translations[language][key] || translations.en[key] || key;

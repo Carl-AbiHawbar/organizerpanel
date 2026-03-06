@@ -1,48 +1,69 @@
 import { cn } from "@/lib/utils";
-import tazakerIcon from "@/assets/tazaker-icon-new.jpeg";
+
+// Wordmark from public folder so you can replace public/tazaker-wordmark.png with your logo; 04 = icon
+const WORDMARK_URL = "/tazaker-wordmark.png";
+import logoIcon from "@/assets/TAZAKER_Logo-04.png";
 
 interface TazakerLogoProps {
   className?: string;
   showText?: boolean;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl";
   inverted?: boolean;
   wordmarkOnly?: boolean;
 }
 
-export const TazakerLogo = ({ className, showText = true, size = "md", inverted = false, wordmarkOnly = false }: TazakerLogoProps) => {
-  const sizeClasses = {
-    sm: "h-6 w-6",
-    md: "h-8 w-8",
-    lg: "h-10 w-10",
-  };
+const sizeToHeight: Record<NonNullable<TazakerLogoProps["size"]>, string> = {
+  sm: "h-5",
+  md: "h-6",
+  lg: "h-8",
+  xl: "h-10",
+  "2xl": "h-20",
+};
 
-  const textSizeClasses = {
-    sm: "text-[13px]",
-    md: "text-[15px]",
-    lg: "text-[18px]",
-  };
+const wordmarkSizeToHeight: Record<NonNullable<TazakerLogoProps["size"]>, string> = {
+  sm: "h-4",
+  md: "h-6",
+  lg: "h-8",
+  xl: "h-10",
+  "2xl": "h-20",
+};
 
-  const textColor = inverted ? "text-white" : "text-foreground";
+export const TazakerLogo = ({
+  className,
+  showText = true,
+  size = "md",
+  inverted = false,
+  wordmarkOnly = false,
+}: TazakerLogoProps) => {
+  const wordmarkSrc = WORDMARK_URL;
 
   if (wordmarkOnly) {
     return (
-      <span className={cn("font-heading tracking-[0.08em] lowercase", textColor, textSizeClasses[size], className)}>
-        tazaker
-      </span>
+      <img
+        src={wordmarkSrc}
+        alt="tazaker"
+        className={cn("object-contain object-left", wordmarkSizeToHeight[size], "w-auto", className)}
+        draggable={false}
+      />
     );
   }
 
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <img
-        src={tazakerIcon}
-        alt="tazaker"
-        className={cn(sizeClasses[size], "rounded-full object-cover")}
+        src={logoIcon}
+        alt=""
+        aria-hidden
+        className={cn("object-contain shrink-0", sizeToHeight[size], "w-auto")}
+        draggable={false}
       />
       {showText && (
-        <span className={cn("font-heading tracking-[0.08em] lowercase", textColor, textSizeClasses[size])}>
-          tazaker
-        </span>
+        <img
+          src={wordmarkSrc}
+          alt="tazaker"
+          className={cn("object-contain", wordmarkSizeToHeight[size], "w-auto")}
+          draggable={false}
+        />
       )}
     </div>
   );

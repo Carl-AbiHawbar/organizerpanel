@@ -27,15 +27,15 @@ export const LanguageSwitcher = ({ inverted = false }: LanguageSwitcherProps) =>
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
-            "flex items-center gap-1.5 p-2 rounded-md transition-colors",
+            "flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-[13px] font-light",
             inverted
               ? "text-white/80 hover:text-white hover:bg-white/10"
               : "text-muted-foreground hover:text-foreground hover:bg-muted"
           )}
           aria-label="Select language"
         >
-          <Globe className="h-4 w-4" />
-          <span className="text-sm font-medium uppercase">{language}</span>
+          <Globe className="h-4 w-4 shrink-0" />
+          <span className="hidden sm:inline">{currentLang?.label ?? language}</span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[140px]">

@@ -4,11 +4,16 @@ export const Footer = () => {
   return (
     <footer className="bg-[#0a0a0a] border-t border-zinc-800/30 py-14">
       <div className="container mx-auto px-4 lg:px-8">
-        {/* Top — Logo + Socials */}
+        {/* Top — Your t + ticket logo (bigger) + Socials */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 mb-12">
-          <span className="font-heading text-[14px] tracking-[0.1em] lowercase text-white">
-            tazaker
-          </span>
+          <Link to="/" className="shrink-0 flex items-center cursor-pointer" aria-label="tazaker home">
+            <img
+              src="/footer-logo.png"
+              alt="tazaker"
+              className="h-12 sm:h-14 md:h-16 w-auto object-contain object-left pointer-events-none"
+              draggable={false}
+            />
+          </Link>
           <div>
             <p className="text-zinc-500 text-[12px] font-light mb-3 tracking-wide uppercase">
               Join us on our socials

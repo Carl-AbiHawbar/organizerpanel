@@ -1,9 +1,12 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Search, ChevronDown } from "lucide-react";
+import { Search } from "lucide-react";
 import { useState } from "react";
 import { FullScreenSearch } from "@/components/FullScreenSearch";
 import { MobileNavOverlay } from "@/components/MobileNavOverlay";
+import { TazakerLogo } from "@/components/TazakerLogo";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface NavigationProps {
   forceLight?: boolean;
@@ -13,6 +16,7 @@ interface NavigationProps {
 export const Navigation = ({ forceLight = false, blendMode = false }: NavigationProps) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const { t } = useLanguage();
 
   return (
     <>
@@ -22,11 +26,9 @@ export const Navigation = ({ forceLight = false, blendMode = false }: Navigation
       >
         <div className="container mx-auto px-4 lg:px-8">
           <div className="flex items-center h-14 gap-6">
-            {/* Wordmark — always white, mix-blend-mode: difference flips it */}
+            {/* Brand logo / wordmark */}
             <Link to="/" className="shrink-0">
-              <span className="font-heading text-[14px] tracking-[0.1em] lowercase text-white">
-                tazaker
-              </span>
+              <TazakerLogo wordmarkOnly inverted size="2xl" />
             </Link>
 
             {/* Desktop Search Bar */}
@@ -36,22 +38,18 @@ export const Navigation = ({ forceLight = false, blendMode = false }: Navigation
                 className="w-full flex items-center gap-3 px-4 py-2 rounded-full text-[13px] font-light bg-white/5 backdrop-blur-md border border-white/10 text-white/50 hover:bg-white/10 transition-colors"
               >
                 <Search className="h-4 w-4" />
-                <span>Search for an event, artist, organizer or city</span>
+                <span>{t("nav.search")}</span>
               </button>
             </div>
 
             {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center gap-6 ml-auto">
-              <button className="flex items-center gap-1 text-[13px] font-light tracking-wide text-white/80 hover:text-white transition-colors">
-                EXPLORE
-                <ChevronDown className="h-3.5 w-3.5" />
-              </button>
-
+            <div className="hidden md:flex items-center gap-4 lg:gap-6 ml-auto">
+              <LanguageSwitcher inverted />
               <Link
                 to="/vendor/auth"
                 className="text-[13px] font-light tracking-wide text-white/80 hover:text-white transition-colors"
               >
-                I'M AN ORGANIZER<sup className="text-[8px] ml-0.5">↗</sup>
+                {t("nav.imAnOrganizer").toUpperCase()}<sup className="text-[8px] ml-0.5">↗</sup>
               </Link>
 
               <Link to="/auth/phone">
@@ -60,7 +58,7 @@ export const Navigation = ({ forceLight = false, blendMode = false }: Navigation
                   variant="outline"
                   className="rounded-full h-9 px-4 text-[12px] tracking-wide font-light border-white/20 text-white bg-transparent hover:bg-white/10"
                 >
-                  LOGIN / SIGN UP
+                  {t("nav.login").toUpperCase()} / {t("nav.signup").toUpperCase()}
                 </Button>
               </Link>
             </div>

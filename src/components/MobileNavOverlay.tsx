@@ -3,6 +3,7 @@ import { X, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useState, useEffect } from "react";
+import navLogo from "@/assets/TAZAKER_Logo-04.png";
 
 interface MobileNavOverlayProps {
   isOpen: boolean;
@@ -40,9 +41,9 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
       <div className="relative flex flex-col h-full">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-4 border-b border-white/10">
-          <span className="font-heading text-[15px] tracking-[0.08em] lowercase text-white">
-            tazaker
-          </span>
+          <Link to="/" onClick={onClose} className="shrink-0 flex items-center" aria-label="tazaker home">
+            <img src={navLogo} alt="tazaker" className="h-10 w-auto object-contain object-left" draggable={false} />
+          </Link>
           <div className="flex items-center gap-2">
             <LanguageSwitcher />
             <button
