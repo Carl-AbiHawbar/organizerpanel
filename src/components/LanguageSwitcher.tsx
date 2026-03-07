@@ -38,23 +38,25 @@ export const LanguageSwitcher = ({ inverted = false }: LanguageSwitcherProps) =>
           <span className="hidden sm:inline">{currentLang?.label ?? language}</span>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-[140px]">
-        {languages.map((lang) => (
-          <DropdownMenuItem
-            key={lang.code}
-            onClick={() => setLanguage(lang.code)}
-            className={cn(
-              "flex items-center gap-2 cursor-pointer",
-              language === lang.code && "bg-muted"
-            )}
-          >
-            <span className="text-base">{lang.flag}</span>
-            <span className="flex-1">{lang.label}</span>
-            {language === lang.code && (
-              <span className="text-primary text-xs">✓</span>
-            )}
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent
+        align="end"
+        className="min-w-[140px] bg-white/5 backdrop-blur-md border border-white/10 shadow-lg"
+      >
+        {languages
+          .filter((lang) => lang.code !== language)
+          .map((lang) => (
+            <DropdownMenuItem
+              key={lang.code}
+              onClick={() => setLanguage(lang.code)}
+              className={cn(
+                "flex items-center gap-2 cursor-pointer",
+                inverted && "text-white/90 hover:bg-white/10 focus:bg-white/10 focus:text-white"
+              )}
+            >
+              <span className="text-base">{lang.flag}</span>
+              <span className="flex-1">{lang.label}</span>
+            </DropdownMenuItem>
+          ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

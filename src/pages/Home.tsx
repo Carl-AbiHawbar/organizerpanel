@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Link } from "react-router-dom";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { FeaturedArtists } from "@/components/FeaturedArtists";
@@ -143,15 +142,16 @@ export default function Home() {
                 <svg width="0" height="0" aria-hidden="true">
                   <defs>
                     <clipPath id="hero-dent-rounded" clipPathUnits="objectBoundingBox">
-                      <path d="M 0 0 L 0.58 0 L 0.58 0.20 Q 0.58 0.26 0.64 0.26 L 1 0.26 L 1 1 L 0 1 Z" />
+                      <path d="M 0 0 L 0.788 0 L 0.788 0.09 Q 0.788 0.126 0.818 0.126 L 1 0.126 L 1 1 L 0 1 Z" />
+                    </clipPath>
+                    <clipPath id="hero-dent-only" clipPathUnits="objectBoundingBox">
+                      <path d="M 0.788 0 L 1 0 L 1 0.126 L 0.818 0.126 Q 0.788 0.126 0.788 0.09 L 0.788 0 Z" />
                     </clipPath>
                   </defs>
                 </svg>
                 <div className="absolute inset-0 overflow-hidden rounded-2xl lg:rounded-[1.75rem]">
-                  <div
-                    className="absolute inset-0 overflow-hidden shadow-2xl bg-transparent"
-                    style={{ clipPath: "url(#hero-dent-rounded)" }}
-                  >
+                  {/* Carousel full rect so dent can show it blurred */}
+                  <div className="absolute inset-0 overflow-hidden shadow-2xl">
                     <div
                       className="flex h-full transition-transform duration-700 ease-out"
                       style={{ transform: `translateX(-${currentIndex * 100}%)` }}
@@ -173,6 +173,14 @@ export default function Home() {
                     </div>
                   </div>
                 </div>
+                {/* Dent overlay only: blurred + semi-transparent in GET TICKETS box */}
+                <div
+                  className="absolute inset-0 z-[1] pointer-events-none backdrop-blur-md"
+                  style={{
+                    clipPath: "url(#hero-dent-only)",
+                    backgroundColor: "rgba(20, 18, 16, 0.72)",
+                  }}
+                />
                 {/* Half-circle arrows — desktop only; mobile uses swipe */}
                 <button
                   onClick={prevSlide}
@@ -201,10 +209,10 @@ export default function Home() {
                     />
                   ))}
                 </div>
-                {/* Headline in the dent — larger text */}
-                <div className="absolute top-0 right-0 w-[42%] min-w-[120px] h-[26%] flex items-center justify-end pr-4 pb-1 text-right z-10 pointer-events-none">
+                {/* Headline in the dent — centered in black box, 2x smaller */}
+                <div className="absolute top-0 right-0 w-[21.2%] min-w-[72px] h-[12.6%] flex items-center justify-center text-center z-10 pointer-events-none">
                   <h1
-                    className="font-heading text-[20px] sm:text-[28px] md:text-[36px] lg:text-[44px] xl:text-[52px] leading-[0.95] tracking-tight uppercase"
+                    className="font-heading text-[7px] sm:text-[10px] md:text-[12px] lg:text-[14px] xl:text-[17px] leading-[0.95] tracking-tight uppercase whitespace-nowrap"
                     style={{ color: CREAM }}
                   >
                     GET TICKETS NOW
@@ -212,29 +220,13 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* Tagline + CTA bottom-left (Anghami: "THE WORLD IS LISTENING" + Start Playing) */}
-              <div className="absolute bottom-4 left-4 md:bottom-8 md:left-8 lg:bottom-12 lg:left-12 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
-                <p
-                  className="font-heading text-[18px] sm:text-[22px] md:text-[26px] lg:text-[30px] tracking-tight uppercase order-2 sm:order-1"
-                  style={{ color: CREAM }}
-                >
-                  The world is listening
-                </p>
-                <Link
-                  to="/events"
-                  className="inline-flex items-center justify-center h-11 px-8 rounded-full text-[14px] font-semibold tracking-wide transition-colors hover:opacity-90 flex-shrink-0 order-1 sm:order-2"
-                  style={{ backgroundColor: CREAM, color: "#3d1515" }}
-                >
-                  Start Exploring
-                </Link>
-              </div>
             </div>
 
-            {/* Accent stripes — your brand palette */}
+            {/* Accent stripes — cream, gold, dark red, red (right) */}
             <div className="flex h-[6px]">
-              <div className="flex-1" style={{ backgroundColor: "#5c1a1a" }} />
-              <div className="flex-1" style={{ backgroundColor: GOLD }} />
               <div className="flex-1" style={{ backgroundColor: CREAM }} />
+              <div className="flex-1" style={{ backgroundColor: GOLD }} />
+              <div className="flex-1" style={{ backgroundColor: "#5c1a1a" }} />
               <div className="flex-1" style={{ backgroundColor: "#b83030" }} />
           </div>
         </div>
