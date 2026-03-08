@@ -83,7 +83,7 @@ export const Navigation = ({ forceLight = false, blendMode = false }: Navigation
               <LanguageSwitcher inverted />
               <ImAnOrganizerLink />
 
-              <Link to="/auth/phone">
+              <Link to="/vendor/auth">
                 <Button
                   size="sm"
                   variant="outline"

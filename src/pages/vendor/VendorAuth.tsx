@@ -5,30 +5,33 @@ import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { setOrganizerToken } from "@/services/api";
 import { Eye, EyeOff } from "lucide-react";
+import { cn } from "@/lib/utils";
 import tazakerIcon from "@/assets/tazaker-icon-new.jpeg";
 
 export default function VendorAuth() {
   const [loading, setLoading] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [rightPanelActive, setRightPanelActive] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
 
   const [loginData, setLoginData] = useState({ email: "", password: "" });
-  const [signupData, setSignupData] = useState({ email: "", password: "", organizationName: "" });
+  const [signupData, setSignupData] = useState({ email: "", password: "", phoneNumber: "", country: "" });
 
-  const simulateAuth = async (email: string, successMsg: string, orgName?: string) => {
+  const simulateAuth = async (email: string, successMsg: string, extra?: { phoneNumber?: string; country?: string }) => {
     setScanning(true);
     await new Promise(resolve => setTimeout(resolve, 1500));
     setScanning(false);
     const demoToken = `demo_${Date.now()}_${btoa(email)}`;
     setOrganizerToken(demoToken);
     localStorage.setItem('organizerEmail', email);
-    if (orgName) localStorage.setItem('organizerName', orgName);
+    if (extra?.phoneNumber) localStorage.setItem('organizerPhone', extra.phoneNumber);
+    if (extra?.country) localStorage.setItem('organizerCountry', extra.country);
     toast({ title: successMsg });
     navigate("/vendor/dashboard");
   };
@@ -47,7 +50,7 @@ export default function VendorAuth() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!signupData.email || !signupData.password || !signupData.organizationName) {
+    if (!signupData.email || !signupData.password || !signupData.phoneNumber || !signupData.country) {
       toast({ title: "Missing fields", description: "Please fill in all fields", variant: "destructive" });
       return;
     }
@@ -56,7 +59,12 @@ export default function VendorAuth() {
       return;
     }
     setLoading(true);
-    try { await simulateAuth(signupData.email, "Account created!", signupData.organizationName); }
+    try {
+      await simulateAuth(signupData.email, "Account created!", {
+        phoneNumber: signupData.phoneNumber,
+        country: signupData.country,
+      });
+    }
     catch { toast({ title: "Signup failed", variant: "destructive" }); }
     finally { setLoading(false); }
   };
@@ -66,7 +74,7 @@ export default function VendorAuth() {
       <Navigation />
 
       <section className="pt-32 pb-20 container mx-auto px-4">
-        <div className="max-w-md mx-auto">
+        <div className="max-w-[820px] mx-auto w-full">
           <div className="text-center mb-8">
             <img src={tazakerIcon} alt="tazaker" className="h-14 w-14 rounded-full mx-auto mb-4" />
             <h1 className="text-2xl font-heading text-white mb-2">ORGANIZER PORTAL</h1>
@@ -90,73 +98,114 @@ export default function VendorAuth() {
             </div>
           )}
 
-          <div className="rounded-2xl bg-white/[0.03] backdrop-blur-xl border border-white/8 p-8">
-            <Tabs defaultValue="login" className="w-full">
-              <TabsList className="grid w-full grid-cols-2 mb-6 bg-white/5 border border-white/8">
-                <TabsTrigger value="login" className="data-[state=active]:bg-white/10 data-[state=active]:text-white text-zinc-500">Login</TabsTrigger>
-                <TabsTrigger value="signup" className="data-[state=active]:bg-white/10 data-[state=active]:text-white text-zinc-500">Sign Up</TabsTrigger>
-              </TabsList>
+          <div className="rounded-2xl border border-white/8 overflow-hidden bg-white/[0.03] backdrop-blur-xl">
+            <div className={cn("vendor-auth-slider", rightPanelActive && "right-panel-active")}>
+            {/* Sign-in panel (left) */}
+            <div className="auth-form-container auth-sign-in-container flex items-center justify-center px-6 sm:px-10">
+              <form onSubmit={handleLogin} className="w-full max-w-[260px] space-y-4 text-center">
+                <h2 className="text-xl font-heading text-white mb-4">Login</h2>
+                <div className="text-left">
+                  <Label className="text-zinc-400 font-light text-[13px]">Email</Label>
+                  <Input name="email" type="email" placeholder="your@email.com" value={loginData.email}
+                    onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
+                    className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-1" required />
+                </div>
+                <div className="relative text-left">
+                  <Label className="text-zinc-400 font-light text-[13px]">Password</Label>
+                  <div className="relative mt-1">
+                    <Input name="password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={loginData.password}
+                      onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
+                      className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 pr-10 focus:border-primary/50" required />
+                    <button type="button" onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-11" disabled={loading}>
+                  {loading ? "Authenticating..." : "Login"}
+                </Button>
+              </form>
+            </div>
 
-              <TabsContent value="login">
-                <form onSubmit={handleLogin} className="space-y-4">
-                  <div>
-                    <Label className="text-zinc-400 font-light text-[13px]">Email</Label>
-                    <Input type="email" placeholder="your@email.com" value={loginData.email}
-                      onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
-                      className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50" required />
+            {/* Sign-up panel (right, slides in) — email, phone, country, password */}
+            <div className="auth-form-container auth-sign-up-container flex items-center justify-center px-4 sm:px-8 py-4">
+              <form onSubmit={handleSignup} className="w-full max-w-[240px] space-y-2.5 text-center">
+                <h2 className="text-lg font-heading text-white mb-2">Create account</h2>
+                <div className="text-left">
+                  <Label className="text-zinc-400 font-light text-[12px]">Email</Label>
+                  <Input name="email" type="email" placeholder="your@email.com" value={signupData.email}
+                    onChange={(e) => setSignupData({ ...signupData, email: e.target.value })}
+                    className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required />
+                </div>
+                <div className="text-left">
+                  <Label className="text-zinc-400 font-light text-[12px]">Phone</Label>
+                  <Input name="phoneNumber" type="tel" placeholder="e.g. 70123456" value={signupData.phoneNumber}
+                    onChange={(e) => setSignupData({ ...signupData, phoneNumber: e.target.value })}
+                    className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required />
+                </div>
+                <div className="text-left">
+                  <Label className="text-zinc-400 font-light text-[12px]">Country</Label>
+                  <Select value={signupData.country} onValueChange={(v) => setSignupData({ ...signupData, country: v })} required>
+                    <SelectTrigger className="bg-white/5 border-white/10 text-white h-9 text-sm mt-0.5 [&>span]:text-zinc-400">
+                      <SelectValue placeholder="Select country" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-zinc-900 border-white/10">
+                      <SelectItem value="LB" className="text-white focus:bg-white/10 focus:text-white">Lebanon</SelectItem>
+                      <SelectItem value="AE" className="text-white focus:bg-white/10 focus:text-white">UAE</SelectItem>
+                      <SelectItem value="SA" className="text-white focus:bg-white/10 focus:text-white">Saudi Arabia</SelectItem>
+                      <SelectItem value="EG" className="text-white focus:bg-white/10 focus:text-white">Egypt</SelectItem>
+                      <SelectItem value="JO" className="text-white focus:bg-white/10 focus:text-white">Jordan</SelectItem>
+                      <SelectItem value="KW" className="text-white focus:bg-white/10 focus:text-white">Kuwait</SelectItem>
+                      <SelectItem value="QA" className="text-white focus:bg-white/10 focus:text-white">Qatar</SelectItem>
+                      <SelectItem value="BH" className="text-white focus:bg-white/10 focus:text-white">Bahrain</SelectItem>
+                      <SelectItem value="OM" className="text-white focus:bg-white/10 focus:text-white">Oman</SelectItem>
+                      <SelectItem value="US" className="text-white focus:bg-white/10 focus:text-white">United States</SelectItem>
+                      <SelectItem value="GB" className="text-white focus:bg-white/10 focus:text-white">United Kingdom</SelectItem>
+                      <SelectItem value="FR" className="text-white focus:bg-white/10 focus:text-white">France</SelectItem>
+                      <SelectItem value="OTHER" className="text-white focus:bg-white/10 focus:text-white">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="relative text-left">
+                  <Label className="text-zinc-400 font-light text-[12px]">Password</Label>
+                  <div className="relative mt-0.5">
+                    <Input name="password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={signupData.password}
+                      onChange={(e) => setSignupData({ ...signupData, password: e.target.value })}
+                      className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 pr-9 focus:border-primary/50 h-9 text-sm" required />
+                    <button type="button" onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
+                      {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
                   </div>
-                  <div className="relative">
-                    <Label className="text-zinc-400 font-light text-[13px]">Password</Label>
-                    <div className="relative">
-                      <Input type={showPassword ? "text" : "password"} placeholder="••••••••" value={loginData.password}
-                        onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
-                        className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 pr-10 focus:border-primary/50" required />
-                      <button type="button" onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </div>
-                  <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-11" disabled={loading}>
-                    {loading ? "Authenticating..." : "Login"}
+                </div>
+                <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-10 text-sm mt-1" disabled={loading}>
+                  {loading ? "Creating..." : "Sign Up"}
+                </Button>
+              </form>
+            </div>
+
+            {/* Overlay with ghost toggle buttons */}
+            <div className="auth-overlay-container">
+              <div className="auth-overlay">
+                <div className="auth-overlay-panel auth-overlay-left">
+                  <h2 className="text-2xl font-heading text-white mb-3">Welcome Back!</h2>
+                  <p className="text-sm text-white/90 font-light mb-6">To keep connected with us please login with your personal info</p>
+                  <Button type="button" variant="outline" className="ghost border-white text-white bg-transparent hover:bg-white/10" onClick={() => setRightPanelActive(false)}>
+                    Login
                   </Button>
-                </form>
-              </TabsContent>
-
-              <TabsContent value="signup">
-                <form onSubmit={handleSignup} className="space-y-4">
-                  <div>
-                    <Label className="text-zinc-400 font-light text-[13px]">Organization Name</Label>
-                    <Input placeholder="Your Company" value={signupData.organizationName}
-                      onChange={(e) => setSignupData({ ...signupData, organizationName: e.target.value })}
-                      className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50" required />
-                  </div>
-                  <div>
-                    <Label className="text-zinc-400 font-light text-[13px]">Email</Label>
-                    <Input type="email" placeholder="your@email.com" value={signupData.email}
-                      onChange={(e) => setSignupData({ ...signupData, email: e.target.value })}
-                      className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50" required />
-                  </div>
-                  <div className="relative">
-                    <Label className="text-zinc-400 font-light text-[13px]">Password</Label>
-                    <div className="relative">
-                      <Input type={showPassword ? "text" : "password"} placeholder="••••••••" value={signupData.password}
-                        onChange={(e) => setSignupData({ ...signupData, password: e.target.value })}
-                        className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 pr-10 focus:border-primary/50" required />
-                      <button type="button" onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300">
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </div>
-                  <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-11" disabled={loading}>
-                    {loading ? "Creating account..." : "Sign Up"}
+                </div>
+                <div className="auth-overlay-panel auth-overlay-right">
+                  <h2 className="text-2xl font-heading text-white mb-3">Hello, Friend!</h2>
+                  <p className="text-sm text-white/90 font-light mb-6">Enter your personal details and start your journey with us</p>
+                  <Button type="button" variant="outline" className="ghost border-white text-white bg-transparent hover:bg-white/10" onClick={() => setRightPanelActive(true)}>
+                    Sign Up
                   </Button>
-                </form>
-              </TabsContent>
-            </Tabs>
-
-            <div className="mt-6 space-y-2">
+                </div>
+              </div>
+            </div>
+          </div>
+            <div className="px-8 pb-8 mt-6 space-y-2">
               <div className="relative">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-white/10" /></div>
                 <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">or continue with</span></div>
@@ -176,7 +225,7 @@ export default function VendorAuth() {
             <p className="text-xs text-zinc-600 text-center mt-4 font-light">
               Demo mode — any credentials will work
             </p>
-          </div>
+            </div>
         </div>
       </section>
 

@@ -60,7 +60,7 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
         <div className="flex-1 flex flex-col items-center justify-center px-6 gap-6">
           {/* Login / Sign Up */}
           <Link
-            to="/auth/phone"
+            to="/vendor/auth"
             onClick={onClose}
             className="w-full max-w-xs transition-all duration-500 ease-out"
             style={{
