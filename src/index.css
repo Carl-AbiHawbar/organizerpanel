@@ -253,22 +253,28 @@
   }
 }
 
-/* Hero gloss sweep animation */
+/* Hero gloss sweep animation — bottom to top */
 @keyframes gloss-sweep {
   0% {
-    transform: translateX(-100%) rotate(-15deg);
+    transform: translateY(100%) rotate(-15deg);
     opacity: 0;
   }
   30% {
     opacity: 1;
   }
   100% {
-    transform: translateX(200%) rotate(-15deg);
+    transform: translateY(-100%) rotate(-15deg);
     opacity: 0;
   }
 }
 
 .hero-gloss {
+  /* Wider than viewport so rotated band still spans full width */
+  width: 200%;
+  left: 50%;
+  margin-left: -100%;
+  top: 0;
+  height: 100%;
   background: linear-gradient(
     105deg,
     transparent 30%,
@@ -279,6 +285,34 @@
   );
   animation: gloss-sweep 4s ease-in-out infinite;
   animation-delay: 1s;
+}
+
+/* Hero gloss sweep v2 — original left to right, 25° tilt */
+@keyframes gloss-sweep-v2 {
+  0% {
+    transform: translateX(-100%) rotate(-25deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(200%) rotate(-25deg);
+    opacity: 0;
+  }
+}
+
+.hero-gloss-v2 {
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    hsla(30, 90%, 60%, 0.08) 45%,
+    hsla(25, 95%, 65%, 0.15) 50%,
+    hsla(30, 90%, 60%, 0.08) 55%,
+    transparent 70%
+  );
+  animation: gloss-sweep-v2 4s ease-in-out infinite;
+  animation-delay: 3s;
 }
 
 /* Below hero: white background — text turns black, branding colors preserved */
