@@ -1,12 +1,19 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Search } from "lucide-react";
+import { Search, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { FullScreenSearch } from "@/components/FullScreenSearch";
 import { MobileNavOverlay } from "@/components/MobileNavOverlay";
 import { TazakerLogo } from "@/components/TazakerLogo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { ImAnOrganizerLink } from "@/components/ImAnOrganizerLink";
 import { useLanguage } from "@/contexts/LanguageContext";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface NavigationProps {
   forceLight?: boolean;
@@ -31,28 +38,52 @@ export const Navigation = ({ forceLight = false, blendMode = false }: Navigation
               <TazakerLogo wordmarkOnly inverted size="2xl" />
             </Link>
 
-            {/* Desktop Search Bar */}
-            <div className="hidden md:flex flex-1 max-w-[380px]">
+            {/* Desktop Search Bar + EXPLORE dropdown (fixed next to search) */}
+            <div className="hidden md:flex flex-1 max-w-[480px] items-center gap-2">
               <button
                 onClick={() => setSearchOpen(true)}
-                className="w-full flex items-center gap-3 px-4 py-2 rounded-full text-[13px] font-light bg-white/5 backdrop-blur-md border border-white/10 text-white/50 hover:bg-white/10 transition-colors"
+                className="flex-1 flex items-center gap-3 px-4 py-2 rounded-full text-[13px] font-light bg-white/5 backdrop-blur-md border border-white/10 text-white/50 hover:bg-white/10 transition-colors min-w-0"
               >
-                <Search className="h-4 w-4" />
-                <span>{t("nav.search")}</span>
+                <Search className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t("nav.search")}</span>
               </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="flex items-center gap-1.5 px-3 py-2 text-[13px] font-light tracking-wide text-white hover:text-white/90 outline-none data-[state=open]:text-white"
+                  aria-label="Explore"
+                >
+                  <span className="uppercase">Explore</span>
+                  <ChevronDown className="h-4 w-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="min-w-[216px] w-auto pl-0 pt-0 pb-0 pr-[5%] bg-white/5 backdrop-blur-md border border-white/10 shadow-lg overflow-hidden"
+                >
+                  {[
+                    { to: "/events?category=organizers", label: t("nav.organizers"), img: "/explore-drop-down/exploreDD-org(orange).jpg" },
+                    { to: "/events?category=artists", label: t("nav.artists"), img: "/explore-drop-down/artist.jpg" },
+                    { to: "/events?category=festivals", label: t("nav.festivals"), img: "/explore-drop-down/festival.jpg" },
+                    { to: "/events?category=concerts", label: t("nav.concerts"), img: "/explore-drop-down/concert.jpg" },
+                  ].map((item) => (
+                    <DropdownMenuItem key={item.to} asChild className="text-white/90 hover:bg-white/10 focus:bg-white/10 focus:text-white cursor-pointer p-0">
+                      <Link to={item.to} className="grid grid-cols-2 gap-2 w-full items-center">
+                        <span className="text-[13px] font-light px-3 py-2.5 text-left">{item.label}</span>
+                        <span className="min-w-0 w-full h-10 rounded overflow-hidden border border-white/10 bg-white/5 my-1.5">
+                          <img src={item.img} alt="" className="w-full h-full object-cover" />
+                        </span>
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
 
             {/* Desktop Navigation */}
             <div className="hidden md:flex items-center gap-4 lg:gap-6 ml-auto">
               <LanguageSwitcher inverted />
-              <Link
-                to="/vendor/auth"
-                className="text-[13px] font-light tracking-wide text-white/80 hover:text-white transition-colors"
-              >
-                {t("nav.imAnOrganizer").toUpperCase()}<sup className="text-[8px] ml-0.5">↗</sup>
-              </Link>
+              <ImAnOrganizerLink />
 
-              <Link to="/auth/phone">
+              <Link to="/vendor/auth">
                 <Button
                   size="sm"
                   variant="outline"

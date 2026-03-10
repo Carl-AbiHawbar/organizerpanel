@@ -1,46 +1,21 @@
 import { Link } from "react-router-dom";
+import { ImAnOrganizerLink } from "@/components/ImAnOrganizerLink";
 
 export const Footer = () => {
   return (
     <footer className="bg-[#0a0a0a] border-t border-zinc-800/30 py-14">
       <div className="container mx-auto px-4 lg:px-8">
-        {/* Top — Your t + ticket logo (bigger) + Socials */}
+        {/* Top — Emblem left, I'm an Organizer right */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 mb-12">
-          <Link to="/" className="shrink-0 flex items-center cursor-pointer" aria-label="tazaker home">
+          <Link to="/" className="shrink-0 inline-flex items-center cursor-pointer" aria-label="tazaker home">
             <img
-              src="/footer-logo.png"
+              src="/footer-emblem/TAZAKER_Logo-03-emblem-red-widget.png"
               alt="tazaker"
               className="h-12 sm:h-14 md:h-16 w-auto object-contain object-left pointer-events-none"
               draggable={false}
             />
           </Link>
-          <div>
-            <p className="text-zinc-500 text-[12px] font-light mb-3 tracking-wide uppercase">
-              Join us on our socials
-            </p>
-            <div className="flex gap-3">
-              {/* Instagram */}
-              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="Instagram">
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="2" y="2" width="20" height="20" rx="5" />
-                  <circle cx="12" cy="12" r="5" />
-                  <circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none" />
-                </svg>
-              </a>
-              {/* TikTok */}
-              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="TikTok">
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1 0-5.78c.27 0 .54.04.79.1V9a6.33 6.33 0 1 0 5.49 6.28V9.74a8.16 8.16 0 0 0 3.82.95V7.3a4.85 4.85 0 0 1-1-.61z" />
-                </svg>
-              </a>
-              {/* X / Twitter */}
-              <a href="#" className="p-2.5 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="X">
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                </svg>
-              </a>
-            </div>
-          </div>
+          <ImAnOrganizerLink dark />
         </div>
 
         {/* 3-Column Grid */}
@@ -89,7 +64,31 @@ export const Footer = () => {
           </div>
         </div>
 
-        {/* Bottom bar */}
+        {/* Right side above the line — Join us on our socials + icons */}
+        <div className="flex flex-wrap items-center justify-end gap-3 sm:gap-4 pb-4">
+          <span className="text-zinc-500 text-[11px] font-light tracking-wide uppercase hidden sm:inline">Join us on our socials</span>
+          <div className="flex gap-2">
+            <a href="#" className="p-2 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="Instagram">
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="2" width="20" height="20" rx="5" />
+                <circle cx="12" cy="12" r="5" />
+                <circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none" />
+              </svg>
+            </a>
+            <a href="#" className="p-2 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="TikTok">
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1 0-5.78c.27 0 .54.04.79.1V9a6.33 6.33 0 1 0 5.49 6.28V9.74a8.16 8.16 0 0 0 3.82.95V7.3a4.85 4.85 0 0 1-1-.61z" />
+              </svg>
+            </a>
+            <a href="#" className="p-2 rounded-full bg-white/5 border border-white/10 text-zinc-500 hover:text-white hover:bg-white/10 transition-all" aria-label="X">
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+              </svg>
+            </a>
+          </div>
+        </div>
+
+        {/* Footer line + copyright and Terms/Privacy below */}
         <div className="border-t border-zinc-800/30 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-zinc-600 text-[11px] font-light">
             © {new Date().getFullYear()} tazaker. All rights reserved.

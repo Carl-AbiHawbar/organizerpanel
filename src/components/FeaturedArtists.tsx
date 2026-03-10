@@ -15,17 +15,17 @@ interface Artist {
 }
 
 const artists: Artist[] = [
-  { id: "1", name: "Kettama", image: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?w=400", label: "Nü Androids", tier: "gold", verified: true },
-  { id: "2", name: "Sara Landry", image: "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=400", label: "Brunch Electronik", tier: "silver", verified: true },
-  { id: "3", name: "Black Coffee", image: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?w=400", label: "Fashion Week", tier: "platinum", verified: true },
-  { id: "4", name: "Mind Against", image: "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=400", label: "Sunday Love", tier: "gold", verified: true },
-  { id: "5", name: "WhoMadeWho", image: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=400", label: "The Spotlight", tier: "silver", verified: false },
+  { id: "1", name: "Keine Music", image: "/features-artists/KeineMusic01.png", label: "Keine Music", tier: "gold", verified: true },
+  { id: "2", name: "Anyma", image: "/features-artists/anyma01.jpg", label: "Anyma", tier: "platinum", verified: true },
+  { id: "3", name: "Hugel", image: "/features-artists/hugelThug01.jpg", label: "Hugel", tier: "gold", verified: true },
+  { id: "4", name: "Peggy Gou", image: "/features-artists/peggyGou01.jpg", label: "Peggy Gou", tier: "platinum", verified: true },
+  { id: "5", name: "Tiësto", image: "/features-artists/tiesto01.jpg", label: "Tiësto", tier: "platinum", verified: false },
 ];
 
 const tierBadge = (tier: Tier) => {
   if (!tier) return null;
   const configs = {
-    platinum: { emoji: "🏆", cls: "platinum-shimmer", label: "Platinum" },
+    platinum: { emoji: "🥇", cls: "platinum-shimmer", label: "Platinum" },
     gold: { emoji: "🥇", cls: "gold-shimmer", label: "Gold" },
     silver: { emoji: "🥈", cls: "silver-shimmer", label: "Silver" },
   } as const;
@@ -77,17 +77,12 @@ export const FeaturedArtists = () => {
                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
-              <div className="absolute bottom-0 left-0 right-0 p-3 sm:p-4 z-10">
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <p className="text-white font-semibold text-[14px] sm:text-[15px]">{artist.name}</p>
-                  {artist.verified && (
-                    <svg className="w-4 h-4 text-blue-400" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z" />
-                    </svg>
-                  )}
+              <div className="absolute inset-x-0 bottom-0 flex flex-col items-center justify-end p-3 sm:p-4 pb-1.5 sm:pb-2 z-10">
+                <p className="text-white font-semibold text-[14px] sm:text-[15px] text-center">{artist.name}</p>
+                <div className="flex flex-col items-center gap-[1.5px] mt-auto pt-1">
+                  <p className="text-zinc-400 text-[12px] sm:text-[13px] font-light text-center">{artist.label}</p>
+                  {tierBadge(artist.tier)}
                 </div>
-                {tierBadge(artist.tier)}
-                <p className="text-zinc-400 text-[12px] sm:text-[13px] font-light mt-0.5">{artist.label}</p>
               </div>
             </div>
           </Link>

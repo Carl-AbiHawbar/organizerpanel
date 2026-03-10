@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Link } from "react-router-dom";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { FeaturedArtists } from "@/components/FeaturedArtists";
 import { AppPromoSection } from "@/components/AppPromoSection";
 import { OrganizerSection } from "@/components/OrganizerSection";
 import { ScrollReveal } from "@/components/ScrollReveal";
+import { HeroGlossV2 } from "@/components/HeroGlossV2";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 // Tazaker brand: warm red gradient, cream/gold
@@ -24,45 +24,13 @@ interface FeaturedEvent {
   startingPrice: number;
 }
 
-// First slide: use /hero-image.png for your cutout (drop PNG with transparent background in public folder). Shape: rounded top, straight bottom.
-const HERO_FALLBACK_IMAGE = "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1600&h=900&fit=crop";
+const HERO_FALLBACK_IMAGE = "/Hero-Banners-all/hero-banner-1.jpg";
 const featuredEvents: FeaturedEvent[] = [
-  {
-    id: "1",
-    title: "Summer Music Festival 2025",
-    image: "/hero-image.png",
-    date: "2025-07-15T20:00:00",
-    venue: "Central Park",
-    city: "New York",
-    startingPrice: 75,
-  },
-  {
-    id: "2",
-    title: "Tech Innovation Summit",
-    image: "https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1600&h=900&fit=crop",
-    date: "2025-06-20T09:00:00",
-    venue: "Convention Center",
-    city: "San Francisco",
-    startingPrice: 299,
-  },
-  {
-    id: "3",
-    title: "Night Jazz Experience",
-    image: "https://images.unsplash.com/photo-1415201364774-f6f0bb35f28f?w=1600&h=900&fit=crop",
-    date: "2025-05-28T21:00:00",
-    venue: "Blue Note Club",
-    city: "Los Angeles",
-    startingPrice: 55,
-  },
-  {
-    id: "4",
-    title: "World Food Festival",
-    image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=1600&h=900&fit=crop",
-    date: "2025-08-10T11:00:00",
-    venue: "City Square",
-    city: "Chicago",
-    startingPrice: 25,
-  },
+  { id: "1", title: "Summer Music Festival 2025", image: "/Hero-Banners-all/hero-banner-1.jpg", date: "2025-07-15T20:00:00", venue: "Central Park", city: "New York", startingPrice: 75 },
+  { id: "2", title: "Tech Innovation Summit", image: "/Hero-Banners-all/hero-banner-2.jpg", date: "2025-06-20T09:00:00", venue: "Convention Center", city: "San Francisco", startingPrice: 299 },
+  { id: "3", title: "Night Jazz Experience", image: "/Hero-Banners-all/hero-banner-3.jpg", date: "2025-05-28T21:00:00", venue: "Blue Note Club", city: "Los Angeles", startingPrice: 55 },
+  { id: "4", title: "World Food Festival", image: "/Hero-Banners-all/hero-banner-4.jpg", date: "2025-08-10T11:00:00", venue: "City Square", city: "Chicago", startingPrice: 25 },
+  { id: "5", title: "Featured Event", image: "/Hero-Banners-all/hero-banner-5.jpg", date: "2025-09-01T19:00:00", venue: "Main Stage", city: "Tazaker", startingPrice: 50 },
 ];
 
 const BELOW_HERO_BG =
@@ -143,15 +111,16 @@ export default function Home() {
                 <svg width="0" height="0" aria-hidden="true">
                   <defs>
                     <clipPath id="hero-dent-rounded" clipPathUnits="objectBoundingBox">
-                      <path d="M 0 0 L 0.58 0 L 0.58 0.20 Q 0.58 0.26 0.64 0.26 L 1 0.26 L 1 1 L 0 1 Z" />
+                      <path d="M 0 0 L 0.788 0 L 0.788 0.09 Q 0.788 0.126 0.818 0.126 L 1 0.126 L 1 1 L 0 1 Z" />
+                    </clipPath>
+                    <clipPath id="hero-dent-only" clipPathUnits="objectBoundingBox">
+                      <path d="M 0.788 0 L 1 0 L 1 0.126 L 0.818 0.126 Q 0.788 0.126 0.788 0.09 L 0.788 0 Z" />
                     </clipPath>
                   </defs>
                 </svg>
                 <div className="absolute inset-0 overflow-hidden rounded-2xl lg:rounded-[1.75rem]">
-                  <div
-                    className="absolute inset-0 overflow-hidden shadow-2xl bg-transparent"
-                    style={{ clipPath: "url(#hero-dent-rounded)" }}
-                  >
+                  {/* Carousel full rect so dent can show it blurred */}
+                  <div className="absolute inset-0 overflow-hidden shadow-2xl">
                     <div
                       className="flex h-full transition-transform duration-700 ease-out"
                       style={{ transform: `translateX(-${currentIndex * 100}%)` }}
@@ -163,7 +132,7 @@ export default function Home() {
                           alt={event.title}
                           className="min-w-full h-full object-cover object-center flex-shrink-0"
                           onError={(e) => {
-                            if (event.image === "/hero-image.png") {
+                            if (event.image?.startsWith("/Hero-Banners-all/")) {
                               e.currentTarget.src = HERO_FALLBACK_IMAGE;
                               e.currentTarget.onerror = null;
                             }
@@ -173,11 +142,19 @@ export default function Home() {
                     </div>
                   </div>
                 </div>
+                {/* Dent overlay only: blurred + semi-transparent in GET TICKETS box */}
+                <div
+                  className="absolute inset-0 z-[1] pointer-events-none backdrop-blur-md"
+                  style={{
+                    clipPath: "url(#hero-dent-only)",
+                    backgroundColor: "rgba(20, 18, 16, 0.72)",
+                  }}
+                />
                 {/* Half-circle arrows — desktop only; mobile uses swipe */}
                 <button
                   onClick={prevSlide}
                   className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 -translate-x-full z-10 w-7 h-14 md:w-8 md:h-16 rounded-l-full items-center justify-end pr-1 transition-colors hover:opacity-90"
-                  style={{ backgroundColor: "rgba(245, 240, 230, 0.2)", color: CREAM, border: "1px solid rgba(245, 240, 230, 0.3)" }}
+                  style={{ backgroundColor: "rgba(80, 80, 80, 0.15)", color: CREAM, border: "1px solid rgba(255, 255, 255, 0.2)" }}
                   aria-label="Previous slide"
                 >
                   <ChevronLeft className="h-6 w-6 md:h-7 md:w-7" />
@@ -185,7 +162,7 @@ export default function Home() {
                 <button
                   onClick={nextSlide}
                   className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 translate-x-full z-10 w-7 h-14 md:w-8 md:h-16 rounded-r-full items-center justify-start pl-1 transition-colors hover:opacity-90"
-                  style={{ backgroundColor: "rgba(245, 240, 230, 0.2)", color: CREAM, border: "1px solid rgba(245, 240, 230, 0.3)" }}
+                  style={{ backgroundColor: "rgba(80, 80, 80, 0.15)", color: CREAM, border: "1px solid rgba(255, 255, 255, 0.2)" }}
                   aria-label="Next slide"
                 >
                   <ChevronRight className="h-6 w-6 md:h-7 md:w-7" />
@@ -201,10 +178,10 @@ export default function Home() {
                     />
                   ))}
                 </div>
-                {/* Headline in the dent — larger text */}
-                <div className="absolute top-0 right-0 w-[42%] min-w-[120px] h-[26%] flex items-center justify-end pr-4 pb-1 text-right z-10 pointer-events-none">
+                {/* Headline in the dent — centered in black box, 2x smaller */}
+                <div className="absolute top-0 right-0 w-[21.2%] min-w-[72px] h-[12.6%] flex items-center justify-center text-center z-10 pointer-events-none">
                   <h1
-                    className="font-heading text-[20px] sm:text-[28px] md:text-[36px] lg:text-[44px] xl:text-[52px] leading-[0.95] tracking-tight uppercase"
+                    className="font-heading text-[7px] sm:text-[10px] md:text-[12px] lg:text-[14px] xl:text-[17px] leading-[0.95] tracking-tight uppercase whitespace-nowrap"
                     style={{ color: CREAM }}
                   >
                     GET TICKETS NOW
@@ -212,29 +189,13 @@ export default function Home() {
                 </div>
               </div>
 
-              {/* Tagline + CTA bottom-left (Anghami: "THE WORLD IS LISTENING" + Start Playing) */}
-              <div className="absolute bottom-4 left-4 md:bottom-8 md:left-8 lg:bottom-12 lg:left-12 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
-                <p
-                  className="font-heading text-[18px] sm:text-[22px] md:text-[26px] lg:text-[30px] tracking-tight uppercase order-2 sm:order-1"
-                  style={{ color: CREAM }}
-                >
-                  The world is listening
-                </p>
-                <Link
-                  to="/events"
-                  className="inline-flex items-center justify-center h-11 px-8 rounded-full text-[14px] font-semibold tracking-wide transition-colors hover:opacity-90 flex-shrink-0 order-1 sm:order-2"
-                  style={{ backgroundColor: CREAM, color: "#3d1515" }}
-                >
-                  Start Exploring
-                </Link>
-              </div>
             </div>
 
-            {/* Accent stripes — your brand palette */}
+            {/* Accent stripes — cream, gold, dark red, red (right) */}
             <div className="flex h-[6px]">
-              <div className="flex-1" style={{ backgroundColor: "#5c1a1a" }} />
-              <div className="flex-1" style={{ backgroundColor: GOLD }} />
               <div className="flex-1" style={{ backgroundColor: CREAM }} />
+              <div className="flex-1" style={{ backgroundColor: GOLD }} />
+              <div className="flex-1" style={{ backgroundColor: "#5c1a1a" }} />
               <div className="flex-1" style={{ backgroundColor: "#b83030" }} />
           </div>
         </div>
@@ -255,10 +216,12 @@ export default function Home() {
         }}
       />
 
-      {/* Animated gloss sweep */}
+      {/* Animated gloss sweep — bottom to top */}
       <div className="absolute inset-x-0 top-0 h-[900px] pointer-events-none z-0 overflow-hidden">
         <div className="absolute inset-0 hero-gloss" />
       </div>
+      {/* Animated gloss sweep v2 — left to right */}
+      <HeroGlossV2 />
 
       {/* Everything below hero — white + side gradients; text and branding switch for light background */}
       <div
