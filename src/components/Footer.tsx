@@ -1,7 +1,12 @@
 import { Link } from "react-router-dom";
 import { ImAnOrganizerLink } from "@/components/ImAnOrganizerLink";
 
-export const Footer = () => {
+interface FooterProps {
+  /** When true, show "I'm an Organizer" link in white (e.g. on login/signup page). */
+  organizerLinkLight?: boolean;
+}
+
+export const Footer = ({ organizerLinkLight = false }: FooterProps) => {
   return (
     <footer className="bg-[#0a0a0a] border-t border-zinc-800/30 py-14">
       <div className="container mx-auto px-4 lg:px-8">
@@ -15,7 +20,7 @@ export const Footer = () => {
               draggable={false}
             />
           </Link>
-          <ImAnOrganizerLink dark />
+          <ImAnOrganizerLink dark={!organizerLinkLight} forceLight={organizerLinkLight} />
         </div>
 
         {/* 3-Column Grid */}
@@ -38,7 +43,6 @@ export const Footer = () => {
               <li><a href="#" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Our Story</a></li>
               <li><Link to="/terms" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Terms of Service</Link></li>
               <li><Link to="/privacy" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">Privacy Policy</Link></li>
-              <li><Link to="/vendor/auth" className="text-zinc-500 text-[13px] font-light hover:text-white transition-colors">I'm an Organizer</Link></li>
             </ul>
           </div>
 

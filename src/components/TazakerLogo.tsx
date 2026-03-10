@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
-// Wordmark from public folder so you can replace public/tazaker-wordmark.png with your logo; 04 = icon
-const WORDMARK_URL = "/tazaker-wordmark.png";
+// Navbar/wordmark: primary logo (no background). Icon for combo: 04
+const WORDMARK_URL = "/footer-emblem/TAZAKER_Logo-01-tazaker-primaryLogo.png";
 import logoIcon from "@/assets/TAZAKER_Logo-04.png";
 
 interface TazakerLogoProps {

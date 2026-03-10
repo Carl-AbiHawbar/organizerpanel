@@ -70,15 +70,15 @@ export default function VendorAuth() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a]">
+    <div className="vendor-auth-page min-h-screen bg-[#0a0a0a]">
       <Navigation />
 
-      <section className="pt-32 pb-20 container mx-auto px-4">
+      <section className="pt-32 pb-20 container mx-auto px-4 relative z-0">
         <div className="max-w-[820px] mx-auto w-full">
           <div className="text-center mb-8">
             <img src={tazakerIcon} alt="tazaker" className="h-14 w-14 rounded-full mx-auto mb-4" />
-            <h1 className="text-2xl font-heading text-white mb-2">ORGANIZER PORTAL</h1>
-            <p className="text-zinc-500 font-light text-[15px]">Manage your events and track sales</p>
+            <h1 className="text-2xl font-heading text-white mb-2">ACCOUNT ACCESS</h1>
+            <p className="text-zinc-500 font-light text-[15px]">Sign in or create an account to access your dashboard</p>
           </div>
 
           {/* Scanning overlay */}
@@ -98,7 +98,8 @@ export default function VendorAuth() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-white/8 overflow-hidden bg-white/[0.03] backdrop-blur-xl">
+          {/* Desktop: sliding panel + overlay */}
+          <div className="hidden md:block rounded-2xl overflow-hidden">
             <div className={cn("vendor-auth-slider", rightPanelActive && "right-panel-active")}>
             {/* Sign-in panel (left) */}
             <div className="auth-form-container auth-sign-in-container flex items-center justify-center px-6 sm:px-10">
@@ -225,11 +226,143 @@ export default function VendorAuth() {
             <p className="text-xs text-zinc-600 text-center mt-4 font-light">
               Demo mode — any credentials will work
             </p>
+          </div>
+
+          {/* Mobile: tabs + expand/collapse fields (testlogin-mini style) */}
+          <div className="vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden">
+            <div className="vendor-auth-mobile-tabs">
+              <button
+                type="button"
+                className={cn("vendor-auth-mobile-tab", !rightPanelActive && "active")}
+                onClick={() => setRightPanelActive(false)}
+              >
+                Login
+                <span className="linea_bajo_nom" />
+              </button>
+              <button
+                type="button"
+                className={cn("vendor-auth-mobile-tab", rightPanelActive && "active")}
+                onClick={() => setRightPanelActive(true)}
+              >
+                Sign Up
+                <span className="linea_bajo_nom" />
+              </button>
             </div>
+            <form
+              onSubmit={rightPanelActive ? handleSignup : handleLogin}
+              className="vendor-auth-mobile-form"
+            >
+              <div className="vendor-auth-mobile-fields">
+                <div className={cn("vendor-auth-mobile-field", "visible")}>
+                  <Label className="text-zinc-400 font-light text-[13px]">Email</Label>
+                  <Input
+                    type="email"
+                    placeholder="your@email.com"
+                    value={rightPanelActive ? signupData.email : loginData.email}
+                    onChange={(e) =>
+                      rightPanelActive
+                        ? setSignupData({ ...signupData, email: e.target.value })
+                        : setLoginData({ ...loginData, email: e.target.value })
+                    }
+                    className="vendor-auth-mobile-input bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50"
+                    required
+                  />
+                </div>
+                <div className={cn("vendor-auth-mobile-field", rightPanelActive && "visible")}>
+                  <Label className="text-zinc-400 font-light text-[13px]">Phone</Label>
+                  <Input
+                    type="tel"
+                    placeholder="e.g. 70123456"
+                    value={signupData.phoneNumber}
+                    onChange={(e) => setSignupData({ ...signupData, phoneNumber: e.target.value })}
+                    className="vendor-auth-mobile-input bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50"
+                    required={rightPanelActive}
+                  />
+                </div>
+                <div className={cn("vendor-auth-mobile-field", rightPanelActive && "visible")}>
+                  <Label className="text-zinc-400 font-light text-[13px]">Country</Label>
+                  <Select
+                    value={signupData.country}
+                    onValueChange={(v) => setSignupData({ ...signupData, country: v })}
+                    required={rightPanelActive}
+                  >
+                    <SelectTrigger className="bg-white/5 border-white/10 text-white h-10 text-sm [&>span]:text-zinc-400">
+                      <SelectValue placeholder="Select country" />
+                    </SelectTrigger>
+                    <SelectContent className="bg-zinc-900 border-white/10">
+                      <SelectItem value="LB" className="text-white focus:bg-white/10 focus:text-white">Lebanon</SelectItem>
+                      <SelectItem value="AE" className="text-white focus:bg-white/10 focus:text-white">UAE</SelectItem>
+                      <SelectItem value="SA" className="text-white focus:bg-white/10 focus:text-white">Saudi Arabia</SelectItem>
+                      <SelectItem value="EG" className="text-white focus:bg-white/10 focus:text-white">Egypt</SelectItem>
+                      <SelectItem value="JO" className="text-white focus:bg-white/10 focus:text-white">Jordan</SelectItem>
+                      <SelectItem value="KW" className="text-white focus:bg-white/10 focus:text-white">Kuwait</SelectItem>
+                      <SelectItem value="QA" className="text-white focus:bg-white/10 focus:text-white">Qatar</SelectItem>
+                      <SelectItem value="BH" className="text-white focus:bg-white/10 focus:text-white">Bahrain</SelectItem>
+                      <SelectItem value="OM" className="text-white focus:bg-white/10 focus:text-white">Oman</SelectItem>
+                      <SelectItem value="US" className="text-white focus:bg-white/10 focus:text-white">United States</SelectItem>
+                      <SelectItem value="GB" className="text-white focus:bg-white/10 focus:text-white">United Kingdom</SelectItem>
+                      <SelectItem value="FR" className="text-white focus:bg-white/10 focus:text-white">France</SelectItem>
+                      <SelectItem value="OTHER" className="text-white focus:bg-white/10 focus:text-white">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className={cn("vendor-auth-mobile-field", "visible")}>
+                  <Label className="text-zinc-400 font-light text-[13px]">Password</Label>
+                  <div className="relative">
+                    <Input
+                      type={showPassword ? "text" : "password"}
+                      placeholder="••••••••"
+                      value={rightPanelActive ? signupData.password : loginData.password}
+                      onChange={(e) =>
+                        rightPanelActive
+                          ? setSignupData({ ...signupData, password: e.target.value })
+                          : setLoginData({ ...loginData, password: e.target.value })
+                      }
+                      className="vendor-auth-mobile-input bg-white/5 border-white/10 text-white placeholder:text-zinc-600 pr-10 focus:border-primary/50"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <Button
+                type="submit"
+                className="w-full bg-primary hover:bg-primary/90 h-11 mt-4"
+                disabled={loading}
+              >
+                {loading ? (rightPanelActive ? "Creating..." : "Authenticating...") : rightPanelActive ? "Sign Up" : "Login"}
+              </Button>
+            </form>
+            <div className="px-6 pb-6 mt-4 space-y-2">
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-white/10" /></div>
+                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">or continue with</span></div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 h-10 text-[13px] font-light">
+                  <svg className="h-4 w-4 mr-2" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+                  Google
+                </Button>
+                <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 h-10 text-[13px] font-light">
+                  <svg className="h-4 w-4 mr-2" viewBox="0 0 24 24" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>
+                  Apple
+                </Button>
+              </div>
+            </div>
+            <p className="text-xs text-zinc-600 text-center mt-2 font-light pb-4">
+              Demo mode — any credentials will work
+            </p>
+          </div>
         </div>
       </section>
 
-      <Footer />
+      <Footer organizerLinkLight />
     </div>
   );
 }

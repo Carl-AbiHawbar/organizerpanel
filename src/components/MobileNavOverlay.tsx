@@ -24,7 +24,7 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[90] transition-opacity duration-300" style={{ opacity: visible ? 1 : 0 }}>
+    <div className="fixed inset-0 z-[200] transition-opacity duration-300" style={{ opacity: visible ? 1 : 0 }}>
       {/* Dark background with brand gradient */}
       <div className="absolute inset-0 bg-[#0a0a0a]">
         <div

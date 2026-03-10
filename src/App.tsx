@@ -7,7 +7,6 @@ import { LanguageProvider } from "@/contexts/LanguageContext";
 import Home from "./pages/Home";
 import Events from "./pages/Events";
 import EventDetail from "./pages/EventDetail";
-import PhoneInput from "./pages/auth/PhoneInput";
 import VendorAuth from "./pages/vendor/VendorAuth";
 import VendorLayout from "./components/vendor/VendorLayout";
 import VendorDashboardContent from "./pages/vendor/VendorDashboardContent";
@@ -40,7 +39,6 @@ const App = () => (
             <Route path="/" element={<Home />} />
             <Route path="/events" element={<Events />} />
             <Route path="/events/:id" element={<EventDetail />} />
-            <Route path="/auth/phone" element={<PhoneInput />} />
             <Route path="/vendor/auth" element={<VendorAuth />} />
             
             {/* Vendor Portal with Sidebar Layout */}
