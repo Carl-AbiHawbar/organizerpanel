@@ -10,7 +10,6 @@ import { useToast } from "@/hooks/use-toast";
 import { setOrganizerToken } from "@/services/api";
 import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
-import tazakerIcon from "@/assets/tazaker-icon-new.jpeg";
 
 export default function VendorAuth() {
   const [loading, setLoading] = useState(false);
@@ -71,12 +70,11 @@ export default function VendorAuth() {
 
   return (
     <div className="vendor-auth-page min-h-screen bg-[#0a0a0a]">
-      <Navigation />
+      <Navigation solidBackground logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
 
       <section className="pt-32 pb-20 container mx-auto px-4 relative z-0">
         <div className="max-w-[820px] mx-auto w-full">
           <div className="text-center mb-8">
-            <img src={tazakerIcon} alt="tazaker" className="h-14 w-14 rounded-full mx-auto mb-4" />
             <h1 className="text-2xl font-heading text-white mb-2">ACCOUNT ACCESS</h1>
             <p className="text-zinc-500 font-light text-[15px]">Sign in or create an account to access your dashboard</p>
           </div>

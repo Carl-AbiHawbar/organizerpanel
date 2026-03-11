@@ -65,10 +65,36 @@
     @apply border-border;
   }
 
+  html {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
   body {
     @apply bg-background text-foreground;
     font-family: 'Inter', sans-serif;
     font-weight: 300;
+    overflow-x: hidden;
+    max-width: 100%;
+    padding-top: env(safe-area-inset-top, 0);
+  }
+
+  /* Fill the status bar / notch area with brand red on notched phones (iPhone, etc.) */
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: env(safe-area-inset-top, 0);
+    background-color: #AA2C1F;
+    z-index: 9999;
+    pointer-events: none;
+  }
+
+  #root {
+    overflow-x: hidden;
+    max-width: 100%;
   }
 
   h1, h2, h3 {

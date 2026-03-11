@@ -25,6 +25,7 @@ import VendorAuditLog from "./pages/vendor/VendorAuditLog";
 import HowItWorks from "./pages/HowItWorks";
 import Help from "./pages/Help";
 import NotFound from "./pages/NotFound";
+import FooterReplicaDemo from "./pages/FooterReplicaDemo";
 
 const queryClient = new QueryClient();
 
@@ -61,6 +62,7 @@ const App = () => (
             
             <Route path="/how-it-works" element={<HowItWorks />} />
             <Route path="/help" element={<Help />} />
+            <Route path="/footer-replica-demo" element={<FooterReplicaDemo />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

@@ -18,9 +18,13 @@ import {
 interface NavigationProps {
   forceLight?: boolean;
   blendMode?: boolean;
+  /** When true (e.g. on login/signup page), nav has a solid black bar so it doesn't overlap content when scrolling */
+  solidBackground?: boolean;
+  /** Optional custom logo src for navbar (e.g. login page uses creamy cutout). Same size, no transparency change. */
+  logoSrc?: string;
 }
 
-export const Navigation = ({ forceLight = false, blendMode = false }: NavigationProps) => {
+export const Navigation = ({ forceLight = false, blendMode = false, solidBackground = false, logoSrc }: NavigationProps) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const { t } = useLanguage();
@@ -28,14 +32,19 @@ export const Navigation = ({ forceLight = false, blendMode = false }: Navigation
   return (
     <>
       <nav
-        className="fixed top-0 left-0 right-0 z-50"
-        style={blendMode ? { mixBlendMode: "difference" } : undefined}
+        className={`fixed left-0 right-0 top-0 z-50 h-14 w-full max-w-[100vw] ${solidBackground ? "bg-[#0a0a0a] shadow-sm" : ""}`}
+        style={blendMode && !solidBackground ? { mixBlendMode: "difference" } : undefined}
       >
-        <div className="container mx-auto px-4 lg:px-8">
-          <div className="flex items-center h-14 gap-6">
+        <div className="container mx-auto px-4 lg:px-8 h-full">
+          <div className="flex items-center h-full gap-6">
             {/* Brand logo / wordmark */}
-            <Link to="/" className="shrink-0">
-              <TazakerLogo wordmarkOnly inverted size="2xl" />
+            <Link to="/" className="shrink-0 flex items-center">
+              <TazakerLogo
+                wordmarkOnly
+                inverted
+                size={logoSrc ? "sm" : "2xl"}
+                logoSrc={logoSrc}
+              />
             </Link>
 
             {/* Desktop Search Bar + EXPLORE dropdown (fixed next to search) */}
