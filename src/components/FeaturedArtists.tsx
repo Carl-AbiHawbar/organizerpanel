@@ -15,7 +15,7 @@ interface Artist {
 }
 
 const artists: Artist[] = [
-  { id: "1", name: "Keine Music", image: "/features-artists/KeineMusic01.png", label: "Keine Music", tier: "gold", verified: true },
+  { id: "1", name: "Keine Music", image: "/features-artists/KeineMusic01.jpg", label: "Keine Music", tier: "gold", verified: true },
   { id: "2", name: "Anyma", image: "/features-artists/anyma01.jpg", label: "Anyma", tier: "platinum", verified: true },
   { id: "3", name: "Hugel", image: "/features-artists/hugelThug01.jpg", label: "Hugel", tier: "gold", verified: true },
   { id: "4", name: "Peggy Gou", image: "/features-artists/peggyGou01.jpg", label: "Peggy Gou", tier: "platinum", verified: true },

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { FeaturedArtists } from "@/components/FeaturedArtists";
@@ -36,13 +37,38 @@ const featuredEvents: FeaturedEvent[] = [
 const BELOW_HERO_BG =
   "linear-gradient(to bottom, transparent 0%, transparent 80%, rgba(245,240,230,0.35) 100%), linear-gradient(to right, rgba(245,240,230,0.7) 0%, #ffffff 16%, #ffffff 84%, rgba(245,240,230,0.7) 100%)";
 
+const NAV_THEME_COLOR = "#232323"; /* same as nav bar when scrolled / other pages */
+
 export default function Home() {
+  const { pathname } = useLocation();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const heroRef = useRef<HTMLElement>(null);
   const touchStartX = useRef(0);
   const touchEndX = useRef(0);
+
+  /* Main page only, mobile: selfie/status bar black at top; when scrolled match nav (#232323) */
+  useEffect(() => {
+    const isHomeAtTop = pathname === "/" && !scrolledPastHero;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (isHomeAtTop) {
+      document.body.classList.add("home-hero-visible");
+      if (meta) meta.setAttribute("content", "#000000");
+    } else {
+      document.body.classList.remove("home-hero-visible");
+      if (meta) meta.setAttribute("content", NAV_THEME_COLOR);
+    }
+    return () => {
+      document.body.classList.remove("home-hero-visible");
+      if (meta) meta.setAttribute("content", NAV_THEME_COLOR);
+    };
+  }, [pathname, scrolledPastHero]);
+
+  // When navigating here from another page (e.g. logo click), land at top
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   useEffect(() => {
     const el = heroRef.current;
@@ -91,7 +117,7 @@ export default function Home() {
         backgroundImage: scrolledPastHero ? BELOW_HERO_BG : undefined,
       }}
     >
-      <Navigation blendMode />
+      <Navigation blendMode={!scrolledPastHero} solidBackground={scrolledPastHero} logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
 
       {/* Anghami-style banner: central pill image, headline top-right, tagline bottom-left — your branding (no yellow) */}
       <section ref={heroRef} className="relative z-[1] pt-14 pb-12">
@@ -190,14 +216,6 @@ export default function Home() {
               </div>
 
             </div>
-
-            {/* Accent stripes — cream, gold, dark red, red (right) */}
-            <div className="flex h-[6px]">
-              <div className="flex-1" style={{ backgroundColor: CREAM }} />
-              <div className="flex-1" style={{ backgroundColor: GOLD }} />
-              <div className="flex-1" style={{ backgroundColor: "#5c1a1a" }} />
-              <div className="flex-1" style={{ backgroundColor: "#b83030" }} />
-          </div>
         </div>
       </section>
 

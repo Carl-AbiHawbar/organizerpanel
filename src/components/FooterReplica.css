@@ -12,8 +12,8 @@
   --footer-padding-x: 78px;
   --footer-padding-bottom: 28px;
   --footer-height-target: 330px;
-  --logo-width: 118px;
-  --logo-height: 128px;
+  --logo-width: 236px;
+  --logo-height: 256px;
   --policy-box-bg: #F6EFCB;
   --policy-box-text: #2a2a2a;
   position: relative;
@@ -60,14 +60,38 @@
   position: relative;
 }
 
-/* Decorative contour/topographic lines — subtle but visible */
+/* Decorative lines wrapper */
 .footer-replica-lines {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: 0.72;
   overflow: hidden;
   border-radius: inherit;
+}
+
+.footer-replica-lines-desktop,
+.footer-replica-lines-mobile {
+  position: absolute;
+  inset: 0;
+  opacity: 0.72;
+}
+
+.footer-replica-lines-desktop {
+  display: none;
+}
+
+.footer-replica-lines-mobile {
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .footer-replica-lines-desktop {
+    display: block;
+  }
+
+  .footer-replica-lines-mobile {
+    display: none;
+  }
 }
 
 .footer-replica-lines svg {
@@ -85,12 +109,12 @@
   stroke-linecap: round;
 }
 
-/* Emblem: centered on the top edge of the footer, brought forward and slightly lower */
+/* Emblem: centered on the top footer line (between body and footer) */
 .footer-replica-logo-wrap {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  top: -48px;
+  top: -128px; /* half logo height so emblem straddles the top footer edge */
   width: var(--logo-width);
   height: var(--logo-height);
   z-index: 100;
@@ -106,6 +130,27 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* I'm an Organizer: top left of footer */
+.footer-replica-organizer-top {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 20px;
+}
+
+/* Match desktop nav: I AM AN ORGANIZER — 13px, font-light, tracking-wide */
+.footer-replica-organizer-link {
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+/* Mobile: organizer on right side of footer; hidden on desktop */
+.footer-replica-organizer-right {
+  display: none;
 }
 
 /* Center brand block: title + tagline, tight spacing */
@@ -210,7 +255,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--footer-cream-text);
-  margin: 0 0 8px;
+  margin: 0 0 6px;
 }
 
 .footer-replica-contact-text {
@@ -273,7 +318,7 @@
   align-items: center;
 }
 
-/* Bottom row: Support, About, Authenticity columns + socials */
+/* Bottom row: Support, About, Authenticity columns + socials (desktop: year in policy-wrap bottom-right) */
 .footer-replica-bottom-row {
   grid-column: 1 / -1;
   display: grid;
@@ -291,6 +336,11 @@
   max-width: 720px;
 }
 
+/* Year row: mobile only (plain text above socials line); hidden on desktop */
+.footer-replica-year-row {
+  display: none;
+}
+
 .footer-replica-col {
   display: flex;
   flex-direction: column;
@@ -298,7 +348,7 @@
 }
 
 .footer-replica-col .footer-replica-heading {
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
 .footer-replica-list {
@@ -307,12 +357,19 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px; /* items close together */
 }
+
+/* Support and About only: items almost no spacing */
+.footer-replica-col:nth-child(1) .footer-replica-list,
+.footer-replica-col:nth-child(2) .footer-replica-list {
+  gap: 0;
+}
+
 
 .footer-replica-list .footer-replica-link {
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 /* Authenticity badges (VISA, MC, Areeba, etc.) */
@@ -396,7 +453,16 @@
   bottom: var(--footer-padding-bottom);
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   z-index: 2;
+}
+
+.footer-replica-policy-links {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 
 .footer-replica-policy-square {
@@ -460,12 +526,37 @@
     min-height: auto;
     padding: 0 var(--footer-padding-x) var(--footer-padding-bottom);
     padding-top: 44px;
+    /* Enough right padding so "I'm an Organizer" isn't cut off on iPhone 12 / narrow screens */
+    padding-right: max(24px, env(safe-area-inset-right, 0px));
   }
 
   .footer-replica-logo-wrap {
-    --logo-width: 88px;
-    --logo-height: 96px;
-    top: -40px;
+    --logo-width: 176px;
+    --logo-height: 192px;
+    top: -96px; /* half logo height so emblem straddles the top footer edge */
+  }
+
+  .footer-replica-organizer-top {
+    display: none;
+  }
+
+  /* I'm an Organizer: right side of footer (opposite Support), shifted left 20% on phone widths */
+  .footer-replica-organizer-right {
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    text-align: right;
+    min-width: 0;
+    padding-right: env(safe-area-inset-right, 0);
+    transform: translateX(-20vw);
+  }
+
+  .footer-replica-organizer-right .footer-replica-organizer-link {
+    white-space: nowrap;
+    display: inline-block;
+    max-width: 100%;
+    font-size: clamp(11px, 2.8vw, 13px); /* scales down on narrow screens so it fits */
   }
 
   .footer-replica-inner {
@@ -474,18 +565,33 @@
 
   .footer-replica-bottom-row {
     display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: end;
-    gap: 24px 16px;
+    /* Right column fits "I'm an Organizer" on one line (iPhone 12 Pro 390px and smaller phones) */
+    grid-template-columns: 1fr minmax(140px, 1fr);
+    grid-template-rows: auto auto auto auto auto;
+    align-items: start;
+    /* Row gap = space between sections (title>items block); column gap unchanged */
+    gap: 20px 12px;
     margin-top: 0;
   }
 
+  /* Row 1 = Support (left) + I'm an Organizer (right); rows 2–3 = About, Authenticity */
   .footer-replica-columns {
+    display: contents;
+  }
+
+  .footer-replica-columns .footer-replica-col:nth-child(1) {
     grid-column: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    max-width: none;
+    grid-row: 1;
+  }
+
+  .footer-replica-columns .footer-replica-col:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .footer-replica-columns .footer-replica-col:nth-child(3) {
+    grid-column: 1;
+    grid-row: 3;
   }
 
   .footer-replica-col {
@@ -494,7 +600,29 @@
   }
 
   .footer-replica-col .footer-replica-heading {
-    margin-bottom: 8px;
+    margin-bottom: 6px;
+  }
+
+  /* Mobile only: Support and About titles close to their items */
+  .footer-replica-col:nth-child(1) .footer-replica-heading,
+  .footer-replica-col:nth-child(2) .footer-replica-heading {
+    margin-bottom: 0;
+  }
+
+  /* Support: a little more space above Help Center */
+  .footer-replica-col:nth-child(1) .footer-replica-heading {
+    margin-bottom: 4px;
+  }
+
+  /* About: a little more space above Our Story */
+  .footer-replica-col:nth-child(2) .footer-replica-heading {
+    margin-bottom: 4px;
+  }
+
+  /* Mobile only: Support and About list items a little closer together */
+  .footer-replica-col:nth-child(1) .footer-replica-list .footer-replica-link,
+  .footer-replica-col:nth-child(2) .footer-replica-list .footer-replica-link {
+    line-height: 1.25;
   }
 
   .footer-replica-badges-row {
@@ -506,29 +634,77 @@
     margin-bottom: 0;
   }
 
+  .footer-replica-year-row {
+    display: block;
+    grid-column: 2;
+    grid-row: 4;
+    align-self: end;
+    padding-bottom: 2px;
+    margin-top: 14px;
+    margin-bottom: -24px;
+    margin-right: 0;
+    padding-right: 20px;
+    font-size: 10px;
+    color: rgba(246, 239, 203, 0.7);
+    text-align: right;
+    /* shift left so ©2026 stays visible, 10% more left to sit on top of line corner */
+    transform: translate(calc(-48px - 12vw - 10vw), 6px);
+  }
+
+  .footer-replica-policy-year-desktop {
+    display: none;
+  }
+
   .footer-replica-socials-block {
     grid-column: 1;
+    grid-row: 5;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
     align-items: center;
+    justify-content: center;
     margin-top: 8px;
     padding-top: 16px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 10px;
   }
 
   .footer-replica-socials-label {
-    text-align: center;
+    text-align: left;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: 10px;
+  }
+
+  .footer-replica-social-icons {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
   }
 
   .footer-replica-policy-wrap {
     grid-column: 2;
-    grid-row: 1 / -1;
-    align-self: end;
+    grid-row: 3;
+    align-self: start;
     position: static;
     left: auto;
     right: auto;
     bottom: auto;
-    justify-content: flex-end;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-end;
     gap: 6px;
+    min-height: 0;
+    max-width: 50%;
+    transform: translateX(-45%);
+  }
+
+  /* Cookies + Privacy: side by side on mobile */
+  .footer-replica-policy-links {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    align-items: center;
   }
 
   .footer-replica-policy-square {

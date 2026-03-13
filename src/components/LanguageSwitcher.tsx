@@ -1,4 +1,5 @@
 import { Globe } from "lucide-react";
+import { useState, useEffect } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,6 +11,10 @@ import { cn } from "@/lib/utils";
 
 interface LanguageSwitcherProps {
   inverted?: boolean;
+  /** When nav has a solid black background (e.g. white page), use solid dark dropdown instead of blurry. */
+  solidBackground?: boolean;
+  /** Incrementing signal from Navigation to force-close when user scrolls. */
+  scrollCloseSignal?: number;
 }
 
 const languages = [
@@ -18,19 +23,27 @@ const languages = [
   { code: "fr" as const, label: "Français", flag: "🇫🇷" },
 ];
 
-export const LanguageSwitcher = ({ inverted = false }: LanguageSwitcherProps) => {
+export const LanguageSwitcher = ({ inverted = false, solidBackground = false, scrollCloseSignal }: LanguageSwitcherProps) => {
   const { language, setLanguage } = useLanguage();
   const currentLang = languages.find((l) => l.code === language);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (scrollCloseSignal !== undefined) {
+      setOpen(false);
+    }
+  }, [scrollCloseSignal]);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
-            "flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-[13px] font-light",
-            inverted
-              ? "text-white/80 hover:text-white hover:bg-white/10"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted"
+            "flex items-center gap-1.5 px-2.5 py-2 rounded-full transition-colors text-[13px] font-light border border-transparent",
+            inverted && !solidBackground && "text-white/80 hover:text-white hover:bg-white/10 border-white/0",
+            inverted && solidBackground && "text-white/90 bg-[#111111] hover:bg-[#181818] border-white/10",
+            !inverted && !solidBackground && "text-muted-foreground hover:text-foreground hover:bg-muted",
+            !inverted && solidBackground && "text-foreground bg-[#f4f4f5] hover:bg-[#e4e4e7]"
           )}
           aria-label="Select language"
         >
@@ -40,7 +53,10 @@ export const LanguageSwitcher = ({ inverted = false }: LanguageSwitcherProps) =>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="min-w-[140px] bg-white/5 backdrop-blur-md border border-white/10 shadow-lg"
+        className={cn(
+          "min-w-[140px] border border-white/10 shadow-lg",
+          solidBackground ? "bg-[#050505]" : "bg-black/60 backdrop-blur-sm"
+        )}
       >
         {languages
           .filter((lang) => lang.code !== language)

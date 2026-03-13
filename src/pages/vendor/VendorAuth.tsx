@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
@@ -8,8 +8,11 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { setOrganizerToken } from "@/services/api";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/contexts/LanguageContext";
+
+const NAV_FOOTER_BG = "#232323";
 
 export default function VendorAuth() {
   const [loading, setLoading] = useState(false);
@@ -18,6 +21,18 @@ export default function VendorAuth() {
   const [rightPanelActive, setRightPanelActive] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
+  const { t, dir } = useLanguage();
+
+  /* On mobile: status bar / selfie-camera area matches nav and footer (#232323) */
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const previous = meta?.getAttribute("content") ?? null;
+    meta?.setAttribute("content", NAV_FOOTER_BG);
+    return () => {
+      if (previous !== null) meta?.setAttribute("content", previous);
+      else meta?.setAttribute("content", NAV_FOOTER_BG);
+    };
+  }, []);
 
   const [loginData, setLoginData] = useState({ email: "", password: "" });
   const [signupData, setSignupData] = useState({ email: "", password: "", phoneNumber: "", country: "" });
@@ -70,13 +85,34 @@ export default function VendorAuth() {
 
   return (
     <div className="vendor-auth-page min-h-screen bg-[#0a0a0a]">
+      {/* Mobile: fill safe-area (selfie camera space) with same color as nav and footer */}
+      <div
+        className="fixed left-0 right-0 top-0 z-[9998] w-full"
+        style={{ height: "env(safe-area-inset-top, 0)", backgroundColor: NAV_FOOTER_BG }}
+        aria-hidden
+      />
       <Navigation solidBackground logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
 
       <section className="pt-32 pb-20 container mx-auto px-4 relative z-0">
+        {/* Back arrow: just below nav bar (nav h-14 = 3.5rem), scrolls away with page */}
+        <button
+          type="button"
+          onClick={() => {
+            if (window.history.length > 1) navigate(-1);
+            else navigate("/");
+          }}
+          className={cn(
+            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-colors",
+            dir === "rtl" ? "right-4" : "left-4"
+          )}
+          aria-label="Go back"
+        >
+          {dir === "rtl" ? <ArrowRight className="h-5 w-5" /> : <ArrowLeft className="h-5 w-5" />}
+        </button>
         <div className="max-w-[820px] mx-auto w-full">
           <div className="text-center mb-8">
-            <h1 className="text-2xl font-heading text-white mb-2">ACCOUNT ACCESS</h1>
-            <p className="text-zinc-500 font-light text-[15px]">Sign in or create an account to access your dashboard</p>
+            <h1 className="text-2xl font-heading text-white mb-2">{t("auth.accountAccessTitle")}</h1>
+            <p className="text-zinc-500 font-light text-[15px]">{t("auth.accountAccessSubtitle")}</p>
           </div>
 
           {/* Scanning overlay */}
@@ -97,20 +133,20 @@ export default function VendorAuth() {
           )}
 
           {/* Desktop: sliding panel + overlay */}
-          <div className="hidden md:block rounded-2xl overflow-hidden">
+          <div className="hidden md:block rounded-2xl overflow-hidden" dir="ltr">
             <div className={cn("vendor-auth-slider", rightPanelActive && "right-panel-active")}>
             {/* Sign-in panel (left) */}
             <div className="auth-form-container auth-sign-in-container flex items-center justify-center px-6 sm:px-10">
               <form onSubmit={handleLogin} className="w-full max-w-[260px] space-y-4 text-center">
-                <h2 className="text-xl font-heading text-white mb-4">Login</h2>
-                <div className="text-left">
-                  <Label className="text-zinc-400 font-light text-[13px]">Email</Label>
+                <h2 className="text-xl font-heading text-white mb-4">{t("auth.loginTitle")}</h2>
+                <div className={cn("text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.emailLabel")}</Label>
                   <Input name="email" type="email" placeholder="your@email.com" value={loginData.email}
                     onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
                     className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-1" required />
                 </div>
-                <div className="relative text-left">
-                  <Label className="text-zinc-400 font-light text-[13px]">Password</Label>
+                <div className={cn("relative text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.passwordLabel")}</Label>
                   <div className="relative mt-1">
                     <Input name="password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={loginData.password}
                       onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
@@ -122,7 +158,7 @@ export default function VendorAuth() {
                   </div>
                 </div>
                 <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-11" disabled={loading}>
-                  {loading ? "Authenticating..." : "Login"}
+                  {loading ? t("auth.loginLoading") : t("auth.loginCta")}
                 </Button>
               </form>
             </div>
@@ -130,21 +166,21 @@ export default function VendorAuth() {
             {/* Sign-up panel (right, slides in) — email, phone, country, password */}
             <div className="auth-form-container auth-sign-up-container flex items-center justify-center px-4 sm:px-8 py-4">
               <form onSubmit={handleSignup} className="w-full max-w-[240px] space-y-2.5 text-center">
-                <h2 className="text-lg font-heading text-white mb-2">Create account</h2>
-                <div className="text-left">
-                  <Label className="text-zinc-400 font-light text-[12px]">Email</Label>
+                <h2 className="text-lg font-heading text-white mb-2">{t("auth.signupTitle")}</h2>
+                <div className={cn("text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[12px]">{t("auth.emailLabel")}</Label>
                   <Input name="email" type="email" placeholder="your@email.com" value={signupData.email}
                     onChange={(e) => setSignupData({ ...signupData, email: e.target.value })}
                     className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required />
                 </div>
-                <div className="text-left">
-                  <Label className="text-zinc-400 font-light text-[12px]">Phone</Label>
+                <div className={cn("text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[12px]">{t("auth.phoneLabel")}</Label>
                   <Input name="phoneNumber" type="tel" placeholder="e.g. 70123456" value={signupData.phoneNumber}
                     onChange={(e) => setSignupData({ ...signupData, phoneNumber: e.target.value })}
                     className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required />
                 </div>
-                <div className="text-left">
-                  <Label className="text-zinc-400 font-light text-[12px]">Country</Label>
+                <div className={cn("text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[12px]">{t("auth.countryLabel")}</Label>
                   <Select value={signupData.country} onValueChange={(v) => setSignupData({ ...signupData, country: v })} required>
                     <SelectTrigger className="bg-white/5 border-white/10 text-white h-9 text-sm mt-0.5 [&>span]:text-zinc-400">
                       <SelectValue placeholder="Select country" />
@@ -166,8 +202,8 @@ export default function VendorAuth() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="relative text-left">
-                  <Label className="text-zinc-400 font-light text-[12px]">Password</Label>
+                <div className={cn("relative text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[12px]">{t("auth.passwordLabel")}</Label>
                   <div className="relative mt-0.5">
                     <Input name="password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={signupData.password}
                       onChange={(e) => setSignupData({ ...signupData, password: e.target.value })}
@@ -179,7 +215,7 @@ export default function VendorAuth() {
                   </div>
                 </div>
                 <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-10 text-sm mt-1" disabled={loading}>
-                  {loading ? "Creating..." : "Sign Up"}
+                  {loading ? t("auth.signupLoading") : t("auth.signupCta")}
                 </Button>
               </form>
             </div>
@@ -188,17 +224,17 @@ export default function VendorAuth() {
             <div className="auth-overlay-container">
               <div className="auth-overlay">
                 <div className="auth-overlay-panel auth-overlay-left">
-                  <h2 className="text-2xl font-heading text-white mb-3">Welcome Back!</h2>
-                  <p className="text-sm text-white/90 font-light mb-6">To keep connected with us please login with your personal info</p>
+                  <h2 className="text-2xl font-heading text-white mb-3">{t("auth.overlayLoginTitle")}</h2>
+                  <p className="text-sm text-white/90 font-light mb-6">{t("auth.overlayLoginText")}</p>
                   <Button type="button" variant="outline" className="ghost border-white text-white bg-transparent hover:bg-white/10" onClick={() => setRightPanelActive(false)}>
-                    Login
+                    {t("auth.loginCta")}
                   </Button>
                 </div>
                 <div className="auth-overlay-panel auth-overlay-right">
-                  <h2 className="text-2xl font-heading text-white mb-3">Hello, Friend!</h2>
-                  <p className="text-sm text-white/90 font-light mb-6">Enter your personal details and start your journey with us</p>
+                  <h2 className="text-2xl font-heading text-white mb-3">{t("auth.overlaySignupTitle")}</h2>
+                  <p className="text-sm text-white/90 font-light mb-6">{t("auth.overlaySignupText")}</p>
                   <Button type="button" variant="outline" className="ghost border-white text-white bg-transparent hover:bg-white/10" onClick={() => setRightPanelActive(true)}>
-                    Sign Up
+                    {t("auth.signupCta")}
                   </Button>
                 </div>
               </div>
@@ -207,7 +243,7 @@ export default function VendorAuth() {
             <div className="px-8 pb-8 mt-6 space-y-2">
               <div className="relative">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-white/10" /></div>
-                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">or continue with</span></div>
+                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">{t("auth.orContinueWith")}</span></div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 h-10 text-[13px] font-light">
@@ -222,19 +258,19 @@ export default function VendorAuth() {
             </div>
 
             <p className="text-xs text-zinc-600 text-center mt-4 font-light">
-              Demo mode — any credentials will work
+              {t("auth.demoModeNote")}
             </p>
           </div>
 
           {/* Mobile: tabs + expand/collapse fields (testlogin-mini style) */}
-          <div className="vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden">
+          <div className="vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden" dir={dir}>
             <div className="vendor-auth-mobile-tabs">
               <button
                 type="button"
                 className={cn("vendor-auth-mobile-tab", !rightPanelActive && "active")}
                 onClick={() => setRightPanelActive(false)}
               >
-                Login
+                {t("auth.loginCta")}
                 <span className="linea_bajo_nom" />
               </button>
               <button
@@ -242,7 +278,7 @@ export default function VendorAuth() {
                 className={cn("vendor-auth-mobile-tab", rightPanelActive && "active")}
                 onClick={() => setRightPanelActive(true)}
               >
-                Sign Up
+                {t("auth.signupCta")}
                 <span className="linea_bajo_nom" />
               </button>
             </div>
@@ -252,7 +288,7 @@ export default function VendorAuth() {
             >
               <div className="vendor-auth-mobile-fields">
                 <div className={cn("vendor-auth-mobile-field", "visible")}>
-                  <Label className="text-zinc-400 font-light text-[13px]">Email</Label>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.emailLabel")}</Label>
                   <Input
                     type="email"
                     placeholder="your@email.com"
@@ -267,7 +303,7 @@ export default function VendorAuth() {
                   />
                 </div>
                 <div className={cn("vendor-auth-mobile-field", rightPanelActive && "visible")}>
-                  <Label className="text-zinc-400 font-light text-[13px]">Phone</Label>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.phoneLabel")}</Label>
                   <Input
                     type="tel"
                     placeholder="e.g. 70123456"
@@ -278,7 +314,7 @@ export default function VendorAuth() {
                   />
                 </div>
                 <div className={cn("vendor-auth-mobile-field", rightPanelActive && "visible")}>
-                  <Label className="text-zinc-400 font-light text-[13px]">Country</Label>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.countryLabel")}</Label>
                   <Select
                     value={signupData.country}
                     onValueChange={(v) => setSignupData({ ...signupData, country: v })}
@@ -305,7 +341,7 @@ export default function VendorAuth() {
                   </Select>
                 </div>
                 <div className={cn("vendor-auth-mobile-field", "visible")}>
-                  <Label className="text-zinc-400 font-light text-[13px]">Password</Label>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.passwordLabel")}</Label>
                   <div className="relative">
                     <Input
                       type={showPassword ? "text" : "password"}
@@ -334,13 +370,15 @@ export default function VendorAuth() {
                 className="w-full bg-primary hover:bg-primary/90 h-11 mt-4"
                 disabled={loading}
               >
-                {loading ? (rightPanelActive ? "Creating..." : "Authenticating...") : rightPanelActive ? "Sign Up" : "Login"}
+                {loading
+                  ? (rightPanelActive ? t("auth.signupLoading") : t("auth.loginLoading"))
+                  : rightPanelActive ? t("auth.signupCta") : t("auth.loginCta")}
               </Button>
             </form>
             <div className="px-6 pb-6 mt-4 space-y-2">
               <div className="relative">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-white/10" /></div>
-                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">or continue with</span></div>
+                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">{t("auth.orContinueWith")}</span></div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 h-10 text-[13px] font-light">
@@ -354,7 +392,7 @@ export default function VendorAuth() {
               </div>
             </div>
             <p className="text-xs text-zinc-600 text-center mt-2 font-light pb-4">
-              Demo mode — any credentials will work
+              {t("auth.demoModeNote")}
             </p>
           </div>
         </div>

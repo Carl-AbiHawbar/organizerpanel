@@ -4,29 +4,50 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import "./FooterReplica.css";
 
 /** Emblem on the top edge of the footer, centered. */
-const LOGO_SRC = "/footer-emblem/blurry-emblem.png";
+const LOGO_SRC = "/footer-emblem/TAZAKER_Logo-03-emblem-red-widgetBlurred.png";
 
-/**
- * Decorative contour/topographic lines — very low opacity, left and right.
- * Inline SVG so we can keep one file; paths are subtle curves.
- */
+/** Desktop: full set of contour lines (left + right). */
+function DecorativeLinesDesktop() {
+  return (
+    <div className="footer-replica-lines-desktop" aria-hidden>
+      <svg viewBox="0 0 1440 340" preserveAspectRatio="none">
+        <path d="M 0 115 Q 140 88 310 132 Q 480 175 620 198 T 700 235" />
+        <path d="M 0 195 Q 200 168 380 205 T 560 262 Q 640 285 720 295" />
+        <path d="M 25 72 Q 180 52 400 92 Q 550 118 680 155" />
+        <path d="M 0 268 Q 260 238 420 272 T 580 318 L 700 308" />
+        <path d="M 60 48 Q 280 18 450 68 Q 580 105 700 128" />
+        <path d="M 90 148 C 250 118 430 155 620 172" />
+        <path d="M 680 55 Q 920 72 1180 95 T 1440 128" />
+        <path d="M 740 152 Q 980 168 1220 192 T 1440 235" />
+        <path d="M 720 218 Q 1000 238 1280 255 L 1440 268" />
+        <path d="M 820 278 Q 1080 262 1320 272 L 1440 265" />
+        <path d="M 900 308 C 1100 292 1280 302 1400 288" />
+        <path d="M 780 185 Q 1050 198 1340 212" />
+      </svg>
+    </div>
+  );
+}
+
+/** Mobile: fewer lines, random placement, longer wavy strokes. */
+function DecorativeLinesMobile() {
+  return (
+    <div className="footer-replica-lines-mobile" aria-hidden>
+      <svg viewBox="0 0 1440 340" preserveAspectRatio="none">
+        <path d="M 0 85 Q 120 55 280 90 T 480 110 T 720 95 T 960 108 T 1200 88 T 1440 102" />
+        <path d="M 0 280 Q 200 255 400 278 Q 600 300 800 272 Q 1000 248 1200 268 Q 1320 282 1440 270" />
+        <path d="M 0 60 Q 240 85 480 65 Q 720 48 960 72 Q 1200 95 1440 78" />
+        <path d="M 0 195 C 280 172 560 208 840 185 C 1120 162 1280 198 1440 182" />
+        <path d="M 0 250 Q 360 228 720 252 Q 1080 275 1440 248" />
+      </svg>
+    </div>
+  );
+}
+
 function DecorativeLines() {
   return (
-    <div className="footer-replica-lines" aria-hidden>
-      <svg viewBox="0 0 1440 340" preserveAspectRatio="none">
-        {/* Left half: organic contour curves */}
-        <path d="M 0 120 Q 180 100 320 140 T 520 180 T 680 220" />
-        <path d="M 0 180 Q 160 160 300 200 T 500 250 T 660 280" />
-        <path d="M 40 80 Q 200 60 380 100 T 580 150" />
-        <path d="M 0 260 Q 220 240 400 270 T 600 310" />
-        <path d="M 80 40 Q 260 20 440 70 T 620 120" />
-        {/* Right half: long diagonal/curved strokes */}
-        <path d="M 720 60 Q 900 80 1100 100 T 1440 140" />
-        <path d="M 800 140 Q 1000 160 1200 180 T 1440 220" />
-        <path d="M 760 200 Q 960 220 1160 240 T 1440 280" />
-        <path d="M 880 280 L 1440 260" />
-        <path d="M 920 320 L 1320 300" />
-      </svg>
+    <div className="footer-replica-lines">
+      <DecorativeLinesDesktop />
+      <DecorativeLinesMobile />
     </div>
   );
 }
@@ -45,9 +66,18 @@ export function FooterReplica() {
           </Link>
         </div>
 
+        {/* I'm an Organizer: top left of footer */}
+        <div className="footer-replica-organizer-top">
+          <Link to="/vendor/auth" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
+        </div>
+
         <div className="footer-replica-inner">
           {/* Support, About, Authenticity + Join us on our socials */}
           <div className="footer-replica-bottom-row">
+            {/* Mobile only: I'm an Organizer on the right side of footer (grid column 2, row 1) */}
+            <div className="footer-replica-organizer-right">
+              <Link to="/vendor/auth" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
+            </div>
             <div className="footer-replica-columns">
               {/* Support */}
               <div className="footer-replica-col">
@@ -66,7 +96,6 @@ export function FooterReplica() {
                   <li><a href="#" className="footer-replica-link">Our Story</a></li>
                   <li><Link to="/terms" className="footer-replica-link">Terms of Service</Link></li>
                   <li><Link to="/privacy" className="footer-replica-link">Privacy Policy</Link></li>
-                  <li><Link to="/vendor/auth" className="footer-replica-link">{t("nav.imAnOrganizer")}</Link></li>
                 </ul>
               </div>
               {/* Authenticity */}
@@ -85,6 +114,10 @@ export function FooterReplica() {
                   {t("footer.secureTransactions")} · {t("footer.authenticTickets")}
                 </p>
               </div>
+            </div>
+            {/* Year: plain text, right end, above the line that separates authenticity from socials */}
+            <div className="footer-replica-year-row" aria-hidden="true">
+              ©{new Date().getFullYear()}
             </div>
             {/* Join us on our socials */}
             <div className="footer-replica-socials-block">
@@ -109,11 +142,13 @@ export function FooterReplica() {
                 </a>
               </div>
             </div>
-            {/* Policy: three small squares — desktop: absolute bottom-right; mobile: right of Authenticity */}
+            {/* Policy: desktop = absolute bottom-right (Cookies, Privacy, Year in creamy box); mobile = Cookies+Privacy only, year in year-row */}
             <div className="footer-replica-policy-wrap">
-              <Link to="/terms" className="footer-replica-policy-square">Cookies policy</Link>
-              <Link to="/privacy" className="footer-replica-policy-square">Privacy policy</Link>
-              <span className="footer-replica-policy-square footer-replica-policy-square--text">©{new Date().getFullYear()}</span>
+              <div className="footer-replica-policy-links">
+                <Link to="/terms" className="footer-replica-policy-square">Cookies policy</Link>
+                <Link to="/privacy" className="footer-replica-policy-square">Privacy policy</Link>
+              </div>
+              <span className="footer-replica-policy-square footer-replica-policy-square--text footer-replica-policy-year-desktop">©{new Date().getFullYear()}</span>
             </div>
           </div>
         </div>

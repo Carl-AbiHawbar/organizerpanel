@@ -25,14 +25,22 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
       }
     };
 
+    const restoreBodyScroll = () => {
+      document.body.style.overflow = "";
+    };
+
     if (isOpen) {
       document.addEventListener("keydown", handleEscape);
       document.body.style.overflow = "hidden";
+      window.addEventListener("pageshow", restoreBodyScroll);
+      document.addEventListener("visibilitychange", restoreBodyScroll);
     }
 
     return () => {
       document.removeEventListener("keydown", handleEscape);
       document.body.style.overflow = "";
+      window.removeEventListener("pageshow", restoreBodyScroll);
+      document.removeEventListener("visibilitychange", restoreBodyScroll);
     };
   }, [isOpen, onClose]);
 
@@ -75,8 +83,12 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
         backdropFilter: "blur(8px)",
         WebkitBackdropFilter: "blur(8px)",
       }}
+      onClick={onClose}
     >
-      <div className="h-full flex flex-col">
+      <div
+        className="h-full flex flex-col max-w-4xl mx-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center gap-4 px-4 lg:px-8 h-14 border-b border-zinc-800/50">
           <button
