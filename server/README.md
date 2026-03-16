@@ -1,0 +1,64 @@
+# Tazaker API (MySQL)
+
+Backend API connected to your MySQL dev database. The frontend uses this when `VITE_API_BASE_URL` is not set (defaults to `http://localhost:3001`).
+
+## Setup
+
+1. Install dependencies:
+   ```bash
+   cd server && npm install
+   ```
+
+2. Create table and seed data (uses DB user `tazaker_app` / password in `src/db.js`):
+   ```bash
+   npm run seed
+   ```
+
+3. Start the API:
+   ```bash
+   npm start
+   ```
+   For dev with auto-reload: `npm run dev`
+
+4. Run the frontend (from project root):
+   ```bash
+   npm run dev
+   ```
+   The app will call `http://localhost:3001` for events data.
+
+## Endpoints
+
+- `GET /organizers` – list all organizers
+- `GET /artists` – list all artists
+- `GET /events?category=...&city=...` – list events (filters optional). Category can be `concerts`, `festivals`, `artists`, `organizers`
+- `GET /events/:id` – single event with ticket types
+
+## Database tables
+
+| Table        | Purpose |
+|-------------|---------|
+| **organizers** | Organizer entities (name, logo, bio). Seeded with LiveNation, TechEvents Inc, etc. |
+| **artists**    | Artist / performer entities (name, image, bio). Seeded with Anyma, Peggy Gou, etc. |
+| **events**     | All events. Use **category** to distinguish: `concerts`, `festivals`, `artists`, `organizers`. Concerts and festivals are not separate tables; they are rows in **events** with `category = 'concerts'` or `category = 'festivals'`. |
+
+Run `npm run seed` to create and fill all three tables.
+
+## Start on boot (no intervention)
+
+On the server, the API is set to start automatically when the machine boots:
+
+- **Nginx** and **MySQL** are enabled (system default).
+- **Tazaker API** runs as a systemd service and is enabled:
+  - Unit file: `server/tazaker-api.service`
+  - Installed: `sudo cp server/tazaker-api.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable tazaker-api`
+  - After reboot, the site and API come up without manual steps.
+
+If you move the project, edit `WorkingDirectory` in the service file and run `sudo systemctl daemon-reload`.
+
+## Database config
+
+Connection is in `src/db.js` (host, user, database, password). Change for production.
+
+## Media (images, etc.)
+
+Media files live in the **frontend’s `public/` folder** (e.g. `public/images/events/`). The database stores **only the path** (e.g. `/images/events/my-event.jpg`), not the file itself. User data, logins, signups, and saved data live in the database; binary media does not.

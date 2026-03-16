@@ -18,9 +18,9 @@ interface LanguageSwitcherProps {
 }
 
 const languages = [
-  { code: "en" as const, label: "English", flag: "🇺🇸" },
-  { code: "ar" as const, label: "العربية", flag: "🇱🇧" },
-  { code: "fr" as const, label: "Français", flag: "🇫🇷" },
+  { code: "en" as const, label: "English" },
+  { code: "ar" as const, label: "Arabic" },
+  { code: "fr" as const, label: "French" },
 ];
 
 export const LanguageSwitcher = ({ inverted = false, solidBackground = false, scrollCloseSignal }: LanguageSwitcherProps) => {
@@ -47,14 +47,25 @@ export const LanguageSwitcher = ({ inverted = false, solidBackground = false, sc
           )}
           aria-label="Select language"
         >
-          <Globe className="h-4 w-4 shrink-0" />
-          <span className="hidden sm:inline">{currentLang?.label ?? language}</span>
+          {/* Mobile: globe only for English, AR/FR text for other languages */}
+          <span className="flex md:hidden items-center">
+            {language === "en" ? (
+              <Globe className="h-4 w-4 shrink-0" />
+            ) : (
+              <span className="text-[13px] font-light">{language.toUpperCase()}</span>
+            )}
+          </span>
+          {/* Desktop: always globe + code */}
+          <span className="hidden md:flex items-center gap-1.5">
+            <Globe className="h-4 w-4 shrink-0" />
+            <span>{currentLang ? currentLang.code.toUpperCase() : language.toUpperCase()}</span>
+          </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
         className={cn(
-          "min-w-[140px] border border-white/10 shadow-lg",
+          "w-max min-w-0 border border-white/10 shadow-lg py-1",
           solidBackground ? "bg-[#050505]" : "bg-black/60 backdrop-blur-sm"
         )}
       >
@@ -65,11 +76,12 @@ export const LanguageSwitcher = ({ inverted = false, solidBackground = false, sc
               key={lang.code}
               onClick={() => setLanguage(lang.code)}
               className={cn(
-                "flex items-center gap-2 cursor-pointer",
+                "flex items-center gap-1.5 cursor-pointer",
                 inverted && "text-white/90 hover:bg-white/10 focus:bg-white/10 focus:text-white"
               )}
+              aria-label={lang.label}
             >
-              <span className="text-base">{lang.flag}</span>
+              <span className="font-medium">{lang.code.toUpperCase()}</span>
               <span className="flex-1">{lang.label}</span>
             </DropdownMenuItem>
           ))}

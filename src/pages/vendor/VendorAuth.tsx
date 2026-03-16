@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { setOrganizerToken } from "@/services/api";
-import { ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { setOrganizerToken, setSessionExpiresAt, signupOrganizer, loginOrganizer } from "@/services/api";
+import { ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -22,6 +22,10 @@ export default function VendorAuth() {
   const { toast } = useToast();
   const navigate = useNavigate();
   const { t, dir } = useLanguage();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   /* On mobile: status bar / selfie-camera area matches nav and footer (#232323) */
   useEffect(() => {
@@ -37,19 +41,6 @@ export default function VendorAuth() {
   const [loginData, setLoginData] = useState({ email: "", password: "" });
   const [signupData, setSignupData] = useState({ email: "", password: "", phoneNumber: "", country: "" });
 
-  const simulateAuth = async (email: string, successMsg: string, extra?: { phoneNumber?: string; country?: string }) => {
-    setScanning(true);
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    setScanning(false);
-    const demoToken = `demo_${Date.now()}_${btoa(email)}`;
-    setOrganizerToken(demoToken);
-    localStorage.setItem('organizerEmail', email);
-    if (extra?.phoneNumber) localStorage.setItem('organizerPhone', extra.phoneNumber);
-    if (extra?.country) localStorage.setItem('organizerCountry', extra.country);
-    toast({ title: successMsg });
-    navigate("/vendor/dashboard");
-  };
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginData.email || !loginData.password) {
@@ -57,9 +48,21 @@ export default function VendorAuth() {
       return;
     }
     setLoading(true);
-    try { await simulateAuth(loginData.email, "Welcome back!"); }
-    catch { toast({ title: "Login failed", variant: "destructive" }); }
-    finally { setLoading(false); }
+    setScanning(true);
+    try {
+      const { token, email, expiresAt } = await loginOrganizer({ email: loginData.email, password: loginData.password });
+      setOrganizerToken(token);
+      setSessionExpiresAt(expiresAt);
+      localStorage.setItem('organizerEmail', email);
+      toast({ title: "Welcome back!" });
+      navigate("/");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Login failed";
+      toast({ title: message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+      setScanning(false);
+    }
   };
 
   const handleSignup = async (e: React.FormEvent) => {
@@ -73,14 +76,28 @@ export default function VendorAuth() {
       return;
     }
     setLoading(true);
+    setScanning(true);
     try {
-      await simulateAuth(signupData.email, "Account created!", {
+      const { token, email, expiresAt } = await signupOrganizer({
+        email: signupData.email,
+        password: signupData.password,
         phoneNumber: signupData.phoneNumber,
         country: signupData.country,
       });
+      setOrganizerToken(token);
+      setSessionExpiresAt(expiresAt);
+      localStorage.setItem('organizerEmail', email);
+      if (signupData.phoneNumber) localStorage.setItem('organizerPhone', signupData.phoneNumber);
+      if (signupData.country) localStorage.setItem('organizerCountry', signupData.country);
+      toast({ title: "Account created!" });
+      navigate("/");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Signup failed";
+      toast({ title: message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+      setScanning(false);
     }
-    catch { toast({ title: "Signup failed", variant: "destructive" }); }
-    finally { setLoading(false); }
   };
 
   return (
@@ -93,8 +110,8 @@ export default function VendorAuth() {
       />
       <Navigation solidBackground logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
 
-      <section className="pt-32 pb-20 container mx-auto px-4 relative z-0">
-        {/* Back arrow: just below nav bar (nav h-14 = 3.5rem), scrolls away with page */}
+      <section className="pt-24 pb-20 container mx-auto px-4 relative z-0">
+        {/* Back arrow — hidden while scanning */}
         <button
           type="button"
           onClick={() => {
@@ -102,38 +119,40 @@ export default function VendorAuth() {
             else navigate("/");
           }}
           className={cn(
-            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-colors",
-            dir === "rtl" ? "right-4" : "left-4"
+            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-opacity duration-300",
+            dir === "rtl" ? "right-4" : "left-4",
+            scanning && "opacity-0 pointer-events-none invisible"
           )}
           aria-label="Go back"
         >
-          {dir === "rtl" ? <ArrowRight className="h-5 w-5" /> : <ArrowLeft className="h-5 w-5" />}
+          {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
         </button>
-        <div className="max-w-[820px] mx-auto w-full">
+
+        {/* Scanning overlay — fixed, outside hidden wrapper, so it stays visible when scanning */}
+        {scanning && (
+          <div className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-xl flex items-center justify-center">
+            <div className="text-center">
+              <div className="w-20 h-20 mx-auto mb-6 relative">
+                <div className="absolute inset-0 rounded-full border-2 border-primary/30" />
+                <div className="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
+                <div className="absolute inset-2 rounded-full bg-primary/10 flex items-center justify-center">
+                  <div className="w-full h-0.5 bg-primary/60 scan-animation" />
+                </div>
+              </div>
+              <p className="text-white font-heading text-[14px] tracking-wider">SCANNING...</p>
+              <p className="text-zinc-500 text-[13px] font-light mt-1">Verifying credentials</p>
+            </div>
+          </div>
+        )}
+
+        <div className={cn("max-w-[820px] mx-auto w-full transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")}>
           <div className="text-center mb-8">
             <h1 className="text-2xl font-heading text-white mb-2">{t("auth.accountAccessTitle")}</h1>
             <p className="text-zinc-500 font-light text-[15px]">{t("auth.accountAccessSubtitle")}</p>
           </div>
 
-          {/* Scanning overlay */}
-          {scanning && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xl flex items-center justify-center">
-              <div className="text-center">
-                <div className="w-20 h-20 mx-auto mb-6 relative">
-                  <div className="absolute inset-0 rounded-full border-2 border-primary/30" />
-                  <div className="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
-                  <div className="absolute inset-2 rounded-full bg-primary/10 flex items-center justify-center">
-                    <div className="w-full h-0.5 bg-primary/60 scan-animation" />
-                  </div>
-                </div>
-                <p className="text-white font-heading text-[14px] tracking-wider">SCANNING...</p>
-                <p className="text-zinc-500 text-[13px] font-light mt-1">Verifying credentials</p>
-              </div>
-            </div>
-          )}
-
-          {/* Desktop: sliding panel + overlay */}
-          <div className="hidden md:block rounded-2xl overflow-hidden" dir="ltr">
+          {/* Desktop: sliding panel + overlay — hidden while scanning so only scanning overlay shows */}
+          <div className={cn("hidden md:block rounded-2xl overflow-hidden transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")} dir="ltr">
             <div className={cn("vendor-auth-slider", rightPanelActive && "right-panel-active")}>
             {/* Sign-in panel (left) */}
             <div className="auth-form-container auth-sign-in-container flex items-center justify-center px-6 sm:px-10">
@@ -258,12 +277,12 @@ export default function VendorAuth() {
             </div>
 
             <p className="text-xs text-zinc-600 text-center mt-4 font-light">
-              {t("auth.demoModeNote")}
+              {t("auth.signupFirstNote")}
             </p>
           </div>
 
-          {/* Mobile: tabs + expand/collapse fields (testlogin-mini style) */}
-          <div className="vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden" dir={dir}>
+          {/* Mobile: tabs + expand/collapse fields — hidden while scanning */}
+          <div className={cn("vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")} dir={dir}>
             <div className="vendor-auth-mobile-tabs">
               <button
                 type="button"
@@ -392,7 +411,7 @@ export default function VendorAuth() {
               </div>
             </div>
             <p className="text-xs text-zinc-600 text-center mt-2 font-light pb-4">
-              {t("auth.demoModeNote")}
+              {t("auth.signupFirstNote")}
             </p>
           </div>
         </div>

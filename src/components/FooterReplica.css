@@ -635,7 +635,11 @@
   }
 
   .footer-replica-year-row {
-    display: block;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
     grid-column: 2;
     grid-row: 4;
     align-self: end;
@@ -647,12 +651,38 @@
     font-size: 10px;
     color: rgba(246, 239, 203, 0.7);
     text-align: right;
-    /* shift left so ©2026 stays visible, 10% more left to sit on top of line corner */
+    /* align policies + year to the end of the line below them */
     transform: translate(calc(-48px - 12vw - 10vw), 6px);
   }
 
-  .footer-replica-policy-year-desktop {
-    display: none;
+  .footer-replica-year-text {
+    flex-shrink: 0;
+    order: 2;
+    font-size: 6px;
+    color: rgba(246, 239, 203, 0.88);
+    padding: 4px 0;
+    align-self: flex-end;
+  }
+
+  /* Policy links then year, both at end of line */
+  .footer-replica-policy-links-inline {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    order: 1;
+  }
+
+  .footer-replica-policy-links-inline .footer-replica-link {
+    font-size: 7px;
+    color: rgba(246, 239, 203, 0.88);
+    white-space: nowrap;
+    padding: 4px 0;
+  }
+
+  .footer-replica-policy-links-inline .footer-replica-link:hover {
+    color: var(--footer-cream-text);
   }
 
   .footer-replica-socials-block {
@@ -683,34 +713,8 @@
     gap: 8px;
   }
 
+  /* Mobile: policy links are in year-row next to ©2026; hide policy-wrap */
   .footer-replica-policy-wrap {
-    grid-column: 2;
-    grid-row: 3;
-    align-self: start;
-    position: static;
-    left: auto;
-    right: auto;
-    bottom: auto;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-    min-height: 0;
-    max-width: 50%;
-    transform: translateX(-45%);
-  }
-
-  /* Cookies + Privacy: side by side on mobile */
-  .footer-replica-policy-links {
-    display: flex;
-    flex-direction: row;
-    gap: 6px;
-    align-items: center;
-  }
-
-  .footer-replica-policy-square {
-    min-width: 44px;
-    height: 22px;
-    padding: 0 6px;
-    font-size: 8px;
+    display: none;
   }
 }

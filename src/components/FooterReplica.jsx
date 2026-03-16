@@ -6,23 +6,16 @@ import "./FooterReplica.css";
 /** Emblem on the top edge of the footer, centered. */
 const LOGO_SRC = "/footer-emblem/TAZAKER_Logo-03-emblem-red-widgetBlurred.png";
 
-/** Desktop: full set of contour lines (left + right). */
+/** Desktop: melodic pattern — lines curving into each other, peaks meeting troughs (mobile unchanged). */
 function DecorativeLinesDesktop() {
   return (
     <div className="footer-replica-lines-desktop" aria-hidden>
       <svg viewBox="0 0 1440 340" preserveAspectRatio="none">
-        <path d="M 0 115 Q 140 88 310 132 Q 480 175 620 198 T 700 235" />
-        <path d="M 0 195 Q 200 168 380 205 T 560 262 Q 640 285 720 295" />
-        <path d="M 25 72 Q 180 52 400 92 Q 550 118 680 155" />
-        <path d="M 0 268 Q 260 238 420 272 T 580 318 L 700 308" />
-        <path d="M 60 48 Q 280 18 450 68 Q 580 105 700 128" />
-        <path d="M 90 148 C 250 118 430 155 620 172" />
-        <path d="M 680 55 Q 920 72 1180 95 T 1440 128" />
-        <path d="M 740 152 Q 980 168 1220 192 T 1440 235" />
-        <path d="M 720 218 Q 1000 238 1280 255 L 1440 268" />
-        <path d="M 820 278 Q 1080 262 1320 272 L 1440 265" />
-        <path d="M 900 308 C 1100 292 1280 302 1400 288" />
-        <path d="M 780 185 Q 1050 198 1340 212" />
+        <path d="M 0 140 Q 360 90 720 140 Q 1080 190 1440 140" />
+        <path d="M 0 200 Q 360 250 720 200 Q 1080 150 1440 200" />
+        <path d="M 0 260 Q 360 210 720 260 Q 1080 310 1440 260" />
+        <path d="M 0 80 Q 360 130 720 80 Q 1080 30 1440 80" />
+        <path d="M 0 320 Q 360 270 720 320 Q 1080 300 1440 320" />
       </svg>
     </div>
   );
@@ -83,19 +76,19 @@ export function FooterReplica() {
               <div className="footer-replica-col">
                 <h3 className="footer-replica-heading">{t("footer.support").toUpperCase()}</h3>
                 <ul className="footer-replica-list">
-                  <li><Link to="/help" className="footer-replica-link">Help Center</Link></li>
-                  <li><a href="#" className="footer-replica-link">Contact Us</a></li>
-                  <li><a href="#" className="footer-replica-link">Report Content</a></li>
-                  <li><a href="#" className="footer-replica-link">Refunds</a></li>
+                  <li><Link to="/help" className="footer-replica-link">{t("footer.helpCenter")}</Link></li>
+                  <li><a href="#" className="footer-replica-link">{t("footer.contactUs")}</a></li>
+                  <li><a href="#" className="footer-replica-link">{t("footer.reportContent")}</a></li>
+                  <li><a href="#" className="footer-replica-link">{t("footer.refunds")}</a></li>
                 </ul>
               </div>
               {/* About */}
               <div className="footer-replica-col">
                 <h3 className="footer-replica-heading">{t("footer.about").toUpperCase()}</h3>
                 <ul className="footer-replica-list">
-                  <li><a href="#" className="footer-replica-link">Our Story</a></li>
-                  <li><Link to="/terms" className="footer-replica-link">Terms of Service</Link></li>
-                  <li><Link to="/privacy" className="footer-replica-link">Privacy Policy</Link></li>
+                  <li><a href="#" className="footer-replica-link">{t("footer.ourStory")}</a></li>
+                  <li><Link to="/how-it-works" className="footer-replica-link">{t("footer.howItWorks")}</Link></li>
+                  <li><Link to="/terms" className="footer-replica-link">{t("footer.termsOfService")}</Link></li>
                 </ul>
               </div>
               {/* Authenticity */}
@@ -115,9 +108,13 @@ export function FooterReplica() {
                 </p>
               </div>
             </div>
-            {/* Year: plain text, right end, above the line that separates authenticity from socials */}
-            <div className="footer-replica-year-row" aria-hidden="true">
-              ©{new Date().getFullYear()}
+            {/* Year: plain text, right end; on mobile, policy links sit next to it */}
+            <div className="footer-replica-year-row">
+              <div className="footer-replica-policy-links-inline">
+                <Link to="/cookies" className="footer-replica-link">{t("footer.cookiesPolicy")}</Link>
+                <Link to="/privacy" className="footer-replica-link">{t("footer.privacyPolicy")}</Link>
+              </div>
+              <span className="footer-replica-year-text" aria-hidden="true">©{new Date().getFullYear()}</span>
             </div>
             {/* Join us on our socials */}
             <div className="footer-replica-socials-block">
@@ -142,11 +139,11 @@ export function FooterReplica() {
                 </a>
               </div>
             </div>
-            {/* Policy: desktop = absolute bottom-right (Cookies, Privacy, Year in creamy box); mobile = Cookies+Privacy only, year in year-row */}
+            {/* Policy: desktop = absolute bottom-right (Cookies, Privacy, Year in creamy box); mobile = links are inside year-row */}
             <div className="footer-replica-policy-wrap">
-              <div className="footer-replica-policy-links">
-                <Link to="/terms" className="footer-replica-policy-square">Cookies policy</Link>
-                <Link to="/privacy" className="footer-replica-policy-square">Privacy policy</Link>
+              <div className="footer-replica-policy-links footer-replica-policy-links-desktop">
+                <Link to="/cookies" className="footer-replica-policy-square">{t("footer.cookiesPolicy")}</Link>
+                <Link to="/privacy" className="footer-replica-policy-square">{t("footer.privacyPolicy")}</Link>
               </div>
               <span className="footer-replica-policy-square footer-replica-policy-square--text footer-replica-policy-year-desktop">©{new Date().getFullYear()}</span>
             </div>

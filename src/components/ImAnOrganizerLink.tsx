@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { ArrowUpRight } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,7 @@ export const ImAnOrganizerLink = ({ dark = false, forceLight = false }: ImAnOrga
       )}
     >
       {t("nav.imAnOrganizer").toUpperCase()}
-      <sup className="text-[11px] ml-0.5 inline-block" style={{ lineHeight: 1 }}>↗</sup>
+      <ArrowUpRight className="inline-block ml-0.5 w-3.5 h-3.5 align-baseline stroke-[2.5]" aria-hidden />
     </Link>
   );
 };

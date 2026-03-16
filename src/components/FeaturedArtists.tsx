@@ -48,6 +48,7 @@ export const FeaturedArtists = () => {
   const visibleArtists =
     isMobile && !mobileExpanded ? artists.slice(0, MOBILE_INITIAL_COUNT) : artists;
   const hasMore = isMobile && artists.length > MOBILE_INITIAL_COUNT && !mobileExpanded;
+  const showLessVisible = isMobile && artists.length > MOBILE_INITIAL_COUNT && mobileExpanded;
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center">
@@ -88,17 +89,17 @@ export const FeaturedArtists = () => {
           </Link>
         ))}
       </div>
-      {hasMore && (
+      {(hasMore || showLessVisible) && (
         <div className="mt-6 md:mt-0">
           <button
             type="button"
-            onClick={() => setMobileExpanded(true)}
+            onClick={() => setMobileExpanded(showLessVisible ? false : true)}
             className="px-6 py-3 rounded-full text-sm font-medium text-[#f5f0e6] shadow-md hover:opacity-95 hover:shadow-lg transition-all duration-300"
             style={{
               background: "linear-gradient(135deg, hsl(5, 55%, 18%) 0%, hsl(8, 50%, 25%) 30%, hsl(10, 55%, 35%) 60%, hsl(10, 65%, 48%) 100%)",
             }}
           >
-            {t("common.showMore")}
+            {showLessVisible ? t("common.showLess") : t("common.showMore")}
           </button>
         </div>
       )}

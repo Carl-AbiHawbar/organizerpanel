@@ -2,7 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover" id="viewport-meta" />
+    <script>
+      (function() {
+        var v = document.getElementById('viewport-meta');
+        if (v) {
+          v.setAttribute('content', '');
+          v.setAttribute('content', 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover');
+        }
+      })();
+    </script>
     <meta name="theme-color" content="#232323" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <title>tazaker - Discover & Book Amazing Events</title>

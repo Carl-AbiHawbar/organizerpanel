@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { Search, CreditCard, Ticket, Users, Calendar, Shield } from "lucide-react";
@@ -5,6 +6,9 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 
 export default function HowItWorks() {
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
   const buyerSteps = [
     {
       icon: Search,
@@ -56,7 +60,7 @@ export default function HowItWorks() {
       <Navigation />
 
       {/* Hero Section */}
-      <section className="pt-32 pb-12 container mx-auto px-4">
+      <section className="pt-24 pb-12 container mx-auto px-4">
         <div className="max-w-3xl mx-auto text-center">
           <h1 className="text-4xl md:text-5xl font-heading font-bold mb-4">
             How <span className="text-primary">tazaker</span> Works
