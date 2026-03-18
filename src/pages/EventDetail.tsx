@@ -292,7 +292,7 @@ export default function EventDetail() {
                   </div>
                 )}
 
-                <Link to={totalAmount > 0 ? "/auth/phone" : "#"}>
+                <Link to={totalAmount > 0 ? "/vendor/auth" : "#"}>
                   <Button
                     size="lg"
                     className="w-full bg-primary hover:bg-primary/90"
