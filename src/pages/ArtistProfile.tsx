@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
+import { apiRequest } from "@/services/api";
 
 /** Mock note (tweet-like post) */
 interface ArtistNote {
@@ -29,7 +30,7 @@ interface ArtistNote {
   replies: number;
 }
 
-/** Mock artist profile - template for when we have real data */
+/** Artist profile - from API or mock fallback */
 interface ArtistProfileData {
   id: string;
   name: string;
@@ -39,6 +40,7 @@ interface ArtistProfileData {
   bio: string;
   location?: string;
   link?: string;
+  instagramUrl?: string | null;
   eventsCount: number;
   followersCount: number;
   gallery: string[];
@@ -115,15 +117,38 @@ export default function ArtistProfile() {
   }, []);
 
   useEffect(() => {
-    if (id) {
-      setProfile(getMockProfile(id, state));
+    if (!id) return;
+    let cancelled = false;
+    (async () => {
       try {
-        const key = `tazaker_follow_artist_${id}`;
-        setIsFollowing(localStorage.getItem(key) === "1");
+        const artist = await apiRequest<{ id: string; name: string; imageUrl: string; bio: string; instagramUrl: string | null; instagramHandle: string | null }>(`/artists/${id}`);
+        if (cancelled) return;
+        const handle = artist.instagramHandle ? `@${artist.instagramHandle}` : (artist.instagramUrl ? `@${artist.instagramUrl.replace(/^https?:\/\/(www\.)?instagram\.com\/([^/]+)\/?.*$/i, "$2")}` : `@artist_${id}`);
+        setProfile({
+          id: artist.id,
+          name: artist.name,
+          handle,
+          avatar: artist.imageUrl?.startsWith("http") ? artist.imageUrl : (window.location.origin + artist.imageUrl),
+          bio: artist.bio || "",
+          instagramUrl: artist.instagramUrl || undefined,
+          eventsCount: 24,
+          followersCount: 12500,
+          gallery: MOCK_GALLERY,
+          notes: MOCK_NOTES,
+        });
       } catch {
-        setIsFollowing(false);
+        if (!cancelled) setProfile(getMockProfile(id, state));
       }
-    }
+      if (!cancelled) {
+        try {
+          const key = `tazaker_follow_artist_${id}`;
+          setIsFollowing(localStorage.getItem(key) === "1");
+        } catch {
+          setIsFollowing(false);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
   }, [id, state]);
 
   const toggleFollow = () => {
@@ -186,7 +211,20 @@ export default function ArtistProfile() {
                 <h1 className="text-xl sm:text-2xl font-heading font-bold text-white">
                   {profile.name}
                 </h1>
-                <p className="text-white/50 text-sm mt-0.5">{profile.handle}</p>
+                <p className="text-white/50 text-sm mt-0.5">
+                  {profile.instagramUrl ? (
+                    <a
+                      href={profile.instagramUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-white/80 transition-colors"
+                    >
+                      {profile.handle}
+                    </a>
+                  ) : (
+                    profile.handle
+                  )}
+                </p>
 
                 {/* Stats */}
                 <div className="flex flex-wrap gap-4 mt-4 justify-center sm:justify-start text-white/80 text-sm">

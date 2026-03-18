@@ -57,7 +57,25 @@ If you move the project, edit `WorkingDirectory` in the service file and run `su
 
 ## Database config
 
-Connection is in `src/db.js` (host, user, database, password). Change for production.
+Connection is in `src/db.js`. It uses environment variables when set so the same code works in production:
+
+- `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` — if set, the API and seed use these; otherwise they fall back to the dev defaults in `db.js`.
+
+## Making artist data reflect on your domain
+
+The artist profile page uses data from the **database**: name, bio, image path (`image_url`), and Instagram (URL and handle). To get the latest artists, bios, and Instagram links on your live site:
+
+1. Deploy the latest frontend and server code to the host that serves your domain.
+2. On that server, run the seed so the **same database** the API uses gets updated:
+   ```bash
+   cd server
+   # If your production DB uses different credentials, set env first:
+   # export DB_HOST=... DB_USER=... DB_PASSWORD=... DB_NAME=...
+   npm run seed
+   ```
+3. Restart the API if it’s running as a service (e.g. `sudo systemctl restart tazaker-api`).
+
+After this, `GET /artists/:id` returns full artist info (including `imageUrl`, `bio`, `instagramUrl`, `instagramHandle`) and the profile page will show it.
 
 ## Media (images, etc.)
 

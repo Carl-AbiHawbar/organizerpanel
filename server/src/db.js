@@ -1,12 +1,14 @@
 import mysql from 'mysql2/promise';
 
-// Dev database connection (hardcoded for test - do not use in production)
+// Use env vars when set (e.g. production); otherwise fallback to dev defaults.
+// To make artist data (bio, instagram, image path) reflect on your domain, run: npm run seed
+// on the server that hosts the API, with env pointing to that environment's database.
 const DB_CONFIG = {
-  host: 'localhost',
-  port: 3306,
-  user: 'tazaker_app',
-  password: 'Goodies9',
-  database: 'tazaker_dev',
+  host: process.env.DB_HOST || 'localhost',
+  port: Number(process.env.DB_PORT) || 3306,
+  user: process.env.DB_USER || 'tazaker_app',
+  password: process.env.DB_PASSWORD || 'Goodies9',
+  database: process.env.DB_NAME || 'tazaker_dev',
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,

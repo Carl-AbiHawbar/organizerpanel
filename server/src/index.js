@@ -13,6 +13,17 @@ const PORT = process.env.PORT || 3001;
 app.use(cors());
 app.use(express.json());
 
+// If a browser hits an API path directly (Accept: text/html), redirect to the SPA so they see the app, not raw JSON
+const apiPathsToSpa = { '/artists': '/artists', '/events': '/events', '/organizers': '/organizers' };
+app.get(['/artists', '/events', '/organizers'], (req, res, next) => {
+  const accept = req.get('Accept') || '';
+  if (accept.includes('text/html')) {
+    const path = apiPathsToSpa[req.path] || '/';
+    return res.redirect(302, path);
+  }
+  next();
+});
+
 const SESSION_MINUTES = 6;
 
 function createSession(userId) {
@@ -106,13 +117,47 @@ app.get('/organizers', async (req, res) => {
   }
 });
 
-// GET /artists
+// GET /artists — ordered by priority (lower = first), then name (genre = short music type for list)
 app.get('/artists', async (req, res) => {
   try {
-    const rows = await query('SELECT id, name, slug, image_url, bio FROM artists ORDER BY name ASC');
-    res.json(rows.map((r) => ({ id: r.id, name: r.name, slug: r.slug, imageUrl: r.image_url, bio: r.bio })));
+    const rows = await query(
+      'SELECT id, name, slug, image_url, bio, genre, COALESCE(priority, 0) AS priority FROM artists ORDER BY COALESCE(priority, 0) ASC, name ASC'
+    );
+    res.json(rows.map((r) => ({ id: r.id, name: r.name, slug: r.slug, imageUrl: r.image_url, bio: r.bio, genre: r.genre || null, priority: r.priority })));
   } catch (err) {
     console.error('GET /artists error:', err);
+    res.status(500).json({ message: err.message || 'Database error' });
+  }
+});
+
+// Parse Instagram handle from full URL for profile display (e.g. "https://www.instagram.com/andmeandyou/" -> "andmeandyou")
+function parseInstagramHandle(url) {
+  if (!url || typeof url !== 'string') return null;
+  const m = url.match(/instagram\.com\/([^/?]+)/i);
+  return m ? m[1] : null;
+}
+
+// GET /artists/:id — single artist (for profile page: name, bio, image path, instagram URL & handle)
+app.get('/artists/:id', async (req, res) => {
+  try {
+    const [row] = await query(
+      'SELECT id, name, slug, image_url, bio, COALESCE(priority, 0) AS priority, instagram_url FROM artists WHERE id = ?',
+      [req.params.id]
+    );
+    if (!row) return res.status(404).json({ message: 'Artist not found' });
+    const instagramUrl = row.instagram_url || null;
+    res.json({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      imageUrl: row.image_url,
+      bio: row.bio,
+      priority: row.priority,
+      instagramUrl,
+      instagramHandle: parseInstagramHandle(instagramUrl),
+    });
+  } catch (err) {
+    console.error('GET /artists/:id error:', err);
     res.status(500).json({ message: err.message || 'Database error' });
   }
 });
