@@ -1,0 +1,15 @@
+[Unit]
+Description=Tazaker API (Node + MySQL)
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/tzkr-em-cah/Tazaker-Elio/server
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=10
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

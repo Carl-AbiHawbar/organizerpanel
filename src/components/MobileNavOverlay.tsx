@@ -1,17 +1,22 @@
 import { Link } from "react-router-dom";
-import { X, Ticket } from "lucide-react";
+import { X, Ticket, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { useState, useEffect } from "react";
 import navLogo from "@/assets/TAZAKER_Logo-04.png";
 
 interface MobileNavOverlayProps {
   isOpen: boolean;
   onClose: () => void;
+  /** When true, show "I'm an Organizer" + "Sign out" instead of "Login / Sign up" + "I'm an Organizer" */
+  isOrganizerLoggedIn?: boolean;
+  onSignOut?: () => void;
 }
 
-export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => {
+export const MobileNavOverlay = ({ isOpen, onClose, isOrganizerLoggedIn = false, onSignOut }: MobileNavOverlayProps) => {
   const [visible, setVisible] = useState(false);
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (isOpen) {
@@ -22,6 +27,12 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  const contentStyle = (delay: string) => ({
+    opacity: visible ? 1 : 0,
+    transform: visible ? "translateY(0)" : "translateY(20px)",
+    transitionDelay: delay,
+  });
 
   return (
     <div className="fixed inset-0 z-[200] transition-opacity duration-300" style={{ opacity: visible ? 1 : 0 }}>
@@ -57,37 +68,60 @@ export const MobileNavOverlay = ({ isOpen, onClose }: MobileNavOverlayProps) => 
         </div>
 
         {/* Content — centered with staggered fade-in */}
-        <div className="flex-1 flex flex-col items-center justify-center px-6 gap-6">
-          {/* Login / Sign Up */}
-          <Link
-            to="/vendor/auth"
-            onClick={onClose}
-            className="w-full max-w-xs transition-all duration-500 ease-out"
-            style={{
-              opacity: visible ? 1 : 0,
-              transform: visible ? "translateY(0)" : "translateY(20px)",
-              transitionDelay: "150ms",
-            }}
-          >
-            <Button size="lg" className="w-full h-14 text-base rounded-full bg-primary hover:bg-primary/90">
-              LOGIN / SIGN UP
-            </Button>
-          </Link>
+        <div className="flex-1 flex flex-col items-center justify-center px-6 gap-6 transition-all duration-500 ease-out">
+          {isOrganizerLoggedIn ? (
+            <>
+              {/* I'm an Organizer — go to dashboard */}
+              <Link
+                to="/vendor/dashboard"
+                onClick={onClose}
+                className="flex items-center gap-3 py-4 px-6 bg-white/5 border border-white/10 hover:bg-white/10 rounded-full w-full max-w-xs justify-center"
+                style={contentStyle("150ms")}
+              >
+                <Ticket className="h-5 w-5 text-primary" />
+                <span className="text-[15px] font-medium text-white/90">{t("nav.imAnOrganizer").toUpperCase()}</span>
+              </Link>
 
-          {/* I'm an Organizer */}
-          <Link
-            to="/vendor/auth"
-            onClick={onClose}
-            className="flex items-center gap-3 py-4 px-6 bg-white/5 border border-white/10 hover:bg-white/10 rounded-full transition-all duration-500 ease-out w-full max-w-xs justify-center"
-            style={{
-              opacity: visible ? 1 : 0,
-              transform: visible ? "translateY(0)" : "translateY(20px)",
-              transitionDelay: "300ms",
-            }}
-          >
-            <Ticket className="h-5 w-5 text-primary" />
-            <span className="text-[15px] font-medium text-white/90">I'M AN ORGANIZER</span>
-          </Link>
+              {/* Sign out */}
+              <button
+                type="button"
+                onClick={() => {
+                  onSignOut?.();
+                  onClose();
+                }}
+                className="flex items-center gap-3 py-4 px-6 bg-white/5 border border-white/10 hover:bg-white/10 rounded-full w-full max-w-xs justify-center transition-all duration-500 ease-out"
+                style={contentStyle("300ms")}
+              >
+                <LogOut className="h-5 w-5 text-primary" />
+                <span className="text-[15px] font-medium text-white/90">{t("nav.signOut").toUpperCase()}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Login / Sign Up */}
+              <Link
+                to="/vendor/auth"
+                onClick={onClose}
+                className="w-full max-w-xs"
+                style={contentStyle("150ms")}
+              >
+                <Button size="lg" className="w-full h-14 text-base rounded-full bg-primary hover:bg-primary/90">
+                  {t("nav.login").toUpperCase()} / {t("nav.signup").toUpperCase()}
+                </Button>
+              </Link>
+
+              {/* I'm an Organizer */}
+              <Link
+                to="/vendor/auth"
+                onClick={onClose}
+                className="flex items-center gap-3 py-4 px-6 bg-white/5 border border-white/10 hover:bg-white/10 rounded-full w-full max-w-xs justify-center"
+                style={contentStyle("300ms")}
+              >
+                <Ticket className="h-5 w-5 text-primary" />
+                <span className="text-[15px] font-medium text-white/90">{t("nav.imAnOrganizer").toUpperCase()}</span>
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </div>

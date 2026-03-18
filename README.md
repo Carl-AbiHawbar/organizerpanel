@@ -179,6 +179,41 @@ npm run build
 npm run preview
 ```
 
+**Important:** The built site still loads events, artists, festivals, and organizers from the **API server**. If you see "Failed to fetch" or "0 artists":
+
+1. **Start the API** (in a separate terminal):
+   ```bash
+   cd server && npm run dev
+   ```
+   The API must be running on `http://localhost:3001` when you open the site.
+
+2. **If you open the site from another machine** (e.g. from Windows while the app runs on a server), the built bundle uses `localhost:3001`, which points to the viewer’s machine. Create a `.env` in the project root with the API URL of the machine that runs the server, then rebuild:
+   ```bash
+   # .env (then run npm run build again)
+   VITE_API_BASE_URL=http://YOUR_SERVER_IP:3001
+   ```
+
+### Deploying on Ubuntu (dev007io.tazaker.co) – one server, site + API + images
+
+The production build uses **same-origin** requests (`.env.production` has `VITE_API_BASE_URL=` empty). One process serves the site, API, and images so remote PCs can open your domain and see everything.
+
+1. **Build** (from project root):
+   ```bash
+   npm run build
+   ```
+
+2. **Run the server** (serves `dist/` + API on port 3001):
+   ```bash
+   npm run serve
+   ```
+   Or: `cd server && npm run dev` (with watch). Keep this running (e.g. with pm2).
+
+3. **Open from any PC:**  
+   **http://dev007io.tazaker.co:3001** (or http://44.220.126.44:3001).  
+   You get the site, event data from MySQL, and images (e.g. `/images/events/placeholder.svg`, hero banners, logos).
+
+4. **Firewall:** Allow **TCP 3001** on the server / security group so the port is reachable.
+
 ---
 
 ## Linting & Quality

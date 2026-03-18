@@ -7,7 +7,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Search, SlidersHorizontal } from "lucide-react";
 import { useState, useEffect } from "react";
 import { apiRequest } from "@/services/api";
-import { useToast } from "@/hooks/use-toast";
 
 interface Event {
   id: string;
@@ -24,10 +23,14 @@ interface Event {
 export default function Events() {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedCity, setSelectedCity] = useState("all");
-  const { toast } = useToast();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   useEffect(() => {
     fetchEvents();
@@ -36,87 +39,16 @@ export default function Events() {
   const fetchEvents = async () => {
     try {
       setLoading(true);
+      setError(null);
       const params = new URLSearchParams();
       if (selectedCategory !== "all") params.append("category", selectedCategory);
       if (selectedCity !== "all") params.append("city", selectedCity);
 
       const data = await apiRequest<Event[]>(`/events?${params.toString()}`);
       setEvents(data);
-    } catch (error) {
-      toast({
-        title: "Error loading events",
-        description: "Using sample data for demonstration",
-        variant: "destructive",
-      });
-      // Sample data
-      setEvents([
-        {
-          id: "1",
-          title: "Summer Music Festival 2025",
-          image: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800",
-          date: "2025-07-15T20:00:00",
-          venue: "Central Park",
-          city: "New York",
-          startingPrice: 75,
-          organizer: "LiveNation",
-          category: "Concerts",
-        },
-        {
-          id: "2",
-          title: "Tech Conference 2025",
-          image: "https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800",
-          date: "2025-06-20T09:00:00",
-          venue: "Convention Center",
-          city: "San Francisco",
-          startingPrice: 299,
-          organizer: "TechEvents Inc",
-          category: "Workshops",
-        },
-        {
-          id: "3",
-          title: "Comedy Night Special",
-          image: "https://images.unsplash.com/photo-1527224857830-43a7acc85260?w=800",
-          date: "2025-05-28T19:30:00",
-          venue: "Comedy Club",
-          city: "Los Angeles",
-          startingPrice: 35,
-          organizer: "Laugh Factory",
-          category: "Comedy",
-        },
-        {
-          id: "4",
-          title: "Jazz & Blues Evening",
-          image: "https://images.unsplash.com/photo-1511735111819-9a3f7709049c?w=800",
-          date: "2025-06-10T19:00:00",
-          venue: "Blue Note",
-          city: "New York",
-          startingPrice: 45,
-          organizer: "Jazz Masters",
-          category: "Concerts",
-        },
-        {
-          id: "5",
-          title: "Food & Wine Festival",
-          image: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=800",
-          date: "2025-08-05T12:00:00",
-          venue: "Harbor Front",
-          city: "Miami",
-          startingPrice: 85,
-          organizer: "Culinary Events",
-          category: "Workshops",
-        },
-        {
-          id: "6",
-          title: "Rock Concert Extravaganza",
-          image: "https://images.unsplash.com/photo-1501612780327-45045538702b?w=800",
-          date: "2025-07-22T20:00:00",
-          venue: "Stadium Arena",
-          city: "Chicago",
-          startingPrice: 95,
-          organizer: "Rock On Productions",
-          category: "Concerts",
-        },
-      ]);
+    } catch (err) {
+      setEvents([]);
+      setError(err instanceof Error ? err.message : "Failed to load from database");
     } finally {
       setLoading(false);
     }
@@ -189,7 +121,15 @@ export default function Events() {
           </div>
 
           {/* Results */}
-          {loading ? (
+          {error ? (
+            <div className="text-center py-12">
+              <p className="text-white/70 text-lg">{error}</p>
+              <p className="text-white/50 text-sm mt-2">Ensure the API server is running and MySQL is connected.</p>
+              <Button onClick={() => fetchEvents()} className="mt-4" variant="outline">
+                Retry
+              </Button>
+            </div>
+          ) : loading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {[1, 2, 3, 4, 5, 6].map((i) => (
                 <div key={i} className="glass-card rounded-xl h-96 animate-pulse" />

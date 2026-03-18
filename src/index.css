@@ -65,10 +65,44 @@
     @apply border-border;
   }
 
+  /* Single scroll root on mobile: avoid overflow-x on html/body (causes second scroll context on iOS).
+     Use clip on #root so horizontal overflow is hidden without creating a scroll container. */
+  html {
+    max-width: 100%;
+  }
+
   body {
     @apply bg-background text-foreground;
     font-family: 'Inter', sans-serif;
     font-weight: 300;
+    max-width: 100%;
+    padding-top: env(safe-area-inset-top, 0);
+    -webkit-overflow-scrolling: touch; /* smooth momentum scroll on iOS */
+  }
+
+  /* Fill the status bar / notch area: default matches nav bar (#232323) */
+  body::before {
+    content: "";
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: env(safe-area-inset-top, 0);
+    background-color: #232323;
+    z-index: 9999;
+    pointer-events: none;
+  }
+
+  /* Main page only, at top (hero visible): selfie/notch area black on mobile */
+  @media (max-width: 767px) {
+    body.home-hero-visible::before {
+      background-color: #000000;
+    }
+  }
+
+  #root {
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   h1, h2, h3 {

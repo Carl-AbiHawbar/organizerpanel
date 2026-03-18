@@ -6,6 +6,12 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import Home from "./pages/Home";
 import Events from "./pages/Events";
+import Organizers from "./pages/Organizers";
+import OrganizerProfile from "./pages/OrganizerProfile";
+import Artists from "./pages/Artists";
+import ArtistProfile from "./pages/ArtistProfile";
+import Festivals from "./pages/Festivals";
+import Concerts from "./pages/Concerts";
 import EventDetail from "./pages/EventDetail";
 import VendorAuth from "./pages/vendor/VendorAuth";
 import VendorLayout from "./components/vendor/VendorLayout";
@@ -24,7 +30,10 @@ import VendorSettings from "./pages/vendor/VendorSettings";
 import VendorAuditLog from "./pages/vendor/VendorAuditLog";
 import HowItWorks from "./pages/HowItWorks";
 import Help from "./pages/Help";
+import CookiesPolicy from "./pages/CookiesPolicy";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
 import NotFound from "./pages/NotFound";
+import FooterReplicaDemo from "./pages/FooterReplicaDemo";
 
 const queryClient = new QueryClient();
 
@@ -38,6 +47,12 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/events" element={<Events />} />
+            <Route path="/organizers" element={<Organizers />} />
+            <Route path="/organizers/:id" element={<OrganizerProfile />} />
+            <Route path="/artists" element={<Artists />} />
+            <Route path="/artists/:id" element={<ArtistProfile />} />
+            <Route path="/festivals" element={<Festivals />} />
+            <Route path="/concerts" element={<Concerts />} />
             <Route path="/events/:id" element={<EventDetail />} />
             <Route path="/vendor/auth" element={<VendorAuth />} />
             
@@ -61,6 +76,9 @@ const App = () => (
             
             <Route path="/how-it-works" element={<HowItWorks />} />
             <Route path="/help" element={<Help />} />
+            <Route path="/cookies" element={<CookiesPolicy />} />
+            <Route path="/privacy" element={<PrivacyPolicy />} />
+            <Route path="/footer-replica-demo" element={<FooterReplicaDemo />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

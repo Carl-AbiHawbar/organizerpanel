@@ -10,6 +10,8 @@ interface TazakerLogoProps {
   size?: "sm" | "md" | "lg" | "xl" | "2xl";
   inverted?: boolean;
   wordmarkOnly?: boolean;
+  /** Override wordmark image (e.g. login page creamy logo). Same size, object-contain. */
+  logoSrc?: string;
 }
 
 const sizeToHeight: Record<NonNullable<TazakerLogoProps["size"]>, string> = {
@@ -34,8 +36,9 @@ export const TazakerLogo = ({
   size = "md",
   inverted = false,
   wordmarkOnly = false,
+  logoSrc: logoSrcProp,
 }: TazakerLogoProps) => {
-  const wordmarkSrc = WORDMARK_URL;
+  const wordmarkSrc = logoSrcProp ?? WORDMARK_URL;
 
   if (wordmarkOnly) {
     return (

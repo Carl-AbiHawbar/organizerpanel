@@ -68,3 +68,62 @@ export const setOrganizerToken = (token: string): void => {
 export const removeOrganizerToken = (): void => {
   localStorage.removeItem('organizerToken');
 };
+
+// Auth API: signup creates account in DB; login only succeeds if account exists
+
+export interface SignupPayload {
+  email: string;
+  password: string;
+  phoneNumber?: string;
+  country?: string;
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  email: string;
+  expiresAt: string; // ISO date string; session ends after this time
+}
+
+const SESSION_EXPIRY_KEY = 'organizerSessionExpiresAt';
+
+export function getSessionExpiresAt(): string | null {
+  return localStorage.getItem(SESSION_EXPIRY_KEY);
+}
+
+export function setSessionExpiresAt(isoString: string): void {
+  localStorage.setItem(SESSION_EXPIRY_KEY, isoString);
+}
+
+export function clearSessionExpiry(): void {
+  localStorage.removeItem(SESSION_EXPIRY_KEY);
+}
+
+export function isSessionExpired(): boolean {
+  const expiresAt = getSessionExpiresAt();
+  if (!expiresAt) return true;
+  return new Date(expiresAt).getTime() <= Date.now();
+}
+
+export async function signupOrganizer(payload: SignupPayload): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/auth/signup', {
+    method: 'POST',
+    data: {
+      email: payload.email,
+      password: payload.password,
+      phoneNumber: payload.phoneNumber || undefined,
+      country: payload.country || undefined,
+    },
+  });
+}
+
+export async function loginOrganizer(payload: LoginPayload): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/auth/login', {
+    method: 'POST',
+    data: { email: payload.email, password: payload.password },
+  });
+}

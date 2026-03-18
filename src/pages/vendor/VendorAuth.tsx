@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
@@ -7,10 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { setOrganizerToken } from "@/services/api";
-import { Eye, EyeOff } from "lucide-react";
+import { setOrganizerToken, setSessionExpiresAt, signupOrganizer, loginOrganizer } from "@/services/api";
+import { ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
-import tazakerIcon from "@/assets/tazaker-icon-new.jpeg";
+import { useLanguage } from "@/contexts/LanguageContext";
+
+const NAV_FOOTER_BG = "#232323";
 
 export default function VendorAuth() {
   const [loading, setLoading] = useState(false);
@@ -19,22 +21,25 @@ export default function VendorAuth() {
   const [rightPanelActive, setRightPanelActive] = useState(false);
   const { toast } = useToast();
   const navigate = useNavigate();
+  const { t, dir } = useLanguage();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  /* On mobile: status bar / selfie-camera area matches nav and footer (#232323) */
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const previous = meta?.getAttribute("content") ?? null;
+    meta?.setAttribute("content", NAV_FOOTER_BG);
+    return () => {
+      if (previous !== null) meta?.setAttribute("content", previous);
+      else meta?.setAttribute("content", NAV_FOOTER_BG);
+    };
+  }, []);
 
   const [loginData, setLoginData] = useState({ email: "", password: "" });
   const [signupData, setSignupData] = useState({ email: "", password: "", phoneNumber: "", country: "" });
-
-  const simulateAuth = async (email: string, successMsg: string, extra?: { phoneNumber?: string; country?: string }) => {
-    setScanning(true);
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    setScanning(false);
-    const demoToken = `demo_${Date.now()}_${btoa(email)}`;
-    setOrganizerToken(demoToken);
-    localStorage.setItem('organizerEmail', email);
-    if (extra?.phoneNumber) localStorage.setItem('organizerPhone', extra.phoneNumber);
-    if (extra?.country) localStorage.setItem('organizerCountry', extra.country);
-    toast({ title: successMsg });
-    navigate("/vendor/dashboard");
-  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,9 +48,21 @@ export default function VendorAuth() {
       return;
     }
     setLoading(true);
-    try { await simulateAuth(loginData.email, "Welcome back!"); }
-    catch { toast({ title: "Login failed", variant: "destructive" }); }
-    finally { setLoading(false); }
+    setScanning(true);
+    try {
+      const { token, email, expiresAt } = await loginOrganizer({ email: loginData.email, password: loginData.password });
+      setOrganizerToken(token);
+      setSessionExpiresAt(expiresAt);
+      localStorage.setItem('organizerEmail', email);
+      toast({ title: "Welcome back!" });
+      navigate("/");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Login failed";
+      toast({ title: message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+      setScanning(false);
+    }
   };
 
   const handleSignup = async (e: React.FormEvent) => {
@@ -59,60 +76,96 @@ export default function VendorAuth() {
       return;
     }
     setLoading(true);
+    setScanning(true);
     try {
-      await simulateAuth(signupData.email, "Account created!", {
+      const { token, email, expiresAt } = await signupOrganizer({
+        email: signupData.email,
+        password: signupData.password,
         phoneNumber: signupData.phoneNumber,
         country: signupData.country,
       });
+      setOrganizerToken(token);
+      setSessionExpiresAt(expiresAt);
+      localStorage.setItem('organizerEmail', email);
+      if (signupData.phoneNumber) localStorage.setItem('organizerPhone', signupData.phoneNumber);
+      if (signupData.country) localStorage.setItem('organizerCountry', signupData.country);
+      toast({ title: "Account created!" });
+      navigate("/");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Signup failed";
+      toast({ title: message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+      setScanning(false);
     }
-    catch { toast({ title: "Signup failed", variant: "destructive" }); }
-    finally { setLoading(false); }
   };
 
   return (
     <div className="vendor-auth-page min-h-screen bg-[#0a0a0a]">
-      <Navigation />
+      {/* Mobile: fill safe-area (selfie camera space) with same color as nav and footer */}
+      <div
+        className="fixed left-0 right-0 top-0 z-[9998] w-full"
+        style={{ height: "env(safe-area-inset-top, 0)", backgroundColor: NAV_FOOTER_BG }}
+        aria-hidden
+      />
+      <Navigation solidBackground logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
 
-      <section className="pt-32 pb-20 container mx-auto px-4 relative z-0">
-        <div className="max-w-[820px] mx-auto w-full">
+      <section className="pt-24 pb-20 container mx-auto px-4 relative z-0">
+        {/* Back arrow — hidden while scanning */}
+        <button
+          type="button"
+          onClick={() => {
+            if (window.history.length > 1) navigate(-1);
+            else navigate("/");
+          }}
+          className={cn(
+            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-opacity duration-300",
+            dir === "rtl" ? "right-4" : "left-4",
+            scanning && "opacity-0 pointer-events-none invisible"
+          )}
+          aria-label="Go back"
+        >
+          {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+        </button>
+
+        {/* Scanning overlay — fixed, outside hidden wrapper, so it stays visible when scanning */}
+        {scanning && (
+          <div className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-xl flex items-center justify-center">
+            <div className="text-center">
+              <div className="w-20 h-20 mx-auto mb-6 relative">
+                <div className="absolute inset-0 rounded-full border-2 border-primary/30" />
+                <div className="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
+                <div className="absolute inset-2 rounded-full bg-primary/10 flex items-center justify-center">
+                  <div className="w-full h-0.5 bg-primary/60 scan-animation" />
+                </div>
+              </div>
+              <p className="text-white font-heading text-[14px] tracking-wider">SCANNING...</p>
+              <p className="text-zinc-500 text-[13px] font-light mt-1">Verifying credentials</p>
+            </div>
+          </div>
+        )}
+
+        <div className={cn("max-w-[820px] mx-auto w-full transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")}>
           <div className="text-center mb-8">
-            <img src={tazakerIcon} alt="tazaker" className="h-14 w-14 rounded-full mx-auto mb-4" />
-            <h1 className="text-2xl font-heading text-white mb-2">ACCOUNT ACCESS</h1>
-            <p className="text-zinc-500 font-light text-[15px]">Sign in or create an account to access your dashboard</p>
+            <h1 className="text-2xl font-heading text-white mb-2">{t("auth.accountAccessTitle")}</h1>
+            <p className="text-zinc-500 font-light text-[15px]">{t("auth.accountAccessSubtitle")}</p>
           </div>
 
-          {/* Scanning overlay */}
-          {scanning && (
-            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xl flex items-center justify-center">
-              <div className="text-center">
-                <div className="w-20 h-20 mx-auto mb-6 relative">
-                  <div className="absolute inset-0 rounded-full border-2 border-primary/30" />
-                  <div className="absolute inset-0 rounded-full border-t-2 border-primary animate-spin" />
-                  <div className="absolute inset-2 rounded-full bg-primary/10 flex items-center justify-center">
-                    <div className="w-full h-0.5 bg-primary/60 scan-animation" />
-                  </div>
-                </div>
-                <p className="text-white font-heading text-[14px] tracking-wider">SCANNING...</p>
-                <p className="text-zinc-500 text-[13px] font-light mt-1">Verifying credentials</p>
-              </div>
-            </div>
-          )}
-
-          {/* Desktop: sliding panel + overlay */}
-          <div className="hidden md:block rounded-2xl overflow-hidden">
+          {/* Desktop: sliding panel + overlay — hidden while scanning so only scanning overlay shows */}
+          <div className={cn("hidden md:block rounded-2xl overflow-hidden transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")} dir="ltr">
             <div className={cn("vendor-auth-slider", rightPanelActive && "right-panel-active")}>
             {/* Sign-in panel (left) */}
             <div className="auth-form-container auth-sign-in-container flex items-center justify-center px-6 sm:px-10">
               <form onSubmit={handleLogin} className="w-full max-w-[260px] space-y-4 text-center">
-                <h2 className="text-xl font-heading text-white mb-4">Login</h2>
-                <div className="text-left">
-                  <Label className="text-zinc-400 font-light text-[13px]">Email</Label>
+                <h2 className="text-xl font-heading text-white mb-4">{t("auth.loginTitle")}</h2>
+                <div className={cn("text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.emailLabel")}</Label>
                   <Input name="email" type="email" placeholder="your@email.com" value={loginData.email}
                     onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
                     className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-1" required />
                 </div>
-                <div className="relative text-left">
-                  <Label className="text-zinc-400 font-light text-[13px]">Password</Label>
+                <div className={cn("relative text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.passwordLabel")}</Label>
                   <div className="relative mt-1">
                     <Input name="password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={loginData.password}
                       onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
@@ -124,7 +177,7 @@ export default function VendorAuth() {
                   </div>
                 </div>
                 <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-11" disabled={loading}>
-                  {loading ? "Authenticating..." : "Login"}
+                  {loading ? t("auth.loginLoading") : t("auth.loginCta")}
                 </Button>
               </form>
             </div>
@@ -132,21 +185,21 @@ export default function VendorAuth() {
             {/* Sign-up panel (right, slides in) — email, phone, country, password */}
             <div className="auth-form-container auth-sign-up-container flex items-center justify-center px-4 sm:px-8 py-4">
               <form onSubmit={handleSignup} className="w-full max-w-[240px] space-y-2.5 text-center">
-                <h2 className="text-lg font-heading text-white mb-2">Create account</h2>
-                <div className="text-left">
-                  <Label className="text-zinc-400 font-light text-[12px]">Email</Label>
+                <h2 className="text-lg font-heading text-white mb-2">{t("auth.signupTitle")}</h2>
+                <div className={cn("text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[12px]">{t("auth.emailLabel")}</Label>
                   <Input name="email" type="email" placeholder="your@email.com" value={signupData.email}
                     onChange={(e) => setSignupData({ ...signupData, email: e.target.value })}
                     className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required />
                 </div>
-                <div className="text-left">
-                  <Label className="text-zinc-400 font-light text-[12px]">Phone</Label>
+                <div className={cn("text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[12px]">{t("auth.phoneLabel")}</Label>
                   <Input name="phoneNumber" type="tel" placeholder="e.g. 70123456" value={signupData.phoneNumber}
                     onChange={(e) => setSignupData({ ...signupData, phoneNumber: e.target.value })}
                     className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required />
                 </div>
-                <div className="text-left">
-                  <Label className="text-zinc-400 font-light text-[12px]">Country</Label>
+                <div className={cn("text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[12px]">{t("auth.countryLabel")}</Label>
                   <Select value={signupData.country} onValueChange={(v) => setSignupData({ ...signupData, country: v })} required>
                     <SelectTrigger className="bg-white/5 border-white/10 text-white h-9 text-sm mt-0.5 [&>span]:text-zinc-400">
                       <SelectValue placeholder="Select country" />
@@ -168,8 +221,8 @@ export default function VendorAuth() {
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="relative text-left">
-                  <Label className="text-zinc-400 font-light text-[12px]">Password</Label>
+                <div className={cn("relative text-left", dir === "ar" && "text-right")}>
+                  <Label className="text-zinc-400 font-light text-[12px]">{t("auth.passwordLabel")}</Label>
                   <div className="relative mt-0.5">
                     <Input name="password" type={showPassword ? "text" : "password"} placeholder="••••••••" value={signupData.password}
                       onChange={(e) => setSignupData({ ...signupData, password: e.target.value })}
@@ -181,7 +234,7 @@ export default function VendorAuth() {
                   </div>
                 </div>
                 <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-10 text-sm mt-1" disabled={loading}>
-                  {loading ? "Creating..." : "Sign Up"}
+                  {loading ? t("auth.signupLoading") : t("auth.signupCta")}
                 </Button>
               </form>
             </div>
@@ -190,17 +243,17 @@ export default function VendorAuth() {
             <div className="auth-overlay-container">
               <div className="auth-overlay">
                 <div className="auth-overlay-panel auth-overlay-left">
-                  <h2 className="text-2xl font-heading text-white mb-3">Welcome Back!</h2>
-                  <p className="text-sm text-white/90 font-light mb-6">To keep connected with us please login with your personal info</p>
+                  <h2 className="text-2xl font-heading text-white mb-3">{t("auth.overlayLoginTitle")}</h2>
+                  <p className="text-sm text-white/90 font-light mb-6">{t("auth.overlayLoginText")}</p>
                   <Button type="button" variant="outline" className="ghost border-white text-white bg-transparent hover:bg-white/10" onClick={() => setRightPanelActive(false)}>
-                    Login
+                    {t("auth.loginCta")}
                   </Button>
                 </div>
                 <div className="auth-overlay-panel auth-overlay-right">
-                  <h2 className="text-2xl font-heading text-white mb-3">Hello, Friend!</h2>
-                  <p className="text-sm text-white/90 font-light mb-6">Enter your personal details and start your journey with us</p>
+                  <h2 className="text-2xl font-heading text-white mb-3">{t("auth.overlaySignupTitle")}</h2>
+                  <p className="text-sm text-white/90 font-light mb-6">{t("auth.overlaySignupText")}</p>
                   <Button type="button" variant="outline" className="ghost border-white text-white bg-transparent hover:bg-white/10" onClick={() => setRightPanelActive(true)}>
-                    Sign Up
+                    {t("auth.signupCta")}
                   </Button>
                 </div>
               </div>
@@ -209,7 +262,7 @@ export default function VendorAuth() {
             <div className="px-8 pb-8 mt-6 space-y-2">
               <div className="relative">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-white/10" /></div>
-                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">or continue with</span></div>
+                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">{t("auth.orContinueWith")}</span></div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 h-10 text-[13px] font-light">
@@ -224,19 +277,19 @@ export default function VendorAuth() {
             </div>
 
             <p className="text-xs text-zinc-600 text-center mt-4 font-light">
-              Demo mode — any credentials will work
+              {t("auth.signupFirstNote")}
             </p>
           </div>
 
-          {/* Mobile: tabs + expand/collapse fields (testlogin-mini style) */}
-          <div className="vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden">
+          {/* Mobile: tabs + expand/collapse fields — hidden while scanning */}
+          <div className={cn("vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")} dir={dir}>
             <div className="vendor-auth-mobile-tabs">
               <button
                 type="button"
                 className={cn("vendor-auth-mobile-tab", !rightPanelActive && "active")}
                 onClick={() => setRightPanelActive(false)}
               >
-                Login
+                {t("auth.loginCta")}
                 <span className="linea_bajo_nom" />
               </button>
               <button
@@ -244,7 +297,7 @@ export default function VendorAuth() {
                 className={cn("vendor-auth-mobile-tab", rightPanelActive && "active")}
                 onClick={() => setRightPanelActive(true)}
               >
-                Sign Up
+                {t("auth.signupCta")}
                 <span className="linea_bajo_nom" />
               </button>
             </div>
@@ -254,7 +307,7 @@ export default function VendorAuth() {
             >
               <div className="vendor-auth-mobile-fields">
                 <div className={cn("vendor-auth-mobile-field", "visible")}>
-                  <Label className="text-zinc-400 font-light text-[13px]">Email</Label>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.emailLabel")}</Label>
                   <Input
                     type="email"
                     placeholder="your@email.com"
@@ -269,7 +322,7 @@ export default function VendorAuth() {
                   />
                 </div>
                 <div className={cn("vendor-auth-mobile-field", rightPanelActive && "visible")}>
-                  <Label className="text-zinc-400 font-light text-[13px]">Phone</Label>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.phoneLabel")}</Label>
                   <Input
                     type="tel"
                     placeholder="e.g. 70123456"
@@ -280,7 +333,7 @@ export default function VendorAuth() {
                   />
                 </div>
                 <div className={cn("vendor-auth-mobile-field", rightPanelActive && "visible")}>
-                  <Label className="text-zinc-400 font-light text-[13px]">Country</Label>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.countryLabel")}</Label>
                   <Select
                     value={signupData.country}
                     onValueChange={(v) => setSignupData({ ...signupData, country: v })}
@@ -307,7 +360,7 @@ export default function VendorAuth() {
                   </Select>
                 </div>
                 <div className={cn("vendor-auth-mobile-field", "visible")}>
-                  <Label className="text-zinc-400 font-light text-[13px]">Password</Label>
+                  <Label className="text-zinc-400 font-light text-[13px]">{t("auth.passwordLabel")}</Label>
                   <div className="relative">
                     <Input
                       type={showPassword ? "text" : "password"}
@@ -336,13 +389,15 @@ export default function VendorAuth() {
                 className="w-full bg-primary hover:bg-primary/90 h-11 mt-4"
                 disabled={loading}
               >
-                {loading ? (rightPanelActive ? "Creating..." : "Authenticating...") : rightPanelActive ? "Sign Up" : "Login"}
+                {loading
+                  ? (rightPanelActive ? t("auth.signupLoading") : t("auth.loginLoading"))
+                  : rightPanelActive ? t("auth.signupCta") : t("auth.loginCta")}
               </Button>
             </form>
             <div className="px-6 pb-6 mt-4 space-y-2">
               <div className="relative">
                 <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-white/10" /></div>
-                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">or continue with</span></div>
+                <div className="relative flex justify-center text-xs"><span className="bg-[#0a0a0a] px-3 text-zinc-600">{t("auth.orContinueWith")}</span></div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="outline" className="bg-white/5 border-white/10 text-white hover:bg-white/10 h-10 text-[13px] font-light">
@@ -356,7 +411,7 @@ export default function VendorAuth() {
               </div>
             </div>
             <p className="text-xs text-zinc-600 text-center mt-2 font-light pb-4">
-              Demo mode — any credentials will work
+              {t("auth.signupFirstNote")}
             </p>
           </div>
         </div>

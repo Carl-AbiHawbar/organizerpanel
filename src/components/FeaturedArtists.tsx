@@ -15,7 +15,7 @@ interface Artist {
 }
 
 const artists: Artist[] = [
-  { id: "1", name: "Keine Music", image: "/features-artists/KeineMusic01.png", label: "Keine Music", tier: "gold", verified: true },
+  { id: "1", name: "Keine Music", image: "/features-artists/KeineMusic01.jpg", label: "Keine Music", tier: "gold", verified: true },
   { id: "2", name: "Anyma", image: "/features-artists/anyma01.jpg", label: "Anyma", tier: "platinum", verified: true },
   { id: "3", name: "Hugel", image: "/features-artists/hugelThug01.jpg", label: "Hugel", tier: "gold", verified: true },
   { id: "4", name: "Peggy Gou", image: "/features-artists/peggyGou01.jpg", label: "Peggy Gou", tier: "platinum", verified: true },
@@ -48,11 +48,12 @@ export const FeaturedArtists = () => {
   const visibleArtists =
     isMobile && !mobileExpanded ? artists.slice(0, MOBILE_INITIAL_COUNT) : artists;
   const hasMore = isMobile && artists.length > MOBILE_INITIAL_COUNT && !mobileExpanded;
+  const showLessVisible = isMobile && artists.length > MOBILE_INITIAL_COUNT && mobileExpanded;
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center">
       <h2 className="font-heading text-[18px] sm:text-[20px] md:text-[22px] text-white tracking-[0.02em] mb-6 md:mb-8">
-        {t("section.featuredArtists")}
+        {t("section.popularArtists")}
       </h2>
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 md:gap-5 lg:gap-6 max-w-6xl mx-auto">
         {visibleArtists.map((artist) => (
@@ -88,17 +89,17 @@ export const FeaturedArtists = () => {
           </Link>
         ))}
       </div>
-      {hasMore && (
+      {(hasMore || showLessVisible) && (
         <div className="mt-6 md:mt-0">
           <button
             type="button"
-            onClick={() => setMobileExpanded(true)}
+            onClick={() => setMobileExpanded(showLessVisible ? false : true)}
             className="px-6 py-3 rounded-full text-sm font-medium text-[#f5f0e6] shadow-md hover:opacity-95 hover:shadow-lg transition-all duration-300"
             style={{
               background: "linear-gradient(135deg, hsl(5, 55%, 18%) 0%, hsl(8, 50%, 25%) 30%, hsl(10, 55%, 35%) 60%, hsl(10, 65%, 48%) 100%)",
             }}
           >
-            {t("common.showMore")}
+            {showLessVisible ? t("common.showLess") : t("common.showMore")}
           </button>
         </div>
       )}
