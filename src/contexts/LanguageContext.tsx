@@ -33,6 +33,12 @@ const translations: Record<Language, Record<string, string>> = {
     "hero.title3": "Events",
     "hero.subtitle": "Discover concerts, nightlife, workshops and more. Book with confidence on tazaker.",
     "hero.exploreEvents": "Explore Events",
+    "hero.drag": "Drag",
+    "hero.swipe": "Swipe",
+    "hero.menuSliderEyebrow": "Featured event",
+    "hero.menuSliderTagline": "Your ticket to live music, festivals & nights out.",
+    "hero.from": "From",
+    "hero.getTickets": "Get tickets",
     
     // Categories
     "category.all": "All Events",
@@ -233,6 +239,12 @@ const translations: Record<Language, Record<string, string>> = {
     "hero.title3": "لا تُنسى",
     "hero.subtitle": "اكتشف الحفلات والحياة الليلية وورش العمل والمزيد. احجز بثقة على تذاكر.",
     "hero.exploreEvents": "استكشف الفعاليات",
+    "hero.drag": "اسحب",
+    "hero.swipe": "مرر",
+    "hero.menuSliderEyebrow": "فعالية مميزة",
+    "hero.menuSliderTagline": "تذكرتك للموسيقى الحية والمهرجانات والليالي.",
+    "hero.from": "من",
+    "hero.getTickets": "احصل على التذاكر",
     
     // Categories
     "category.all": "جميع الفعاليات",
@@ -372,6 +384,12 @@ const translations: Record<Language, Record<string, string>> = {
     "hero.title3": "inoubliables",
     "hero.subtitle": "Découvrez concerts, vie nocturne, ateliers et plus. Réservez en toute confiance sur tazaker.",
     "hero.exploreEvents": "Explorer les événements",
+    "hero.drag": "Glisser",
+    "hero.swipe": "Swipe",
+    "hero.menuSliderEyebrow": "À la une",
+    "hero.menuSliderTagline": "Votre billet pour la musique live, festivals & soirées.",
+    "hero.from": "Dès",
+    "hero.getTickets": "Billets",
     
     // Categories
     "category.all": "Tous les événements",
