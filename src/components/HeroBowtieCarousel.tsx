@@ -276,7 +276,7 @@ export function HeroBowtieCarousel({ slides, fallbackImage }: HeroBowtieCarousel
                 ref={i === 0 ? slideRef : undefined}
                 className={cn(
                   "flex-shrink-0 overflow-hidden shadow-xl",
-                  "w-[min(70vw,260px)] sm:w-[min(30vw,290px)] md:w-[min(26vw,310px)]",
+                  "w-[min(80vw,310px)] sm:w-[min(36vw,350px)] md:w-[min(30vw,380px)]",
                   "aspect-[3/4]"
                 )}
                 style={{
