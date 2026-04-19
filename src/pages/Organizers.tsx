@@ -9,6 +9,7 @@ import { useState, useEffect } from "react";
 import { apiRequest } from "@/services/api";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
+import { OptimizedImg } from "@/components/OptimizedImg";
 import { getEventImage } from "@/config/media";
 
 interface Event {
@@ -75,7 +76,7 @@ export default function Organizers() {
 
   return (
     <div className="min-h-screen bg-black">
-      <Navigation solidBackground logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
+      <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
 
       <div className="pt-24 pb-12 relative z-0">
         <button
@@ -160,13 +161,14 @@ export default function Organizers() {
                     className="block group text-center"
                   >
                     <div className="relative w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-full overflow-hidden ring-2 ring-white/10 group-hover:ring-primary transition-all duration-300 group-hover:scale-105">
-                      <img
+                      <OptimizedImg
                         src={getEventImage(event.image)}
                         alt={event.organizer}
+                        sizes="96px"
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                       />
                     </div>
-                    <h3 className="font-heading text-[10px] sm:text-[11px] text-white leading-tight line-clamp-2 mt-2 tracking-[0.02em]">
+                    <h3 className="font-heading text-[10px] sm:text-[11px] text-white leading-tight line-clamp-2 mt-2">
                       {event.organizer.toUpperCase()}
                     </h3>
                     <p className="text-[9px] sm:text-[10px] text-zinc-500 font-light truncate mt-0.5">

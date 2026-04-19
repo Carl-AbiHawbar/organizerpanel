@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { OptimizedImg } from "@/components/OptimizedImg";
 
 export function HeroBanner() {
   return (
@@ -7,9 +8,10 @@ export function HeroBanner() {
         <div className="flex flex-col lg:flex-row min-h-[420px] md:min-h-[500px]">
           {/* Left — Hero Image */}
           <div className="relative lg:w-[60%] min-h-[260px] lg:min-h-full">
-            <img
+            <OptimizedImg
               src="https://images.unsplash.com/photo-1459749411175-04bf5292ceea?w=1200&h=800&fit=crop"
               alt="Live concert crowd"
+              sizes="(max-width: 1024px) 100vw, 60vw"
               className="w-full h-full object-cover"
             />
             {/* Curved mask on right edge */}
@@ -35,7 +37,7 @@ export function HeroBanner() {
             </div>
 
             <div className="mt-10 lg:mt-0 max-w-sm text-right">
-              <h1 className="font-heading text-[32px] md:text-[46px] lg:text-[56px] leading-[0.9] tracking-tight text-black uppercase">
+              <h1 className="font-heading text-[32px] md:text-[46px] lg:text-[56px] leading-[0.9] text-black uppercase">
                 GET
                 <br />
                 TICKETS
@@ -60,7 +62,7 @@ export function HeroBanner() {
 
         {/* Bottom copy + CTA row, Anghami-style */}
         <div className="flex flex-col md:flex-row items-center justify-between gap-4 px-6 md:px-10 py-5 border-t border-black/10">
-          <p className="font-heading text-[20px] md:text-[26px] lg:text-[30px] tracking-tight text-black uppercase">
+          <p className="font-heading text-[20px] md:text-[26px] lg:text-[30px] text-black uppercase">
             The world is listening
           </p>
           <Link

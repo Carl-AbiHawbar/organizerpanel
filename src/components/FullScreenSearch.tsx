@@ -67,16 +67,9 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
 
   const trendingSearches = ["Techno", "House", "Jazz", "Hip Hop", "Festivals"];
 
-  const popularCities = [
-    { name: "Beirut", flag: "🇱🇧" },
-    { name: "Paris", flag: "🇫🇷" },
-    { name: "London", flag: "🇬🇧" },
-    { name: "Berlin", flag: "🇩🇪" },
-  ];
-
   return (
     <div
-      className="fixed inset-0 z-[100] transition-opacity duration-300 ease-out"
+      className="fixed inset-0 z-[220] transition-opacity duration-300 ease-out"
       style={{
         opacity: visible ? 1 : 0,
         background: "rgba(10, 10, 10, 0.92)",
@@ -139,28 +132,6 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
                     className="px-4 py-2 bg-[#27272a] hover:bg-[#3f3f46] rounded-full text-[13px] text-white transition-colors"
                   >
                     {term}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Cities */}
-            <div>
-              <h3 className="text-zinc-500 text-[12px] uppercase tracking-wide mb-3">
-                Popular Cities
-              </h3>
-              <div className="grid grid-cols-2 gap-3">
-                {popularCities.map((city) => (
-                  <button
-                    key={city.name}
-                    onClick={() => {
-                      navigate(`/events?city=${encodeURIComponent(city.name)}`);
-                      onClose();
-                    }}
-                    className="flex items-center gap-3 p-4 bg-[#18181b] hover:bg-[#27272a] rounded-xl text-white transition-colors"
-                  >
-                    <span className="text-xl">{city.flag}</span>
-                    <span className="text-[14px]">{city.name}</span>
                   </button>
                 ))}
               </div>

@@ -1,6 +1,6 @@
 # Serve Tazaker on HTTPS (port 443) with nginx
 
-Use this so **https://dev007io.tazaker.co** serves your site and stays connected to MySQL via the API.
+Use this so **https://stage007.tazaker.co** serves your site and stays connected to MySQL via the API.
 
 ## 1. Build the frontend (same-origin API)
 
@@ -33,10 +33,10 @@ If you don't have a cert yet:
 ```bash
 sudo apt update
 sudo apt install -y certbot python3-certbot-nginx
-sudo certbot certonly --nginx -d dev007io.tazaker.co
+sudo certbot certonly --nginx -d stage007.tazaker.co
 ```
 
-Use the paths Certbot gives you (usually under `/etc/letsencrypt/live/dev007io.tazaker.co/`). They are already set in `nginx-https.conf`.
+Use the paths Certbot gives you (usually under `/etc/letsencrypt/live/stage007.tazaker.co/`). They are already set in `nginx-https.conf`.
 
 ## 4. Install the nginx config
 
@@ -69,8 +69,8 @@ pm2 save && pm2 startup
 
 ## 6. Open the site
 
-Visit **https://dev007io.tazaker.co**. You should get the site over HTTPS and all data (events, artists, organizers) from the database via the proxied API.
+Visit **https://stage007.tazaker.co**. You should get the site over HTTPS and all data (events, artists, organizers) from the database via the proxied API.
 
 ## If you don't have SSL yet (testing only)
 
-You can temporarily use HTTP on 80 with the same proxy logic. In `nginx-https.conf`, use only the second `server` block, change `listen 443 ssl http2` to `listen 80`, and remove the `ssl_certificate` / `ssl_certificate_key` lines. Then reload nginx and open **http://dev007io.tazaker.co** until the cert is ready.
+You can temporarily use HTTP on 80 with the same proxy logic. In `nginx-https.conf`, use only the second `server` block, change `listen 443 ssl http2` to `listen 80`, and remove the `ssl_certificate` / `ssl_certificate_key` lines. Then reload nginx and open **http://stage007.tazaker.co** until the cert is ready.

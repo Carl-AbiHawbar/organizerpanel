@@ -54,7 +54,8 @@ export default {
       },
       fontFamily: {
         sans: ['Inter', 'sans-serif'],
-        heading: ['MonumentExtended', 'Arial Black', 'sans-serif'],
+        /* Avoid Arial Black on Windows when the custom face is loading or weight-matching quirk */
+        heading: ['MonumentExtended', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
         lg: "var(--radius)",

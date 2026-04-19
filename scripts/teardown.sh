@@ -13,7 +13,7 @@ DOMAIN=
 if [[ -f "$NGINX_SITE" ]]; then
   DOMAIN=$(sudo grep -m1 'server_name' "$NGINX_SITE" 2>/dev/null | sed 's/.*server_name[^a-z0-9.-]*\([a-z0-9.-]*\).*/\1/' | head -1) || true
 fi
-[[ -z "$DOMAIN" ]] && DOMAIN="dev007io.tazaker.co"
+[[ -z "$DOMAIN" ]] && DOMAIN="stage007.tazaker.co"
 
 if sudo certbot certificates 2>/dev/null | grep -q "$DOMAIN"; then
   echo "Removing certbot certificate for $DOMAIN..."

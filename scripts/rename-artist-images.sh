@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Replace every space in filenames with a dash (-) in public/artist-listV2
+# Replace every space in filenames with a dash (-) in public/media/artists/list
 # Run from repo root: bash scripts/rename-artist-images.sh
 
 set -e
-DIR="public/artist-listV2"
+DIR="public/media/artists/list"
 [ -d "$DIR" ] || { echo "Directory $DIR not found."; exit 1; }
 
 cd "$DIR"

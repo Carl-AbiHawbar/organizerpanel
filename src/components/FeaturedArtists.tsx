@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useState } from "react";
+import { RasterWebpPicture } from "@/components/OptimizedImg";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -14,12 +15,13 @@ interface Artist {
   verified: boolean;
 }
 
+/** IDs match `server/src/seed.js` so `/artists/:id` resolves (API looks up by `id`, not slug). */
 const artists: Artist[] = [
-  { id: "1", name: "Keine Music", image: "/features-artists/KeineMusic01.jpg", label: "Keine Music", tier: "gold", verified: true },
-  { id: "2", name: "Anyma", image: "/features-artists/anyma01.jpg", label: "Anyma", tier: "platinum", verified: true },
-  { id: "3", name: "Hugel", image: "/features-artists/hugelThug01.jpg", label: "Hugel", tier: "gold", verified: true },
-  { id: "4", name: "Peggy Gou", image: "/features-artists/peggyGou01.jpg", label: "Peggy Gou", tier: "platinum", verified: true },
-  { id: "5", name: "Tiësto", image: "/features-artists/tiesto01.jpg", label: "Tiësto", tier: "platinum", verified: false },
+  { id: "a5", name: "Keine Music", image: "/media/marketing/featured-artists/KeineMusic01.jpg", label: "Keine Music", tier: "gold", verified: true },
+  { id: "a17", name: "Anyma", image: "/media/marketing/featured-artists/anyma01.jpg", label: "Anyma", tier: "platinum", verified: true },
+  { id: "a28", name: "Hugel", image: "/media/marketing/featured-artists/hugelThug01.jpg", label: "Hugel", tier: "gold", verified: true },
+  { id: "a44", name: "Peggy Gou", image: "/media/marketing/featured-artists/peggyGou01.jpg", label: "Peggy Gou", tier: "platinum", verified: true },
+  { id: "a54", name: "Tiësto", image: "/media/marketing/featured-artists/tiesto01.jpg", label: "Tiësto", tier: "platinum", verified: false },
 ];
 
 const tierBadge = (tier: Tier) => {
@@ -52,7 +54,7 @@ export const FeaturedArtists = () => {
 
   return (
     <div className="container mx-auto px-4 sm:px-6 lg:px-8 text-center">
-      <h2 className="font-heading text-[18px] sm:text-[20px] md:text-[22px] text-white tracking-[0.02em] mb-6 md:mb-8">
+      <h2 className="font-heading text-[18px] sm:text-[20px] md:text-[22px] text-white mb-6 md:mb-8">
         {t("section.popularArtists")}
       </h2>
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 md:gap-5 lg:gap-6 max-w-6xl mx-auto">
@@ -72,9 +74,10 @@ export const FeaturedArtists = () => {
               }`}
             >
               <div className="absolute inset-0 rounded-2xl border border-white/10 z-10 pointer-events-none" />
-              <img
+              <RasterWebpPicture
                 src={artist.image}
                 alt={artist.name}
+                sizes="(max-width: 640px) 45vw, 200px"
                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />

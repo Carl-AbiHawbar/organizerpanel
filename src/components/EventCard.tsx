@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { Heart } from "lucide-react";
 import { format } from "date-fns";
+import { OptimizedImg } from "@/components/OptimizedImg";
 import { getEventImage } from "@/config/media";
+import { cn } from "@/lib/utils";
 
 interface EventCardProps {
   id: string;
@@ -14,6 +16,8 @@ interface EventCardProps {
   organizer?: string;
   /** Compact circular style for Organizers page */
   variant?: "default" | "compactCircle";
+  /** Merged onto the default card shell (e.g. home upcoming events black frame). */
+  cardClassName?: string;
 }
 
 export const EventCard = ({
@@ -25,6 +29,7 @@ export const EventCard = ({
   city,
   startingPrice,
   variant = "default",
+  cardClassName,
 }: EventCardProps) => {
   const formattedDate = format(new Date(date), "EEE d MMM").toLowerCase();
   const imageSrc = getEventImage(image);
@@ -33,13 +38,14 @@ export const EventCard = ({
     return (
       <Link to={`/events/${id}`} className="block group text-center">
         <div className="relative w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-full overflow-hidden ring-2 ring-white/10 group-hover:ring-primary transition-all duration-300 group-hover:scale-105">
-          <img
+          <OptimizedImg
             src={imageSrc}
             alt={title}
+            sizes="80px"
             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
           />
         </div>
-        <h3 className="font-heading text-[10px] sm:text-[11px] text-white leading-tight line-clamp-2 mt-2 tracking-[0.02em]">
+        <h3 className="font-heading text-[10px] sm:text-[11px] text-white leading-tight line-clamp-2 mt-2">
           {title.toUpperCase()}
         </h3>
         <p className="text-[9px] sm:text-[10px] text-zinc-500 font-light truncate mt-0.5">
@@ -51,12 +57,18 @@ export const EventCard = ({
 
   return (
     <Link to={`/events/${id}`} className="block group">
-      <div className="relative rounded-xl overflow-hidden glass-card border border-white/10 hover:border-primary transition-all duration-500 hover:scale-[1.02] hover:shadow-[0_0_30px_-5px_hsla(354,85%,55%,0.15)]">
+      <div
+        className={cn(
+          "relative rounded-xl overflow-hidden glass-card border transition-all duration-500 hover:scale-[1.02] hover:shadow-[0_0_30px_-5px_hsla(354,85%,55%,0.15)]",
+          cardClassName ?? "border-white/10 hover:border-primary"
+        )}
+      >
         {/* Image */}
         <div className="relative aspect-[4/3] overflow-hidden">
-          <img
+          <OptimizedImg
             src={imageSrc}
             alt={title}
+            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 40vw, 400px"
             className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
           />
 
@@ -65,23 +77,13 @@ export const EventCard = ({
             {formattedDate}
           </div>
 
-          {/* Heart button */}
-          <button
-            className="absolute top-3 right-3 p-2 text-white/50 hover:text-white transition-colors"
-            onClick={(e) => {
-              e.preventDefault();
-            }}
-          >
-            <Heart className="h-5 w-5" />
-          </button>
-
           {/* Bottom gradient */}
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/60 to-transparent" />
         </div>
 
         {/* Info */}
         <div className="p-4 space-y-1">
-          <h3 className="font-heading text-[13px] text-white leading-tight line-clamp-2 tracking-[0.02em]">
+          <h3 className="font-heading text-[13px] text-white leading-tight line-clamp-2">
             {title.toUpperCase()}
           </h3>
 
@@ -89,11 +91,29 @@ export const EventCard = ({
             {venue} • {city}
           </p>
 
-          {startingPrice > 0 && (
-            <p className="text-[12px] text-zinc-500 font-light">
-              From <span className="text-white font-normal">${startingPrice}</span>
-            </p>
-          )}
+          <div
+            className={cn(
+              "mt-1 flex items-center gap-2",
+              startingPrice > 0 ? "justify-between" : "justify-end"
+            )}
+          >
+            {startingPrice > 0 ? (
+              <p className="text-[12px] text-zinc-500 font-light min-w-0">
+                From <span className="text-white font-normal">${startingPrice}</span>
+              </p>
+            ) : null}
+            <button
+              type="button"
+              className="shrink-0 p-1.5 text-zinc-500 hover:text-white transition-colors rounded-md hover:bg-white/5 -mr-1 -mb-0.5"
+              aria-label="Save event"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+            >
+              <Heart className="h-5 w-5" />
+            </button>
+          </div>
         </div>
       </div>
     </Link>

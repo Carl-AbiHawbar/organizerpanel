@@ -30,20 +30,31 @@ export async function apiRequest<T>(
 
   try {
     const response = await fetch(url, config);
+    const ct = response.headers.get("content-type") || "";
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
+      const errorData = ct.includes("application/json")
+        ? await response.json().catch(() => ({}))
+        : {};
       throw new Error(errorData.message || `API Error: ${response.status}`);
     }
 
-    return await response.json();
+    if (!ct.includes("application/json")) {
+      const snippet = (await response.text()).slice(0, 80).replace(/\s+/g, " ");
+      throw new Error(
+        snippet.startsWith("<!") || snippet.startsWith("<html")
+          ? "API returned HTML instead of JSON (check nginx has location /api/ → Node, see server/nginx-https.conf)."
+          : `Expected JSON but got: ${ct || "unknown type"}`,
+      );
+    }
+
+    return (await response.json()) as T;
   } catch (error) {
     console.error(`API Request failed: ${endpoint}`, error);
     throw error;
   }
 }
 
-// Auth token management
 export const getAuthToken = (): string | null => {
   return localStorage.getItem('authToken');
 };
@@ -56,7 +67,6 @@ export const removeAuthToken = (): void => {
   localStorage.removeItem('authToken');
 };
 
-// Organizer token management
 export const getOrganizerToken = (): string | null => {
   return localStorage.getItem('organizerToken');
 };
@@ -69,11 +79,27 @@ export const removeOrganizerToken = (): void => {
   localStorage.removeItem('organizerToken');
 };
 
-// Auth API: signup creates account in DB; login only succeeds if account exists
+export const ORGANIZER_SESSION_EXPIRED_EVENT = 'tazaker-organizer-session-expired';
+export const ORGANIZER_SESSION_STARTED_EVENT = 'tazaker-organizer-session-started';
+
+export function getOrganizerSessionValid(): boolean {
+  return !!getOrganizerToken() && !isSessionExpired();
+}
+
+export function clearOrganizerSession(): void {
+  removeOrganizerToken();
+  clearSessionExpiry();
+  localStorage.removeItem('organizerEmail');
+  localStorage.removeItem('organizerName');
+  localStorage.removeItem('organizerPhone');
+  localStorage.removeItem('organizerCountry');
+}
 
 export interface SignupPayload {
   email: string;
   password: string;
+  firstName: string;
+  lastName: string;
   phoneNumber?: string;
   country?: string;
 }
@@ -86,7 +112,7 @@ export interface LoginPayload {
 export interface AuthResponse {
   token: string;
   email: string;
-  expiresAt: string; // ISO date string; session ends after this time
+  expiresAt: string;
 }
 
 const SESSION_EXPIRY_KEY = 'organizerSessionExpiresAt';
@@ -115,6 +141,8 @@ export async function signupOrganizer(payload: SignupPayload): Promise<AuthRespo
     data: {
       email: payload.email,
       password: payload.password,
+      firstName: payload.firstName,
+      lastName: payload.lastName,
       phoneNumber: payload.phoneNumber || undefined,
       country: payload.country || undefined,
     },

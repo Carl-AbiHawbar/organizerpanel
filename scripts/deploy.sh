@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Single script to deploy Tazaker-Elio on dev007io.tazaker.co with HTTPS (Let's Encrypt).
+# Single script to deploy Tazaker-Elio on stage007.tazaker.co with HTTPS (Let's Encrypt).
 # Does: teardown old site -> Route53 A record -> Node/npm build -> nginx (app only on domain) -> certbot.
 # Usage: EMAIL=your@email.com ./scripts/deploy.sh
 # Uses AWS profile tazakerV3 for Route53. Logs to scripts/build-logs/.
@@ -9,7 +9,7 @@ APP_ROOT="/home/ubuntu/tzkr-em-cah/Tazaker-Elio"
 SCRIPTS_DIR="$APP_ROOT/scripts"
 LOG_DIR="$SCRIPTS_DIR/build-logs"
 NGINX_SITE="/etc/nginx/sites-available/tazaker-elio"
-DOMAIN="dev007io.tazaker.co"
+DOMAIN="stage007.tazaker.co"
 AWS_PROFILE_ROUTE53="${AWS_PROFILE_ROUTE53:-tazakerV3}"
 
 mkdir -p "$LOG_DIR"

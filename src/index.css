@@ -1,17 +1,34 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* MonumentExtended Font */
+/*
+ * MonumentExtended (brand display) — Ultrabold file wired to 700/800/900 so Windows browsers
+ * still pick this face when computed weight varies; preload + crossorigin in index.html.
+ */
 @font-face {
   font-family: 'MonumentExtended';
-  src: url('/fonts/MonumentExtended-Ultrabold.otf') format('opentype');
+  src: url('/media/fonts/MonumentExtended-Ultrabold.otf?v=1') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'MonumentExtended';
+  src: url('/media/fonts/MonumentExtended-Ultrabold.otf?v=1') format('opentype');
   font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+@font-face {
+  font-family: 'MonumentExtended';
+  src: url('/media/fonts/MonumentExtended-Ultrabold.otf?v=1') format('opentype');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 @layer base {
   :root {
@@ -106,22 +123,29 @@
   }
 
   h1, h2, h3 {
-    font-family: 'MonumentExtended', 'Arial Black', sans-serif;
+    font-family: 'MonumentExtended', system-ui, sans-serif;
     font-weight: 800;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.065em;
     text-transform: uppercase;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h4, h5, h6 {
     font-family: 'Inter', sans-serif;
     font-weight: 600;
+    letter-spacing: 0.025em;
   }
 
   .font-heading {
-    font-family: 'MonumentExtended', 'Arial Black', sans-serif;
+    font-family: 'MonumentExtended', system-ui, sans-serif;
     font-weight: 800;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.065em;
     text-transform: uppercase;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   .font-body {
@@ -287,69 +311,182 @@
   }
 }
 
-/* Hero gloss sweep animation — bottom to top */
-@keyframes gloss-sweep {
-  0% {
-    transform: translateY(100%) rotate(-15deg);
-    opacity: 0;
+/*
+ * Desktop: visible, draggable main scrollbar (OUTSIDE @layer so it wins over Tailwind).
+ * Windows/Chrome often shows a white track with an invisible thumb; this forces contrast.
+ */
+@media (min-width: 768px) {
+  html {
+    /* Prefer classic scrollbar over overlay so thumb stays visible */
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+    color-scheme: dark;
+    scrollbar-width: auto;
+    scrollbar-color: hsl(0 0% 52%) hsl(0 0% 10%);
   }
-  30% {
+
+  /* WebKit (Chrome, Edge, Safari): thick thumb, dark track */
+  html::-webkit-scrollbar {
+    width: 16px;
+  }
+
+  html::-webkit-scrollbar-track {
+    background: hsl(0 0% 10%);
+    border-left: 1px solid hsl(0 0% 22%);
+  }
+
+  html::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, hsl(0 0% 52%), hsl(0 0% 38%));
+    border-radius: 8px;
+    border: 2px solid hsl(0 0% 10%);
+    min-height: 72px;
+  }
+
+  html::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, hsl(0 0% 64%), hsl(0 0% 48%));
+  }
+
+  html::-webkit-scrollbar-thumb:active {
+    background: hsl(0 0% 72%);
+  }
+
+  html::-webkit-scrollbar-corner {
+    background: hsl(0 0% 10%);
+  }
+}
+
+/*
+ * HOME HERO FOLD (desktop) — LOCKED: max-height peek + fusion ::after blend. Do not change for desktop
+ * without user override; see `.cursor/rules/home-desktop-hero-lock.mdc`.
+ *
+ * Short desktop viewports (typical 16" laptops): cap hero block height so ~8rem of
+ * the viewport shows the next section (upcoming events) while scrolled to top.
+ * Tall monitors (>1200px height) stay uncapped so layout matches large displays.
+ */
+@media (min-width: 1024px) and (max-height: 1200px) {
+  .home-hero-fold {
+    max-height: calc(100svh - 8rem);
+    overflow: hidden;
+  }
+}
+
+/*
+ * Hero → upcoming events: long soft fusion (black and white mix through wide mid-tones).
+ * Taller band + gentler stops = less harsh than stepped ramp.
+ */
+.home-hero-fold::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(6.5rem, 26vh, 14rem);
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 140% 85% at 50% 62%, hsla(210, 28%, 96%, 0.12) 0%, transparent 65%),
+    radial-gradient(ellipse 100% 55% at 50% 78%, hsla(0, 0%, 100%, 0.05) 0%, transparent 58%),
+    linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0%,
+      rgba(0, 0, 0, 0.03) 10%,
+      rgba(0, 0, 0, 0.08) 18%,
+      rgba(0, 0, 0, 0.14) 26%,
+      rgba(0, 0, 0, 0.22) 34%,
+      rgba(0, 0, 0, 0.32) 42%,
+      rgba(0, 0, 0, 0.44) 48%,
+      #0a0a0f 52%,
+      #14141a 56%,
+      #1e1e26 60%,
+      #2a2a34 64%,
+      #383844 68%,
+      #4a4a56 72%,
+      #5e5e6a 75%,
+      #74747e 78%,
+      #8c8c96 81%,
+      #a6a6af 84%,
+      #c0c0c8 87%,
+      #d8d8df 90%,
+      #e8eaef 93%,
+      #f0f2f6 95.5%,
+      #f7f8fb 97.5%,
+      #fcfcfd 99%,
+      #ffffff 100%
+    );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-hero-fold::after {
+    animation: home-hero-fusion-shimmer 14s ease-in-out infinite;
+  }
+}
+@keyframes home-hero-fusion-shimmer {
+  0%,
+  100% {
+    filter: saturate(1.01) brightness(1);
+  }
+  50% {
+    filter: saturate(1.04) brightness(1.015);
+  }
+}
+
+/* Home hero: pure black field + minimal rust “sun” from top-left — desktop lock; see `.cursor/rules/home-desktop-hero-lock.mdc` */
+.hero-sun-backdrop {
+  background-color: #000000;
+}
+.hero-sun-backdrop__glow {
+  background:
+    radial-gradient(closest-side at 3% 4%, hsla(42, 100%, 99%, 0.22) 0%, hsla(35, 100%, 92%, 0.08) 45%, transparent 100%),
+    radial-gradient(ellipse 58% 52% at 0% 0%, hsla(18, 90%, 52%, 0.48) 0%, hsla(14, 78%, 32%, 0.12) 40%, transparent 72%),
+    radial-gradient(ellipse 100% 95% at -12% -12%, hsla(22, 55%, 18%, 0.4) 0%, transparent 58%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-sun-backdrop__glow--pulse {
+    animation: hero-sun-breathe 10s ease-in-out infinite;
+  }
+}
+@keyframes hero-sun-breathe {
+  0%,
+  100% {
     opacity: 1;
   }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+/* Home: soft white “neon” uplight from below (light from the white section under the fold) */
+.hero-bottom-neon {
+  height: min(46vh, 420px);
+  background:
+    radial-gradient(ellipse 110% 90% at 50% 100%, hsla(210, 100%, 99%, 0.22) 0%, hsla(0, 0%, 100%, 0.08) 32%, transparent 68%),
+    radial-gradient(ellipse 140% 70% at 50% 100%, hsla(0, 0%, 100%, 0.12) 0%, transparent 55%),
+    linear-gradient(to top, hsla(0, 0%, 100%, 0.14) 0%, hsla(0, 0%, 100%, 0.03) 45%, transparent 100%);
+  mask-image: linear-gradient(to top, black 0%, black 28%, transparent 92%);
+  -webkit-mask-image: linear-gradient(to top, black 0%, black 28%, transparent 92%);
+  filter: saturate(1.05);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-bottom-neon--pulse {
+    animation: hero-bottom-neon-breathe 12s ease-in-out infinite;
+  }
+}
+@keyframes hero-bottom-neon-breathe {
+  0%,
   100% {
-    transform: translateY(-100%) rotate(-15deg);
-    opacity: 0;
-  }
-}
-
-.hero-gloss {
-  /* Wider than viewport so rotated band still spans full width */
-  width: 200%;
-  left: 50%;
-  margin-left: -100%;
-  top: 0;
-  height: 100%;
-  background: linear-gradient(
-    105deg,
-    transparent 30%,
-    hsla(30, 90%, 60%, 0.08) 45%,
-    hsla(25, 95%, 65%, 0.15) 50%,
-    hsla(30, 90%, 60%, 0.08) 55%,
-    transparent 70%
-  );
-  animation: gloss-sweep 4s ease-in-out infinite;
-  animation-delay: 1s;
-}
-
-/* Hero gloss sweep v2 — original left to right, 25° tilt */
-@keyframes gloss-sweep-v2 {
-  0% {
-    transform: translateX(-100%) rotate(-25deg);
-    opacity: 0;
-  }
-  30% {
     opacity: 1;
   }
-  100% {
-    transform: translateX(200%) rotate(-25deg);
-    opacity: 0;
+  50% {
+    opacity: 0.88;
   }
-}
-
-.hero-gloss-v2 {
-  background: linear-gradient(
-    105deg,
-    transparent 30%,
-    hsla(30, 90%, 60%, 0.08) 45%,
-    hsla(25, 95%, 65%, 0.15) 50%,
-    hsla(30, 90%, 60%, 0.08) 55%,
-    transparent 70%
-  );
-  animation: gloss-sweep-v2 4s ease-in-out infinite;
-  animation-delay: 3s;
 }
 
 /* Below hero: white background — text turns black, branding colors preserved */
+/* Overlap hero fusion strip slightly so no hairline between gradient tail and solid white */
+.below-hero-light {
+  border-top: none;
+  margin-top: -2px;
+  background-color: #ffffff;
+}
 .below-hero-light .font-heading.text-white,
 .below-hero-light h2.text-white,
 .below-hero-light h4.text-white {
@@ -561,8 +698,11 @@
   max-height: 100px;
   opacity: 1;
   margin-bottom: 12px;
+  /* Let focus rings / borders paint fully (parent no longer clips them). */
+  overflow: visible;
 }
-.vendor-auth-mobile-field.visible:nth-child(3) {
+/* Password row (4th field): eye button + slightly tighter max-height */
+.vendor-auth-mobile-field.visible:nth-child(4) {
   max-height: 90px;
 }
 .vendor-auth-mobile-field.visible .vendor-auth-mobile-input {
@@ -573,12 +713,49 @@
   border-radius: 6px;
   height: 40px;
   padding: 0 12px;
-  font-size: 14px;
+  /* 16px+ prevents iOS auto-zoom on focus */
+  font-size: 16px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   transition: border-color 0.3s ease;
+}
+
+/* One pill for country + number: no inner borders / inset focus — only the outer ring highlights */
+.vendor-auth-phone-combo .vendor-auth-phone-segment:focus,
+.vendor-auth-phone-combo .vendor-auth-phone-segment:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+}
+
+/*
+ * Card uses overflow-hidden for rounded corners; shadcn Input uses an outward ring+offset that gets clipped.
+ * Inset focus treatment keeps the full red stroke visible inside the field.
+ */
+.vendor-auth-mobile .vendor-auth-mobile-input:focus,
+.vendor-auth-mobile .vendor-auth-mobile-input:focus-visible {
+  outline: none !important;
+  border-color: hsl(var(--primary)) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  box-shadow: inset 0 0 0 2px hsl(var(--primary)) !important;
+  position: relative;
+  z-index: 1;
 }
 .vendor-auth-mobile-field:nth-child(1).visible { transition-delay: 0.05s; }
 .vendor-auth-mobile-field:nth-child(2).visible { transition-delay: 0.15s; }
 .vendor-auth-mobile-field:nth-child(3).visible { transition-delay: 0.25s; }
 .vendor-auth-mobile-field:nth-child(4).visible { transition-delay: 0.35s; }
 .vendor-auth-mobile-field:not(.visible) { transition-delay: 0s; }
+
+/*
+ * Mobile input zoom (iOS Safari, some Android): focused fields zoom if font-size < 16px.
+ * Enforce a 16px minimum on form controls below lg so Tailwind text-sm on inputs does not trigger zoom.
+ */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 1rem !important;
+  }
+}

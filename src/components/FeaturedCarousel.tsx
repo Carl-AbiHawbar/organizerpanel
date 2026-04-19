@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
+import { OptimizedImg } from "@/components/OptimizedImg";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Calendar, MapPin } from "lucide-react";
 
@@ -131,9 +132,10 @@ export function FeaturedCarousel() {
                       clipPath: "path('M0 0 L850 0 Q720 200 780 400 Q820 500 900 600 L0 600 Z')",
                     }}
                   >
-                    <img
+                    <OptimizedImg
                       src={event.image}
                       alt={event.title}
+                      sizes="100vw"
                       className="w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
@@ -152,9 +154,10 @@ export function FeaturedCarousel() {
             >
               {featuredEvents.map((event) => (
                 <div key={event.id} className="min-w-full relative h-full">
-                  <img
+                  <OptimizedImg
                     src={event.image}
                     alt={event.title}
+                    sizes="100vw"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-black/10" />
@@ -185,7 +188,7 @@ export function FeaturedCarousel() {
 
           {/* Right side — "GET YOUR TICKETS" text (desktop) */}
           <div className="hidden md:flex absolute top-0 right-0 w-[35%] h-full z-20 flex-col justify-center items-start pl-4 lg:pl-8 pr-8 lg:pr-12">
-            <h2 className="font-heading text-[28px] lg:text-[40px] xl:text-[48px] text-white leading-[0.95] tracking-tight uppercase">
+            <h2 className="font-heading text-[28px] lg:text-[40px] xl:text-[48px] text-white leading-[0.95] uppercase">
               GET
               <br />
               YOUR

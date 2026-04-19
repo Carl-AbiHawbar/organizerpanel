@@ -7,6 +7,7 @@ import { Calendar, MapPin, Briefcase, Mail, ArrowRight, ChevronLeft, ChevronRigh
 import { format } from "date-fns";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
+import { OptimizedImg } from "@/components/OptimizedImg";
 import { getEventImage } from "@/config/media";
 
 /** Mock upcoming event for organizer */
@@ -144,13 +145,15 @@ export default function OrganizerProfile() {
       const key = `tazaker_follow_organizer_${id}`;
       if (next) localStorage.setItem(key, "1");
       else localStorage.removeItem(key);
-    } catch {}
+    } catch {
+      void 0;
+    }
   };
 
   if (!id || !profile) {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
-        <Navigation solidBackground logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
+        <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
         <p className="text-white/70">Loading...</p>
       </div>
     );
@@ -158,7 +161,7 @@ export default function OrganizerProfile() {
 
   return (
     <div className="min-h-screen bg-black">
-      <Navigation solidBackground logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
+      <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
 
       <div className="pt-24 pb-12 relative z-0">
         {/* Back arrow: same as login/signup page */}
@@ -169,7 +172,7 @@ export default function OrganizerProfile() {
             else navigate("/organizers");
           }}
           className={cn(
-            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-colors",
+            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-colors md:fixed md:z-40",
             dir === "rtl" ? "right-4" : "left-4"
           )}
           aria-label="Go back"
@@ -190,14 +193,16 @@ export default function OrganizerProfile() {
         {/* Header block: square logo + name + tagline + stats (horizontal, formal) */}
         <header className="flex flex-col sm:flex-row gap-6 sm:gap-8 items-start mb-12">
           <div className="flex-shrink-0 w-24 h-24 sm:w-28 sm:h-28 rounded-lg overflow-hidden border border-white/10 bg-white/5 shadow-lg">
-            <img
+            <OptimizedImg
+              priority
               src={profile.logo}
               alt={profile.name}
+              sizes="112px"
               className="w-full h-full object-cover"
             />
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-heading font-bold text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-heading font-bold text-white">
               {profile.name}
             </h1>
             <p className="text-white/60 text-sm sm:text-base mt-1">
@@ -281,9 +286,10 @@ export default function OrganizerProfile() {
                 className="group block rounded-lg border border-white/10 bg-white/5 overflow-hidden hover:bg-white/[0.07] hover:border-white/15 transition-all"
               >
                 <div className="aspect-[4/3] overflow-hidden">
-                  <img
+                  <OptimizedImg
                     src={getEventImage(event.image)}
                     alt=""
+                    sizes="(max-width: 640px) 100vw, 33vw"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 </div>
@@ -336,9 +342,10 @@ export default function OrganizerProfile() {
                     className="group block rounded-lg border border-white/10 bg-white/5 overflow-hidden hover:bg-white/[0.07] hover:border-white/15 transition-all opacity-90 hover:opacity-100"
                   >
                     <div className="aspect-[4/3] overflow-hidden">
-                      <img
+                      <OptimizedImg
                         src={getEventImage(event.image)}
                         alt=""
+                        sizes="(max-width: 640px) 100vw, 33vw"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 grayscale-[25%] group-hover:grayscale-0"
                       />
                     </div>

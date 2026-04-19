@@ -1,7 +1,7 @@
+import { OptimizedImg } from "@/components/OptimizedImg";
 import { cn } from "@/lib/utils";
 
-// Navbar/wordmark: primary logo (no background). Icon for combo: 04
-const WORDMARK_URL = "/footer-emblem/TAZAKER_Logo-01-tazaker-primaryLogo.png";
+const WORDMARK_URL = "/media/brand/footer-emblem/TAZAKER_Logo-01-tazaker-primaryLogo.png";
 import logoIcon from "@/assets/TAZAKER_Logo-04.png";
 
 interface TazakerLogoProps {
@@ -10,7 +10,6 @@ interface TazakerLogoProps {
   size?: "sm" | "md" | "lg" | "xl" | "2xl";
   inverted?: boolean;
   wordmarkOnly?: boolean;
-  /** Override wordmark image (e.g. login page creamy logo). Same size, object-contain. */
   logoSrc?: string;
 }
 
@@ -42,7 +41,8 @@ export const TazakerLogo = ({
 
   if (wordmarkOnly) {
     return (
-      <img
+      <OptimizedImg
+        priority
         src={wordmarkSrc}
         alt="tazaker"
         className={cn("object-contain object-left", wordmarkSizeToHeight[size], "w-auto", className)}
@@ -53,7 +53,8 @@ export const TazakerLogo = ({
 
   return (
     <div className={cn("flex items-center gap-2", className)}>
-      <img
+      <OptimizedImg
+        priority
         src={logoIcon}
         alt=""
         aria-hidden
@@ -61,7 +62,8 @@ export const TazakerLogo = ({
         draggable={false}
       />
       {showText && (
-        <img
+        <OptimizedImg
+          priority
           src={wordmarkSrc}
           alt="tazaker"
           className={cn("object-contain", wordmarkSizeToHeight[size], "w-auto")}

@@ -1,0 +1,32 @@
+---
+description: Desktop Home hero + main page layout frozen; agents must not change without explicit override
+alwaysApply: true
+---
+
+# Home desktop layout lock
+
+**Frozen baseline:** the **desktop** experience (`lg` / `min-width: 1024px`) of the Home hero banner and the main page fold (hero + transition into upcoming events) is **intentionally fixed**. Do **not** restyle, refactor layout, retune animation timings, or change spacing/sizing that affects how this looks on desktop **unless** the user clearly overrides this rule.
+
+## Override required
+
+The user must explicitly ask to change this area, e.g. **“ignore the home desktop lock”**, **“change the hero on desktop”**, or **“redesign the home hero”**. Generic “improve the UI” does **not** override this lock.
+
+## Files and areas in scope (desktop)
+
+| Area | File(s) | What stays stable |
+|------|---------|-------------------|
+| Home shell | `src/pages/Home.tsx` | Hero section structure, `home-hero-fold`, `HeroBowtieCarousel` + `shortWidePeekLayout`, scroll/nav theme, `hero-sun-backdrop` placement |
+| Bow-tie hero | `src/components/HeroBowtieCarousel.tsx` | Clip path, 3-card 3D carousel, drag/swipe, click-to-center, caption column (date → title → organizer), arrow bar, layout constants (`CAPTION_*`, `SCALE_*`, desktop fit / short-wide peek) |
+| Hero CSS | `src/index.css` | `.home-hero-fold` max-height fold, `::after` blend to white, `.hero-sun-backdrop` / `__glow` |
+| Upcoming strip | `src/components/HomeEventsSection.tsx` | Home grid card frame (`UPCOMING_CARD_FRAME` grey → rust hover) as tied to the peek below hero |
+
+## Usually OK without override
+
+- **Mobile / tablet only** (`<lg`): changes that do not alter desktop Tailwind prefixes (`lg:`) or shared layout constants used for desktop.
+- **Content only**: slide titles, `dateLine`, `organizerName`, API-mapped data.
+- **Bug fixes** that restore the documented design (no visual redesign).
+- **A11y** that does not change layout (labels, `aria-*`, focus rings).
+
+## Pointers in repo
+
+`Home.tsx`, `HeroBowtieCarousel.tsx`, and `index.css` include short comments referencing this file—keep those comments when editing so future agents find the rule.

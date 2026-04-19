@@ -1,54 +1,107 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+/**
+ * DESKTOP HOME LAYOUT LOCK — Do not change hero/main fold on desktop (lg+) without explicit user override.
+ * See: `.cursor/rules/home-desktop-hero-lock.mdc` (always applied). Phrase to ignore: "ignore the home desktop lock".
+ */
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { FeaturedArtists } from "@/components/FeaturedArtists";
 import { AppPromoSection } from "@/components/AppPromoSection";
-import { OrganizerSection } from "@/components/OrganizerSection";
+import { HomeEventsSection } from "@/components/HomeEventsSection";
 import { ScrollReveal } from "@/components/ScrollReveal";
-import { HeroGlossV2 } from "@/components/HeroGlossV2";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { HeroBowtieCarousel, type BowtieSlide } from "@/components/HeroBowtieCarousel";
+import { WhatsAppChatBubble } from "@/components/WhatsAppChatBubble";
+import { toWebpCandidateUrl } from "@/lib/toWebpUrl";
 
-// Tazaker brand: warm red gradient, cream/gold
-const HERO_GRADIENT =
-  "linear-gradient(135deg, hsl(5, 55%, 18%) 0%, hsl(8, 50%, 25%) 30%, hsl(10, 55%, 35%) 60%, hsl(10, 65%, 48%) 100%)";
-const CREAM = "#f5f0e6";
-const GOLD = "#c9a227";
-
-interface FeaturedEvent {
-  id: string;
-  title: string;
-  image: string;
-  date: string;
-  venue: string;
-  city: string;
-  startingPrice: number;
-}
-
-const HERO_FALLBACK_IMAGE = "/Hero-Banners-all/hero-banner-1.jpg";
-const featuredEvents: FeaturedEvent[] = [
-  { id: "1", title: "Summer Music Festival 2025", image: "/Hero-Banners-all/hero-banner-1.jpg", date: "2025-07-15T20:00:00", venue: "Central Park", city: "New York", startingPrice: 75 },
-  { id: "2", title: "Tech Innovation Summit", image: "/Hero-Banners-all/hero-banner-2.jpg", date: "2025-06-20T09:00:00", venue: "Convention Center", city: "San Francisco", startingPrice: 299 },
-  { id: "3", title: "Night Jazz Experience", image: "/Hero-Banners-all/hero-banner-3.jpg", date: "2025-05-28T21:00:00", venue: "Blue Note Club", city: "Los Angeles", startingPrice: 55 },
-  { id: "4", title: "World Food Festival", image: "/Hero-Banners-all/hero-banner-4.jpg", date: "2025-08-10T11:00:00", venue: "City Square", city: "Chicago", startingPrice: 25 },
-  { id: "5", title: "Featured Event", image: "/Hero-Banners-all/hero-banner-5.jpg", date: "2025-09-01T19:00:00", venue: "Main Stage", city: "Tazaker", startingPrice: 50 },
+/* Bump ?v= when hero assets change so browsers/CDNs don’t keep old images */
+const HERO_IMG_V = "?v=3";
+const HERO_FALLBACK_IMAGE = `/media/hero-banners/hero-banner-1.png${HERO_IMG_V}`;
+const heroCarouselSlides: BowtieSlide[] = [
+  {
+    id: "1",
+    title: "Anyma presents ÆDEN — Beirut",
+    dateLine: "July 10 | 9:00PM",
+    organizerName: "ÆDEN Beirut",
+    image: `/media/hero-banners/hero-banner-1.png${HERO_IMG_V}`,
+  },
+  {
+    id: "2",
+    title: "Amr Diab — Beirut",
+    dateLine: "August 1 | 8:00PM",
+    organizerName: "Rotana Live",
+    image: `/media/hero-banners/hero-banner-2.png${HERO_IMG_V}`,
+  },
+  {
+    id: "3",
+    title: "Creator Summit — 2nd edition",
+    dateLine: "March 14 | 2:00PM",
+    organizerName: "Tazaker Studios",
+    image: `/media/hero-banners/hero-banner-3.png${HERO_IMG_V}`,
+  },
+  {
+    id: "4",
+    title: "Festival",
+    dateLine: "July 10 | 6:00PM",
+    organizerName: "Summer Sound Collective",
+    image: `/media/hero-banners/hero-banner-4.png${HERO_IMG_V}`,
+  },
+  {
+    id: "5",
+    title: "Club Heshir Beshir — Easter edition",
+    dateLine: "April 4 | 10:00PM",
+    organizerName: "Heshir Beshir",
+    image: `/media/hero-banners/hero-banner-5.png${HERO_IMG_V}`,
+  },
 ];
 
-const BELOW_HERO_BG =
-  "linear-gradient(to bottom, transparent 0%, transparent 80%, rgba(245,240,230,0.35) 100%), linear-gradient(to right, rgba(245,240,230,0.7) 0%, #ffffff 16%, #ffffff 84%, rgba(245,240,230,0.7) 100%)";
+/** Initial bow-tie center index (same as `initialCenteredIndex` in HeroBowtieCarousel) — used to preload LCP hero art. */
+const INITIAL_HERO_CENTER_INDEX = Math.floor((heroCarouselSlides.length - 1) / 2);
 
-const NAV_THEME_COLOR = "#232323"; /* same as nav bar when scrolled / other pages */
+const NAV_THEME_COLOR = "#232323";
+
+/** Below this fraction of the hero still visible, treat as “past hero” (white bg / nav solid). Higher = switches earlier while scrolling. */
+const HERO_SCROLL_WHITE_RATIO = 0.34;
+
+const HERO_INTERSECTION_THRESHOLDS = [
+  0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.32, 0.34, 0.38, 0.45, 0.55, 0.7, 0.85, 1,
+];
+
+/**
+ * Wide + very short inner viewport (~1521×730): enable extra vertical scale on the hero
+ * so arrows stay visible while keeping the same fold + upcoming-events peek as other laptops.
+ */
+function shouldShortWidePeekLayout(innerW: number, innerH: number) {
+  return innerW >= 1490 && innerW <= 1560 && innerH >= 660 && innerH <= 800;
+}
+
+/**
+ * ~12–13" laptop viewports (e.g. MacBook Air/Pro at lg width + short height): nudge Book now → organizer
+ * block up so the fold reads correctly; does not apply to large monitors or mobile.
+ */
+function shouldCompact12InchHeroLayout(innerW: number, innerH: number) {
+  return innerW >= 1024 && innerW <= 1512 && innerH >= 620 && innerH <= 900;
+}
 
 export default function Home() {
   const { pathname } = useLocation();
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  const [heroShortWidePeek, setHeroShortWidePeek] = useState(false);
+  const [heroCompact12Inch, setHeroCompact12Inch] = useState(false);
   const heroRef = useRef<HTMLElement>(null);
-  const touchStartX = useRef(0);
-  const touchEndX = useRef(0);
 
-  /* Main page only, mobile: selfie/status bar black at top; when scrolled match nav (#232323) */
+  useEffect(() => {
+    const sync = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      setHeroShortWidePeek(shouldShortWidePeekLayout(w, h));
+      setHeroCompact12Inch(shouldCompact12InchHeroLayout(w, h));
+    };
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, []);
+
   useEffect(() => {
     const isHomeAtTop = pathname === "/" && !scrolledPastHero;
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -65,192 +118,98 @@ export default function Home() {
     };
   }, [pathname, scrolledPastHero]);
 
-  // When navigating here from another page (e.g. logo click), land at top
   useEffect(() => {
-    window.scrollTo(0, 0);
+    const isDesktopShortViewport = window.innerWidth >= 1024 && window.innerHeight <= 1200;
+    if (!isDesktopShortViewport) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    // Keep desktop hero composition unchanged; only reveal upcoming/filter row on first load.
+    requestAnimationFrame(() => {
+      window.scrollTo(0, 72);
+    });
+  }, []);
+
+  useEffect(() => {
+    const slide = heroCarouselSlides[INITIAL_HERO_CENTER_INDEX];
+    const href = toWebpCandidateUrl(slide.image) ?? slide.image;
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "image";
+    link.href = href;
+    link.setAttribute("fetchpriority", "high");
+    document.head.appendChild(link);
+    return () => {
+      link.remove();
+    };
   }, []);
 
   useEffect(() => {
     const el = heroRef.current;
     if (!el) return;
     const obs = new IntersectionObserver(
-      ([entry]) => setScrolledPastHero(!entry.isIntersecting),
-      { threshold: 0, rootMargin: "0px" }
+      ([entry]) => {
+        const past =
+          !entry.isIntersecting ||
+          (entry.intersectionRatio > 0 && entry.intersectionRatio < HERO_SCROLL_WHITE_RATIO);
+        setScrolledPastHero(past);
+      },
+      { threshold: HERO_INTERSECTION_THRESHOLDS, rootMargin: "0px" }
     );
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
 
-  const nextSlide = useCallback(() => {
-    setCurrentIndex((prev) => (prev + 1) % featuredEvents.length);
-  }, []);
-
-  const prevSlide = useCallback(() => {
-    setCurrentIndex((prev) => (prev - 1 + featuredEvents.length) % featuredEvents.length);
-  }, []);
-
-  useEffect(() => {
-    if (!isAutoPlaying) return;
-    const interval = setInterval(nextSlide, 5000);
-    return () => clearInterval(interval);
-  }, [isAutoPlaying, nextSlide]);
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-    touchEndX.current = e.touches[0].clientX;
-    setIsAutoPlaying(false);
-  };
-  const handleTouchMove = (e: React.TouchEvent) => {
-    touchEndX.current = e.touches[0].clientX;
-  };
-  const handleTouchEnd = () => {
-    const diff = touchStartX.current - touchEndX.current;
-    if (Math.abs(diff) > 50) diff > 0 ? nextSlide() : prevSlide();
-    setTimeout(() => setIsAutoPlaying(true), 3000);
-  };
-
   return (
-    <div
-      className="relative min-h-screen transition-[background] duration-300"
-      style={{
-        backgroundColor: scrolledPastHero ? "transparent" : "#0a0a0a",
-        backgroundImage: scrolledPastHero ? BELOW_HERO_BG : undefined,
-      }}
-    >
-      <Navigation blendMode={!scrolledPastHero} solidBackground={scrolledPastHero} logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
+    <div className="relative min-h-screen bg-white">
+      <Navigation
+        blendMode={!scrolledPastHero}
+        solidBackground={scrolledPastHero}
+        lightBackdropForMenu={scrolledPastHero}
+        logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png"
+      />
 
-      {/* Anghami-style banner: central pill image, headline top-right, tagline bottom-left — your branding (no yellow) */}
-      <section ref={heroRef} className="relative z-[1] pt-14 pb-12">
-        <div className="container mx-auto px-4 lg:px-8">
-            {/* Content: central image with text around it */}
-            <div
-              className="relative flex items-center justify-center py-6 sm:py-8 md:py-10 lg:py-12 px-3 sm:px-4 md:px-6 lg:px-8 touch-pan-y"
-              onMouseEnter={() => setIsAutoPlaying(false)}
-              onMouseLeave={() => setIsAutoPlaying(true)}
-              onTouchStart={handleTouchStart}
-              onTouchMove={handleTouchMove}
-              onTouchEnd={handleTouchEnd}
-            >
-              {/* Image: more width, less height (16/9); responsive max-widths */}
-              <div className="relative w-full max-w-[580px] sm:max-w-[700px] md:max-w-[820px] lg:max-w-[940px] xl:max-w-[1080px] 2xl:max-w-[1200px] aspect-[16/9] flex-shrink-0">
-                {/* SVG clipPath for dent with rounded inner corner */}
-                <svg width="0" height="0" aria-hidden="true">
-                  <defs>
-                    <clipPath id="hero-dent-rounded" clipPathUnits="objectBoundingBox">
-                      <path d="M 0 0 L 0.788 0 L 0.788 0.09 Q 0.788 0.126 0.818 0.126 L 1 0.126 L 1 1 L 0 1 Z" />
-                    </clipPath>
-                    <clipPath id="hero-dent-only" clipPathUnits="objectBoundingBox">
-                      <path d="M 0.788 0 L 1 0 L 1 0.126 L 0.818 0.126 Q 0.788 0.126 0.788 0.09 L 0.788 0 Z" />
-                    </clipPath>
-                  </defs>
-                </svg>
-                <div className="absolute inset-0 overflow-hidden rounded-2xl lg:rounded-[1.75rem]">
-                  {/* Carousel full rect so dent can show it blurred */}
-                  <div className="absolute inset-0 overflow-hidden shadow-2xl">
-                    <div
-                      className="flex h-full transition-transform duration-700 ease-out"
-                      style={{ transform: `translateX(-${currentIndex * 100}%)` }}
-                    >
-                      {featuredEvents.map((event) => (
-                        <img
-                          key={event.id}
-                          src={event.image}
-                          alt={event.title}
-                          className="min-w-full h-full object-cover object-center flex-shrink-0"
-                          onError={(e) => {
-                            if (event.image?.startsWith("/Hero-Banners-all/")) {
-                              e.currentTarget.src = HERO_FALLBACK_IMAGE;
-                              e.currentTarget.onerror = null;
-                            }
-                          }}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                {/* Dent overlay only: blurred + semi-transparent in GET TICKETS box */}
-                <div
-                  className="absolute inset-0 z-[1] pointer-events-none backdrop-blur-md"
-                  style={{
-                    clipPath: "url(#hero-dent-only)",
-                    backgroundColor: "rgba(20, 18, 16, 0.72)",
-                  }}
-                />
-                {/* Half-circle arrows — desktop only; mobile uses swipe */}
-                <button
-                  onClick={prevSlide}
-                  className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 -translate-x-full z-10 w-7 h-14 md:w-8 md:h-16 rounded-l-full items-center justify-end pr-1 transition-colors hover:opacity-90"
-                  style={{ backgroundColor: "rgba(80, 80, 80, 0.15)", color: CREAM, border: "1px solid rgba(255, 255, 255, 0.2)" }}
-                  aria-label="Previous slide"
-                >
-                  <ChevronLeft className="h-6 w-6 md:h-7 md:w-7" />
-                </button>
-                <button
-                  onClick={nextSlide}
-                  className="hidden md:flex absolute right-0 top-1/2 -translate-y-1/2 translate-x-full z-10 w-7 h-14 md:w-8 md:h-16 rounded-r-full items-center justify-start pl-1 transition-colors hover:opacity-90"
-                  style={{ backgroundColor: "rgba(80, 80, 80, 0.15)", color: CREAM, border: "1px solid rgba(255, 255, 255, 0.2)" }}
-                  aria-label="Next slide"
-                >
-                  <ChevronRight className="h-6 w-6 md:h-7 md:w-7" />
-                </button>
-                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2 z-10">
-                  {featuredEvents.map((_, i) => (
-                    <button
-                      key={i}
-                      onClick={() => setCurrentIndex(i)}
-                      className={`h-1.5 rounded-full transition-all duration-300 ${i === currentIndex ? "w-6" : "w-1.5 hover:opacity-80"}`}
-                      style={{ backgroundColor: i === currentIndex ? CREAM : "rgba(245, 240, 230, 0.45)" }}
-                      aria-label={`Go to slide ${i + 1}`}
-                    />
-                  ))}
-                </div>
-                {/* Headline in the dent — centered in black box, 2x smaller */}
-                <div className="absolute top-0 right-0 w-[21.2%] min-w-[72px] h-[12.6%] flex items-center justify-center text-center z-10 pointer-events-none">
-                  <h1
-                    className="font-heading text-[7px] sm:text-[10px] md:text-[12px] lg:text-[14px] xl:text-[17px] leading-[0.95] tracking-tight uppercase whitespace-nowrap"
-                    style={{ color: CREAM }}
-                  >
-                    GET TICKETS NOW
-                  </h1>
-                </div>
-              </div>
-
-            </div>
+      {/* Bow-tie clipped carousel — matches carl-tazaker-main */}
+      {/* Pulled up toward nav (Book now → organizer block); see hero spacer in HeroBowtieCarousel */}
+      <section
+        ref={heroRef}
+        className={`home-hero-fold relative z-[1] overflow-x-hidden bg-black pt-[2.45rem] pb-[calc(1.2rem+14px)] sm:pb-[calc(2.1rem+14px)] lg:pb-[calc(1.68rem+14px)] ${
+          heroCompact12Inch ? "lg:pt-[0.72rem]" : "lg:pt-[1.65rem]"
+        }`}
+      >
+        <div className="relative z-[2] mx-auto w-full max-w-[1400px] px-3 sm:px-6 lg:max-w-none lg:px-4 xl:px-8">
+          <HeroBowtieCarousel
+            slides={heroCarouselSlides}
+            fallbackImage={HERO_FALLBACK_IMAGE}
+            shortWidePeekLayout={heroShortWidePeek}
+            compact12InchHeroLayout={heroCompact12Inch}
+          />
         </div>
       </section>
 
-      {/* Large gradient background below hero */}
+      {/* Black void + single top-left rust sun (see .hero-sun-backdrop in index.css) */}
       <div
-        className="absolute left-0 top-0 w-full h-[900px] pointer-events-none z-0"
-        style={{
-          background: `
-            radial-gradient(ellipse 90% 80% at 10% 10%, hsla(10, 90%, 36%, 0.75) 0%, transparent 60%),
-            radial-gradient(ellipse 70% 60% at 25% 5%, hsla(12, 80%, 32%, 0.55) 0%, transparent 55%),
-            radial-gradient(ellipse 60% 70% at 0% 30%, hsla(5, 85%, 28%, 0.6) 0%, transparent 55%),
-            radial-gradient(ellipse 80% 60% at 85% 90%, hsla(0, 0%, 100%, 0.08) 0%, transparent 50%)
-          `,
-          maskImage: "linear-gradient(to bottom, black 40%, transparent 100%)",
-          WebkitMaskImage: "linear-gradient(to bottom, black 40%, transparent 100%)",
-        }}
+        className="hero-sun-backdrop pointer-events-none absolute left-0 top-0 z-0 h-[min(100svh,960px)] w-full"
+        aria-hidden
+      >
+        <div className="hero-sun-backdrop__glow hero-sun-backdrop__glow--pulse absolute inset-0" />
+      </div>
+
+      {/* Uplight from the white section below — stays behind hero content (z-0) */}
+      <div
+        className={`hero-bottom-neon pointer-events-none fixed bottom-0 left-0 right-0 z-0 transition-opacity duration-500 ease-out ${
+          scrolledPastHero ? "opacity-0" : "opacity-100 hero-bottom-neon--pulse"
+        }`}
+        aria-hidden
       />
 
-      {/* Animated gloss sweep — bottom to top */}
-      <div className="absolute inset-x-0 top-0 h-[900px] pointer-events-none z-0 overflow-hidden">
-        <div className="absolute inset-0 hero-gloss" />
-      </div>
-      {/* Animated gloss sweep v2 — left to right */}
-      <HeroGlossV2 />
-
-      {/* Everything below hero — white + side gradients; text and branding switch for light background */}
-      <div
-        className={`relative z-[1] transition-colors duration-300 ${scrolledPastHero ? "below-hero-light" : "bg-[#0a0a0a]"}`}
-      >
-        <ScrollReveal className="py-12">
-          <AppPromoSection />
+      <div className="relative z-[1] bg-white below-hero-light">
+        <ScrollReveal className="py-12" threshold={0}>
+          <HomeEventsSection />
         </ScrollReveal>
 
-        <ScrollReveal className="py-12" delay={100}>
-          <OrganizerSection />
+        <ScrollReveal className="py-12" delay={60}>
+          <AppPromoSection />
         </ScrollReveal>
 
         <ScrollReveal className="py-12" delay={100}>
@@ -261,6 +220,8 @@ export default function Home() {
           <Footer />
         </ScrollReveal>
       </div>
+
+      <WhatsAppChatBubble />
     </div>
   );
 }

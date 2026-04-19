@@ -100,49 +100,56 @@ export function TicketPurchaseWizard({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="sr-only">Buy tickets — {eventTitle}</DialogTitle>
+      <DialogContent className="gap-0 border-zinc-200/90 bg-white p-6 shadow-[0_24px_64px_-20px_rgba(0,0,0,0.28)] sm:max-w-md sm:rounded-2xl sm:p-7">
+        <DialogHeader className="space-y-1 pb-2 text-left">
+          <DialogTitle className="font-heading text-xl font-bold leading-tight text-zinc-900 sm:text-2xl">
+            {eventTitle}
+          </DialogTitle>
         </DialogHeader>
 
         {/* Step indicator */}
-        <div className="flex items-center justify-between gap-2 mb-6">
+        <div className="mb-6 mt-4 flex items-center justify-between gap-1 border-b border-zinc-100 pb-6">
           {stepLabels.map((label, i) => (
             <div
               key={i}
               className={cn(
-                "flex-1 flex flex-col items-center gap-1",
-                i < currentStepIndex && "opacity-60",
-                i === currentStepIndex && "font-medium"
+                "flex flex-1 flex-col items-center gap-2",
+                i < currentStepIndex && "opacity-55",
+                i === currentStepIndex && "opacity-100",
               )}
             >
               <span
                 className={cn(
-                  "w-8 h-8 rounded-full flex items-center justify-center text-sm border",
-                  i < currentStepIndex && "bg-primary text-primary-foreground border-primary",
-                  i === currentStepIndex && "border-primary text-primary",
-                  i > currentStepIndex && "border-muted-foreground/30 text-muted-foreground"
+                  "flex h-9 w-9 items-center justify-center rounded-full border-2 text-sm font-heading font-bold",
+                  i < currentStepIndex && "border-primary bg-primary text-primary-foreground",
+                  i === currentStepIndex && "border-primary bg-primary/10 text-primary shadow-[0_0_0_3px_hsl(var(--primary)/0.12)]",
+                  i > currentStepIndex && "border-zinc-200 bg-zinc-50 text-zinc-400",
                 )}
               >
                 {i < currentStepIndex ? "✓" : i + 1}
               </span>
-              <span className="text-xs hidden sm:inline">{label}</span>
+              <span className="hidden text-center text-[10px] font-semibold uppercase leading-tight tracking-wide text-zinc-500 sm:inline sm:min-h-[2.25rem] sm:text-[11px]">
+                {label}
+              </span>
             </div>
           ))}
         </div>
 
         {/* Step 0: Sign in (only when not logged in) */}
         {!isLoggedIn && step === STEP_LOGIN && (
-          <div className="space-y-4 py-4">
-            <p className="text-muted-foreground text-sm">
+          <div className="space-y-5 py-2">
+            <p className="text-[15px] leading-relaxed text-zinc-600">
               Sign in or create an account to continue with your purchase.
             </p>
-            <div className="flex flex-col sm:flex-row gap-3">
-              <Button onClick={handleLogin} className="flex-1" variant="outline">
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Button onClick={handleLogin} className="flex-1 rounded-full font-semibold" variant="outline">
                 <LogIn className="mr-2 h-4 w-4" />
                 Log in
               </Button>
-              <Button onClick={handleLogin} className="flex-1">
+              <Button
+                onClick={handleLogin}
+                className="flex-1 rounded-full border-0 bg-primary font-semibold text-primary-foreground hover:bg-primary/90"
+              >
                 <UserPlus className="mr-2 h-4 w-4" />
                 Sign up
               </Button>
@@ -152,33 +159,39 @@ export function TicketPurchaseWizard({
 
         {/* Step: Select tickets */}
         {step === STEP_SELECT && (
-          <div className="space-y-4 py-2">
-            <p className="text-sm text-muted-foreground">Choose ticket type and quantity.</p>
-            <div className="space-y-3 max-h-64 overflow-y-auto">
+          <div className="space-y-4 py-1">
+            <p className="text-[15px] leading-snug text-zinc-600">Choose ticket type and quantity.</p>
+            <div className="max-h-64 space-y-3 overflow-y-auto pr-1">
               {ticketTypes.map((ticket) => (
                 <div
                   key={ticket.id}
-                  className="p-3 rounded-lg border bg-muted/30 flex flex-wrap items-center justify-between gap-2"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-200/90 bg-zinc-50/80 p-3.5 transition-colors hover:border-primary/20 hover:bg-white"
                 >
-                  <div>
-                    <p className="font-medium">{ticket.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      ${ticket.price} each · {ticket.available} available
+                  <div className="min-w-0">
+                    <p className="font-heading text-base font-bold text-zinc-900">{ticket.name}</p>
+                    <p className="mt-1 text-sm text-zinc-600">
+                      <span className="font-mono font-semibold tabular-nums text-zinc-800">${ticket.price}</span>
+                      <span className="text-zinc-400"> each · </span>
+                      {ticket.available} available
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <Button
                       size="sm"
                       variant="outline"
+                      className="h-9 w-9 border-zinc-300 p-0 font-heading text-lg"
                       onClick={() => handleQuantityChange(ticket.id, -1)}
                       disabled={!(selectedTickets[ticket.id] || 0)}
                     >
                       −
                     </Button>
-                    <span className="w-8 text-center text-sm">{selectedTickets[ticket.id] || 0}</span>
+                    <span className="w-9 text-center font-mono text-base font-semibold tabular-nums text-zinc-900">
+                      {selectedTickets[ticket.id] || 0}
+                    </span>
                     <Button
                       size="sm"
                       variant="outline"
+                      className="h-9 w-9 border-zinc-300 p-0 font-heading text-lg"
                       onClick={() => handleQuantityChange(ticket.id, 1)}
                       disabled={
                         (selectedTickets[ticket.id] || 0) >= ticket.available || ticket.available <= 0
@@ -191,7 +204,7 @@ export function TicketPurchaseWizard({
               ))}
             </div>
             {totalQty > 0 && (
-              <p className="text-sm font-medium">
+              <p className="border-t border-zinc-100 pt-4 font-mono text-sm font-semibold tabular-nums text-zinc-900">
                 Total: ${totalAmount} ({totalQty} ticket{totalQty !== 1 ? "s" : ""})
               </p>
             )}
@@ -200,28 +213,28 @@ export function TicketPurchaseWizard({
 
         {/* Step 2: Review order */}
         {step === STEP_REVIEW && (
-          <div className="space-y-4 py-2">
-            <p className="text-sm text-muted-foreground">Review your order.</p>
-            <div className="rounded-lg border p-4 space-y-2">
-              <p className="font-medium">{eventTitle}</p>
+          <div className="space-y-4 py-1">
+            <p className="text-[15px] text-zinc-600">Review your order.</p>
+            <div className="space-y-3 rounded-xl border border-zinc-200/90 bg-zinc-50/50 p-4">
+              <p className="font-heading text-lg font-bold leading-snug text-zinc-900">{eventTitle}</p>
               {Object.entries(selectedTickets)
                 .filter(([, q]) => q > 0)
                 .map(([id, qty]) => {
                   const t = ticketTypes.find((x) => x.id === id);
                   return (
                     t && (
-                      <div key={id} className="flex justify-between text-sm">
-                        <span>
+                      <div key={id} className="flex justify-between gap-3 text-sm text-zinc-700">
+                        <span className="font-medium">
                           {t.name} × {qty}
                         </span>
-                        <span>${t.price * qty}</span>
+                        <span className="font-mono font-semibold tabular-nums text-zinc-900">${t.price * qty}</span>
                       </div>
                     )
                   );
                 })}
-              <div className="border-t pt-2 flex justify-between font-medium">
+              <div className="flex justify-between border-t border-zinc-200 pt-3 font-heading text-base font-bold text-zinc-900">
                 <span>Total</span>
-                <span>${totalAmount}</span>
+                <span className="font-mono tabular-nums">${totalAmount}</span>
               </div>
             </div>
           </div>
@@ -229,11 +242,11 @@ export function TicketPurchaseWizard({
 
         {/* Step 3: Confirmation */}
         {step === STEP_CONFIRM && (
-          <div className="space-y-4 py-6 text-center">
-            <CheckCircle className="h-12 w-12 text-primary mx-auto" />
+          <div className="space-y-5 py-4 text-center">
+            <CheckCircle className="mx-auto h-14 w-14 text-primary" strokeWidth={1.5} />
             <div>
-              <p className="font-semibold">Order confirmed</p>
-              <p className="text-sm text-muted-foreground mt-1">
+              <p className="font-heading text-2xl font-bold text-zinc-900">Order confirmed</p>
+              <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-zinc-600">
                 You have requested {totalQty} ticket{totalQty !== 1 ? "s" : ""} for ${totalAmount}. The
                 organizer will contact you with next steps.
               </p>
@@ -242,23 +255,35 @@ export function TicketPurchaseWizard({
         )}
 
         {/* Footer */}
-        <div className="flex justify-between gap-3 pt-4 border-t">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-5">
           <Button
             variant="outline"
+            className="rounded-full border-zinc-300 font-medium"
             onClick={step === STEP_LOGIN ? () => onOpenChange(false) : handleBack}
           >
             <ChevronLeft className="mr-1 h-4 w-4" />
             {step === STEP_LOGIN ? "Cancel" : "Back"}
           </Button>
           {step === STEP_LOGIN ? (
-            <span className="text-sm text-muted-foreground self-center">Sign in above to continue</span>
+            <span className="text-center text-xs font-medium uppercase tracking-wide text-zinc-500 sm:text-left">
+              Sign in above to continue
+            </span>
           ) : step < STEP_CONFIRM ? (
-            <Button onClick={handleNext} disabled={step === STEP_SELECT && !canProceedFromSelect}>
+            <Button
+              className="rounded-full border-0 bg-primary px-6 font-semibold text-primary-foreground shadow-[0_8px_24px_-8px_hsl(var(--primary)/0.35)] hover:bg-primary/90"
+              onClick={handleNext}
+              disabled={step === STEP_SELECT && !canProceedFromSelect}
+            >
               Next
               <ChevronRight className="ml-1 h-4 w-4" />
             </Button>
           ) : (
-            <Button onClick={handleNext}>Done</Button>
+            <Button
+              className="rounded-full border-0 bg-primary px-8 font-semibold text-primary-foreground shadow-[0_8px_24px_-8px_hsl(var(--primary)/0.35)] hover:bg-primary/90"
+              onClick={handleNext}
+            >
+              Done
+            </Button>
           )}
         </div>
       </DialogContent>

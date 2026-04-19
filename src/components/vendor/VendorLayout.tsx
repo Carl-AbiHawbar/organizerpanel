@@ -3,7 +3,11 @@ import { Link, useLocation, useNavigate, Outlet } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getOrganizerToken, removeOrganizerToken, getSessionExpiresAt, clearSessionExpiry, isSessionExpired } from "@/services/api";
+import {
+  getOrganizerToken,
+  clearOrganizerSession,
+  isSessionExpired,
+} from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import {
   LayoutDashboard, Calendar, Ticket, Users, ScanLine, Megaphone,
@@ -46,36 +50,16 @@ export default function VendorLayout() {
       return;
     }
     if (isSessionExpired()) {
-      removeOrganizerToken();
-      clearSessionExpiry();
-      localStorage.removeItem('organizerEmail');
-      localStorage.removeItem('organizerName');
+      clearOrganizerSession();
       toast({ title: "Session expired. Please sign in again.", variant: "destructive" });
       navigate("/vendor/auth");
-      return;
     }
-    const expiresAt = getSessionExpiresAt();
-    if (!expiresAt) return;
-    const msUntilExpiry = new Date(expiresAt).getTime() - Date.now();
-    if (msUntilExpiry <= 0) return;
-    const timeoutId = window.setTimeout(() => {
-      removeOrganizerToken();
-      clearSessionExpiry();
-      localStorage.removeItem('organizerEmail');
-      localStorage.removeItem('organizerName');
-      toast({ title: "Session expired. Please sign in again.", variant: "destructive" });
-      navigate("/vendor/auth");
-    }, msUntilExpiry);
-    return () => window.clearTimeout(timeoutId);
-  }, [navigate]);
+  }, [navigate, location.pathname]);
 
   useEffect(() => { setMobileMenuOpen(false); }, [location.pathname]);
 
   const handleLogout = () => {
-    removeOrganizerToken();
-    clearSessionExpiry();
-    localStorage.removeItem('organizerEmail');
-    localStorage.removeItem('organizerName');
+    clearOrganizerSession();
     toast({ title: "Logged out successfully" });
     navigate("/vendor/auth");
   };
