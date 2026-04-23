@@ -5,12 +5,12 @@
 # Uses AWS profile tazakerV3 for Route53. Logs to scripts/build-logs/.
 
 set -e
-APP_ROOT="/home/ubuntu/tzkr-em-cah/Tazaker-Elio"
-SCRIPTS_DIR="$APP_ROOT/scripts"
+SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_ROOT="$(cd "$SCRIPTS_DIR/.." && pwd)"
 LOG_DIR="$SCRIPTS_DIR/build-logs"
 NGINX_SITE="/etc/nginx/sites-available/tazaker-elio"
 DOMAIN="stage007.tazaker.co"
-AWS_PROFILE_ROUTE53="${AWS_PROFILE_ROUTE53:-tazakerV3}"
+export AWS_PROFILE_ROUTE53="${AWS_PROFILE_ROUTE53:-tazakerV3}"
 
 mkdir -p "$LOG_DIR"
 LOG_FILE="$LOG_DIR/build-$(date +%Y-%m-%d_%H-%M-%S).log"
@@ -48,25 +48,12 @@ if [[ -z "$EMAIL" ]]; then
 fi
 echo "Domain: $DOMAIN | Email: $EMAIL"
 
-# --- 3. Route53: point DOMAIN to this instance's public IP
+# --- 3. Route53: point DOMAIN to this instance's public IP (see scripts/route53-point-stage007.sh)
 section "Route53"
-PUBLIC_IP=$(curl -s --connect-timeout 3 http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null) || true
-if [[ -n "$PUBLIC_IP" ]] && command -v aws &>/dev/null; then
-  ZONE_ID=$(aws route53 list-hosted-zones --profile "$AWS_PROFILE_ROUTE53" --query "HostedZones[?Name=='tazaker.co.'].Id" --output text 2>/dev/null | head -1)
-  ZONE_ID="${ZONE_ID#/hostedzone/}"
-  ZONE_ID="${ZONE_ID%/}"
-  if [[ -n "$ZONE_ID" ]]; then
-    BATCH=$(printf '{"Comment":"Deploy script","Changes":[{"Action":"UPSERT","ResourceRecordSet":{"Name":"%s.","Type":"A","TTL":300,"ResourceRecords":[{"Value":"%s"}]}}]}' "${DOMAIN}." "$PUBLIC_IP")
-    if aws route53 change-resource-record-sets --hosted-zone-id "$ZONE_ID" --change-batch "$BATCH" --profile "$AWS_PROFILE_ROUTE53"; then
-      echo "Route53: $DOMAIN -> $PUBLIC_IP (profile $AWS_PROFILE_ROUTE53)"
-    else
-      echo "Route53 update failed. In Route53 set A record: $DOMAIN -> $PUBLIC_IP then re-run this script."
-    fi
-  else
-    echo "Hosted zone tazaker.co not found. Set A record manually: $DOMAIN -> $PUBLIC_IP"
-  fi
+if [[ -f "$SCRIPTS_DIR/route53-point-stage007.sh" ]]; then
+  bash "$SCRIPTS_DIR/route53-point-stage007.sh" "$DOMAIN" || echo "Route53 helper exited non-zero; fix DNS manually if needed."
 else
-  echo "Set A record manually: $DOMAIN -> <this instance public IP>"
+  echo "Missing scripts/route53-point-stage007.sh — set A record manually: $DOMAIN -> <this instance public IP>"
 fi
 
 # --- 4. Node 18+
@@ -134,6 +121,15 @@ server {
     server_name $DOMAIN;
     root $APP_ROOT/dist;
     index index.html;
+    # Production bundle uses VITE_API_BASE_URL=/api (see .env.production)
+    location /api/ {
+        proxy_pass http://127.0.0.1:3001/;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
     location / { try_files \$uri \$uri/ /index.html; }
     location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff2?)\$ { expires 1y; add_header Cache-Control "public, immutable"; }
 }

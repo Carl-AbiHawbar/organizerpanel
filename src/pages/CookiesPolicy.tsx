@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { SubpageCompactHero } from "@/components/SubpageCompactHero";

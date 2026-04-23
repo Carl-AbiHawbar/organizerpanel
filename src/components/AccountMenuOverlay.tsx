@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import type { LucideIcon } from "lucide-react";
 import { Search, X, Ticket, LogOut, Home, Bell, User, HelpCircle } from "lucide-react";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";

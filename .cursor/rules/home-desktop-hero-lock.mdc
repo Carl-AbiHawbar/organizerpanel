@@ -15,7 +15,7 @@ The user must explicitly ask to change this area, e.g. **“ignore the home desk
 
 | Area | File(s) | What stays stable |
 |------|---------|-------------------|
-| Home shell | `src/pages/Home.tsx` | Hero section structure, `home-hero-fold`, `HeroBowtieCarousel` + `shortWidePeekLayout`, scroll/nav theme, `hero-sun-backdrop` placement |
+| Home shell | `src/pages/Home.tsx` | Hero section structure, `home-hero-fold` (includes scoped `hero-sun-backdrop`), `HeroBowtieCarousel` + `shortWidePeekLayout`, scroll/nav theme |
 | Bow-tie hero | `src/components/HeroBowtieCarousel.tsx` | Clip path, 3-card 3D carousel, drag/swipe, click-to-center, caption column (date → title → organizer), arrow bar, layout constants (`CAPTION_*`, `SCALE_*`, desktop fit / short-wide peek) |
 | Hero CSS | `src/index.css` | `.home-hero-fold` max-height fold, `::after` blend to white, `.hero-sun-backdrop` / `__glow` |
 | Upcoming strip | `src/components/HomeEventsSection.tsx` | Home grid card frame (`UPCOMING_CARD_FRAME` grey → rust hover) as tied to the peek below hero |

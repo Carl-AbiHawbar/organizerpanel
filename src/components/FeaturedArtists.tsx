@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { useState } from "react";
 import { RasterWebpPicture } from "@/components/OptimizedImg";
 import { useLanguage } from "@/contexts/LanguageContext";

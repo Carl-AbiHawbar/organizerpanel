@@ -76,6 +76,27 @@ function shouldShortWidePeekLayout(innerW: number, innerH: number) {
 }
 
 /**
+ * Wide ~1536-class width + height 720–800 (e.g. 1536×730): allow a taller hero fold than the default
+ * `100svh - 8rem` cap so short-wide peek scaling stays near 1. Does **not** apply at 1536×826 (h > 800).
+ */
+function shouldRelaxedHeroFoldMax(innerW: number, innerH: number) {
+  return innerW >= 1490 && innerW <= 1560 && innerH >= 720 && innerH <= 800;
+}
+
+/** Narrow band around 1536×730 only — nudge Book now → organizer toward fusion; 1536×826 excluded (h > 736). */
+function shouldNudgeHeroStack1536x730(innerW: number, innerH: number) {
+  return innerW >= 1528 && innerW <= 1544 && innerH >= 724 && innerH <= 736;
+}
+
+/**
+ * ~1536×826-class laptops (wider innerWidth/height tolerance so OS zoom / window chrome still matches).
+ * Whole hero stack shifts up — mutually exclusive with 730 height band.
+ */
+function shouldNudgeHeroStack1536x826Up(innerW: number, innerH: number) {
+  return innerW >= 1408 && innerW <= 1680 && innerH >= 760 && innerH <= 940;
+}
+
+/**
  * ~12–13" laptop viewports (e.g. MacBook Air/Pro at lg width + short height): nudge Book now → organizer
  * block up so the fold reads correctly; does not apply to large monitors or mobile.
  */
@@ -87,6 +108,9 @@ export default function Home() {
   const { pathname } = useLocation();
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
   const [heroShortWidePeek, setHeroShortWidePeek] = useState(false);
+  const [heroRelaxedFoldMax, setHeroRelaxedFoldMax] = useState(false);
+  const [hero1536x730StackNudge, setHero1536x730StackNudge] = useState(false);
+  const [hero1536x826StackUp, setHero1536x826StackUp] = useState(false);
   const [heroCompact12Inch, setHeroCompact12Inch] = useState(false);
   const heroRef = useRef<HTMLElement>(null);
 
@@ -95,6 +119,9 @@ export default function Home() {
       const w = window.innerWidth;
       const h = window.innerHeight;
       setHeroShortWidePeek(shouldShortWidePeekLayout(w, h));
+      setHeroRelaxedFoldMax(shouldRelaxedHeroFoldMax(w, h));
+      setHero1536x730StackNudge(shouldNudgeHeroStack1536x730(w, h));
+      setHero1536x826StackUp(shouldNudgeHeroStack1536x826Up(w, h));
       setHeroCompact12Inch(shouldCompact12InchHeroLayout(w, h));
     };
     sync();
@@ -119,15 +146,7 @@ export default function Home() {
   }, [pathname, scrolledPastHero]);
 
   useEffect(() => {
-    const isDesktopShortViewport = window.innerWidth >= 1024 && window.innerHeight <= 1200;
-    if (!isDesktopShortViewport) {
-      window.scrollTo(0, 0);
-      return;
-    }
-    // Keep desktop hero composition unchanged; only reveal upcoming/filter row on first load.
-    requestAnimationFrame(() => {
-      window.scrollTo(0, 72);
-    });
+    window.scrollTo(0, 0);
   }, []);
 
   useEffect(() => {
@@ -169,31 +188,41 @@ export default function Home() {
         logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png"
       />
 
+      {/* Rust sun behind nav (z below nav) — see `.home-nav-neon-sun` in index.css */}
+      <div
+        className={`home-nav-neon-sun pointer-events-none fixed left-0 top-0 z-[49] transition-opacity duration-500 ease-out ${
+          scrolledPastHero ? "opacity-0" : "opacity-100 home-nav-neon-sun--pulse"
+        }`}
+        aria-hidden
+      />
+
       {/* Bow-tie clipped carousel — matches carl-tazaker-main */}
       {/* Pulled up toward nav (Book now → organizer block); see hero spacer in HeroBowtieCarousel */}
       <section
         ref={heroRef}
-        className={`home-hero-fold relative z-[1] overflow-x-hidden bg-black pt-[2.45rem] pb-[calc(1.2rem+14px)] sm:pb-[calc(2.1rem+14px)] lg:pb-[calc(1.68rem+14px)] ${
-          heroCompact12Inch ? "lg:pt-[0.72rem]" : "lg:pt-[1.65rem]"
-        }`}
+        className={`home-hero-fold relative z-[1] isolate overflow-x-hidden bg-black pt-[2.45rem] pb-[calc(1.2rem+14px)] sm:pb-[calc(2.1rem+14px)] lg:pb-[calc(1.68rem+14px)] ${
+          heroCompact12Inch
+            ? "lg:pt-[0.5rem]"
+            : hero1536x826StackUp
+              ? "lg:pt-[0.58rem]"
+              : "lg:pt-[1.28rem]"
+        } ${heroRelaxedFoldMax ? "home-hero-fold--relaxed-short-wide-max" : ""}`}
       >
+        {/* Scoped to hero fold so mobile slide transforms don’t parallax against a root-tall svh layer (see index.css .hero-sun-backdrop). */}
+        <div className="hero-sun-backdrop pointer-events-none absolute inset-0 z-0" aria-hidden>
+          <div className="hero-sun-backdrop__glow hero-sun-backdrop__glow--pulse absolute inset-0" />
+        </div>
         <div className="relative z-[2] mx-auto w-full max-w-[1400px] px-3 sm:px-6 lg:max-w-none lg:px-4 xl:px-8">
           <HeroBowtieCarousel
             slides={heroCarouselSlides}
             fallbackImage={HERO_FALLBACK_IMAGE}
             shortWidePeekLayout={heroShortWidePeek}
             compact12InchHeroLayout={heroCompact12Inch}
+            nudgeDesktopHeroStack1536x730={hero1536x730StackNudge}
+            nudgeDesktopHeroStack1536x826Up={hero1536x826StackUp}
           />
         </div>
       </section>
-
-      {/* Black void + single top-left rust sun (see .hero-sun-backdrop in index.css) */}
-      <div
-        className="hero-sun-backdrop pointer-events-none absolute left-0 top-0 z-0 h-[min(100svh,960px)] w-full"
-        aria-hidden
-      >
-        <div className="hero-sun-backdrop__glow hero-sun-backdrop__glow--pulse absolute inset-0" />
-      </div>
 
       {/* Uplight from the white section below — stays behind hero content (z-0) */}
       <div
@@ -203,8 +232,17 @@ export default function Home() {
         aria-hidden
       />
 
-      <div className="relative z-[1] bg-white below-hero-light">
-        <ScrollReveal className="py-12" threshold={0}>
+      <div
+        className={`relative z-[1] below-hero-light ${
+          hero1536x730StackNudge ? "below-hero-light--1536x730-soft-top" : "bg-white"
+        }`}
+      >
+        <ScrollReveal
+          className={
+            hero1536x730StackNudge ? "pt-5 pb-12 sm:pt-6 sm:pb-12 lg:pt-4 lg:pb-12" : "py-12"
+          }
+          threshold={0}
+        >
           <HomeEventsSection />
         </ScrollReveal>
 

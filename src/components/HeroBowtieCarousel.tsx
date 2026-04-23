@@ -6,7 +6,8 @@
  */
 import { useState, useEffect, useLayoutEffect, useRef, useId, useCallback } from "react";
 import type { CSSProperties } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { OptimizedImg } from "@/components/OptimizedImg";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +28,10 @@ const heroFuturisticArrowBtnClass = cn(
 
 const heroFuturisticArrowInnerFrameClass =
   "pointer-events-none absolute inset-[3px] rounded-[7px] border border-white/[0.06] opacity-70 transition-opacity duration-300 group-hover:opacity-100 group-hover:border-[hsla(24,82%,58%,0.38)]";
+
+/** Warm orange bloom only — avoid light/white text-shadow layers (they read as a chalky rim on bold caps) */
+const heroOrganizerInnerGlowClass =
+  "[text-shadow:0_0_2px_rgba(255,120,45,0.35),0_0_6px_rgba(255,85,28,0.22),0_0_12px_rgba(210,65,18,0.14)]";
 
 /** Angular double-stroke chevrons for hero nav (HUD-style). */
 function HeroFuturisticArrowIcon({ direction }: { direction: "prev" | "next" }) {
@@ -177,6 +182,8 @@ const ARROW_BTN_H_SM_UP = 52; /* sm:h-[3.25rem] */
 const ARROW_BTN_H_BASE = 44; /* h-11 */
 /** Desktop: `pb-[10px]` + Book now row (`variant="desktop"` ≈ h-11) — seed caption `top` before ref measure */
 const BOOK_NOW_ABOVE_VIEWPORT_FALLBACK_PX = 56;
+/** ~1536×730 only (`nudgeDesktopHeroStack1536x730`): slight scale-up for Book now → organizer block. */
+const DESKTOP_1536x730_HERO_SCALE = 1.055;
 
 /** First centered slide: for even n, lower middle; for odd n, true center. */
 function initialCenteredIndex(slideCount: number): number {
@@ -210,6 +217,14 @@ interface HeroBowtieCarouselProps {
    * ~12–13" laptop viewports: shift Book now → organizer block slightly higher (see Home.tsx detector).
    */
   compact12InchHeroLayout?: boolean;
+  /**
+   * Tight ~1536×730 only: shift Book now → bow-tie → captions slightly toward the white fusion (see Home.tsx).
+   */
+  nudgeDesktopHeroStack1536x730?: boolean;
+  /**
+   * Tight ~1536×826 only: shift whole desktop hero stack slightly up toward nav (see Home.tsx).
+   */
+  nudgeDesktopHeroStack1536x826Up?: boolean;
 }
 
 export function HeroBowtieCarousel({
@@ -217,6 +232,8 @@ export function HeroBowtieCarousel({
   fallbackImage,
   shortWidePeekLayout = false,
   compact12InchHeroLayout = false,
+  nudgeDesktopHeroStack1536x730 = false,
+  nudgeDesktopHeroStack1536x826Up = false,
 }: HeroBowtieCarouselProps) {
   const navigate = useNavigate();
   const rawId = useId().replace(/:/g, "");
@@ -254,6 +271,11 @@ export function HeroBowtieCarousel({
   const heroMobileBannerBlockRef = useRef<HTMLDivElement>(null);
   /** Desktop: row above bow-tie viewport (Book now); caption/arrows are absolute to the same parent, so `top` must include this height */
   const bookNowRowAboveViewportRef = useRef<HTMLDivElement>(null);
+  const desktopHeroTitleRef = useRef<HTMLParagraphElement>(null);
+  const mobileHeroTitleRef = useRef<HTMLParagraphElement>(null);
+  /** Desktop absolute caption column (date + title + organizer) — measured for below-viewport padding. */
+  const heroDesktopCaptionStackRef = useRef<HTMLDivElement>(null);
+  const [heroTitleLineCount, setHeroTitleLineCount] = useState<1 | 2>(1);
   /** Bar under the center card: left/right arrows sit at its bottom corners (outside clip-path). */
   const [arrowBar, setArrowBar] = useState<{ top: number; width: number } | null>(null);
   /** Absolute `top` (px) for banner caption block on desktop (see syncBelowViewportLayout). */
@@ -283,6 +305,35 @@ export function HeroBowtieCarousel({
   }, [n]);
 
   const active = slides[index % n] ?? slides[0];
+
+  const measureHeroTitleLines = useCallback(() => {
+    const el = isDesktopLg ? desktopHeroTitleRef.current : mobileHeroTitleRef.current;
+    if (!el) return;
+    const style = window.getComputedStyle(el);
+    const lhRaw = style.lineHeight;
+    let lineHeight: number;
+    if (lhRaw === "normal") {
+      const fs = parseFloat(style.fontSize);
+      lineHeight = Number.isFinite(fs) && fs > 0 ? fs * 1.35 : el.clientHeight || 1;
+    } else {
+      const parsed = parseFloat(lhRaw);
+      lineHeight = Number.isFinite(parsed) && parsed > 0 ? parsed : el.clientHeight || 1;
+    }
+    if (lineHeight <= 0) return;
+    setHeroTitleLineCount(el.scrollHeight / lineHeight > 1.35 ? 2 : 1);
+  }, [isDesktopLg]);
+
+  useLayoutEffect(() => {
+    measureHeroTitleLines();
+  }, [measureHeroTitleLines, active.title, active.id, index, isDesktopLg]);
+
+  useLayoutEffect(() => {
+    const el = isDesktopLg ? desktopHeroTitleRef.current : mobileHeroTitleRef.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(() => measureHeroTitleLines());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isDesktopLg, measureHeroTitleLines, active.title, active.id, index]);
 
   const updateDims = useCallback(() => {
     const vp = viewportRef.current;
@@ -343,7 +394,17 @@ export function HeroBowtieCarousel({
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [shortWidePeekLayout, compact12InchHeroLayout, isDesktopLg, slides.length, index, desktopFitScale, dims.sh]);
+  }, [
+    shortWidePeekLayout,
+    compact12InchHeroLayout,
+    nudgeDesktopHeroStack1536x730,
+    nudgeDesktopHeroStack1536x826Up,
+    isDesktopLg,
+    slides.length,
+    index,
+    desktopFitScale,
+    dims.sh,
+  ]);
 
   const syncBelowViewportLayout = useCallback(() => {
     const vp = viewportRef.current;
@@ -384,8 +445,10 @@ export function HeroBowtieCarousel({
     const capTopVp = cardBottom + gap + CAPTION_DESKTOP_TOP_OFFSET_PX;
     setCaptionTopPx(bookNowH + capTopVp);
 
-    const needBelowVp =
-      n >= 2 ? Math.max(arrowBottom, capTopVp + CAPTION_BLOCK_EST_PX) : capTopVp + CAPTION_BLOCK_EST_PX;
+    const stackEl = heroDesktopCaptionStackRef.current;
+    const capBlock =
+      stackEl && stackEl.offsetHeight > 40 ? stackEl.offsetHeight + 12 : CAPTION_BLOCK_EST_PX;
+    const needBelowVp = n >= 2 ? Math.max(arrowBottom, capTopVp + capBlock) : capTopVp + capBlock;
     setCarouselPadBottom(Math.max(12, needBelowVp - h + 24));
   }, [dims.sh, dims.sw, n, isDesktopLg]);
 
@@ -394,11 +457,19 @@ export function HeroBowtieCarousel({
     const vp = viewportRef.current;
     const bookRow = bookNowRowAboveViewportRef.current;
     if (!vp) return;
+    const capStack = heroDesktopCaptionStackRef.current;
     const ro = new ResizeObserver(() => syncBelowViewportLayout());
     ro.observe(vp);
     if (bookRow) ro.observe(bookRow);
+    if (capStack) ro.observe(capStack);
     return () => ro.disconnect();
-  }, [syncBelowViewportLayout, desktopFitScale, isDesktopLg]);
+  }, [
+    syncBelowViewportLayout,
+    desktopFitScale,
+    isDesktopLg,
+    nudgeDesktopHeroStack1536x730,
+    nudgeDesktopHeroStack1536x826Up,
+  ]);
 
   useLayoutEffect(() => {
     const el = viewportRef.current;
@@ -619,6 +690,12 @@ export function HeroBowtieCarousel({
   }
 
   const combinedDesktopScale = isDesktopLg ? desktopFitScale * shortWidePeekScale : 1;
+  const desktopHeroVisualScale =
+    isDesktopLg && nudgeDesktopHeroStack1536x730
+      ? combinedDesktopScale * DESKTOP_1536x730_HERO_SCALE
+      : combinedDesktopScale;
+  const applyDesktopHeroTransform =
+    isDesktopLg && (desktopHeroVisualScale < 0.999 || desktopHeroVisualScale > 1.001);
 
   return (
     <div
@@ -629,7 +706,12 @@ export function HeroBowtieCarousel({
       <h2
         className={cn(
           "invisible pointer-events-none select-none font-heading text-center uppercase tracking-tight leading-none max-lg:mt-2 max-lg:mb-4 mt-[1.55rem] sm:mt-[2.4rem] mb-[2rem] sm:mb-[2.85rem]",
-          compact12InchHeroLayout ? "lg:mt-[0.35rem] lg:mb-[0.85rem]" : "lg:mt-[0.95rem] lg:mb-[1.4rem]"
+          /* lg: nudged up ~1 notch so captions/organizer stay on black above fusion (normal + 12\" laptops). */
+          compact12InchHeroLayout
+            ? "lg:mt-[0.12rem] lg:mb-[0.62rem]"
+            : nudgeDesktopHeroStack1536x826Up
+              ? "lg:mt-0 lg:mb-[0.72rem]"
+              : "lg:mt-[0.58rem] lg:mb-[1.05rem]"
         )}
         style={{
           fontSize: "clamp(1.35rem, 5vw, 2.25rem)",
@@ -663,20 +745,23 @@ export function HeroBowtieCarousel({
           className={cn(
             "relative z-[1] mx-auto w-full max-w-[1320px] lg:max-w-none lg:w-full",
             isDesktopLg &&
-              combinedDesktopScale < 0.998 &&
+              applyDesktopHeroTransform &&
               (shortWidePeekScale < 0.998 ? "origin-[50%_0%]" : "origin-[50%_42%]")
           )}
           style={{
-            transform:
-              isDesktopLg && combinedDesktopScale < 0.998
-                ? `scale(${combinedDesktopScale})`
-                : undefined,
+            transform: applyDesktopHeroTransform ? `scale(${desktopHeroVisualScale})` : undefined,
           }}
         >
           {isDesktopLg ? (
             <div
               ref={heroDesktopBannerBlockRef}
-              className="hero-desktop-banner-block relative z-[2] w-full"
+              className={cn(
+                "hero-desktop-banner-block relative z-[2] w-full",
+                /* ~1536×730 only: push Book now → organizer block much lower toward fusion (Home detector). */
+                nudgeDesktopHeroStack1536x730 && "lg:mt-[5.35rem]",
+                /* ~1536×826-class: whole stack higher so organizer clears fusion (wider viewport match in Home). */
+                nudgeDesktopHeroStack1536x826Up && "lg:-mt-[2.35rem]"
+              )}
             >
           <div ref={bookNowRowAboveViewportRef} className="flex justify-center pb-[10px]">
             <HeroBookNowLink variant="desktop" />
@@ -704,7 +789,7 @@ export function HeroBowtieCarousel({
           >
           <div
             ref={trackRef}
-            className="relative py-[1.6rem] sm:py-[2.45rem] md:py-[2.85rem] lg:py-[2.28rem]"
+            className="relative py-[1.6rem] sm:py-[2.45rem] md:py-[2.85rem] lg:py-[2.02rem]"
             style={{
               minHeight: dims.sh > 0 ? dims.sh + 32 : SLIDE_H_MD + 32,
               transform: `translateX(${trackDragX}px)`,
@@ -748,8 +833,9 @@ export function HeroBowtieCarousel({
                 }}
                 className={cn(
                   "absolute left-1/2 top-1/2 overflow-hidden rounded-sm border border-black/70 shadow-xl",
-                  "w-[min(96vw,400px)] sm:w-[min(44vw,450px)] md:w-[min(40vw,480px)] lg:w-[min(60vw,720px)]",
-                  "h-[433px] sm:h-[484px] md:h-[518px]"
+                  /* Desktop: same as before below ~1280px wide; above that, card cap grows smoothly (vw) so large monitors scale without xl/2xl jumps. */
+                  "w-[min(96vw,400px)] sm:w-[min(44vw,450px)] md:w-[min(40vw,480px)] lg:w-[min(60vw,calc(720px+max(0px,min(100vw-1280px,640px))*0.25))]",
+                  "h-[433px] sm:h-[484px] md:h-[518px] lg:h-[calc(518px+max(0px,min(100vw-1280px,640px))*0.18)]"
                 )}
                 style={{
                   transform: `translate(calc(-50% + ${xOffset}px), -50%) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(${scale}) translateZ(${z}px)`,
@@ -805,15 +891,23 @@ export function HeroBowtieCarousel({
           </div>
 
               <div
+                ref={heroDesktopCaptionStackRef}
                 className="pointer-events-none absolute left-0 right-0 z-[5] mx-auto max-w-2xl px-4 text-center text-[21.6px] sm:text-[24px] md:text-[26.4px]"
                 style={{ top: captionTopPx }}
                 aria-live="polite"
               >
-                {active.dateLine ? (
-                  <p className="mb-1 font-sans text-[0.58em] font-medium leading-tight tracking-[0.04em] text-neutral-400">
-                    {active.dateLine}
-                  </p>
-                ) : null}
+                {/* Fixed-height date row so home-hero-fold / fusion edge does not jump when fields are empty */}
+                <div className="mb-1 flex min-h-[1.15em] items-end justify-center">
+                  {active.dateLine ? (
+                    <p className="font-sans text-[0.58em] font-medium leading-tight tracking-[0.04em] text-neutral-400">
+                      {active.dateLine}
+                    </p>
+                  ) : (
+                    <p className="invisible font-sans text-[0.58em] leading-tight" aria-hidden>
+                      &nbsp;
+                    </p>
+                  )}
+                </div>
                 <div className="relative mx-auto my-0.5 block w-full overflow-visible py-1">
                   {/* Minimal rust-neon “sun” behind title only (desktop hero) */}
                   <span
@@ -824,15 +918,34 @@ export function HeroBowtieCarousel({
                         "radial-gradient(ellipse 55% 50% at 50% 46%, hsla(28, 100%, 58%, 1) 0%, hsla(20, 95%, 48%, 0.4) 38%, hsla(20, 90%, 40%, 0.12) 58%, transparent 72%)",
                     }}
                   />
-                  <p className="relative z-[1] font-heading bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-[1em] text-transparent line-clamp-2">
+                  <p
+                    ref={desktopHeroTitleRef}
+                    className="relative z-[1] min-h-[1.3em] font-heading bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-[1em] leading-snug text-transparent line-clamp-2"
+                  >
                     {active.title}
                   </p>
                 </div>
-                {active.organizerName ? (
-                  <p className="mt-1 font-heading text-[0.74em] font-extrabold uppercase leading-tight tracking-[0.06em] text-[hsl(22,100%,38%)] drop-shadow-[0_0_14px_rgba(255,92,28,0.5)] line-clamp-1">
-                    {active.organizerName}
-                  </p>
-                ) : null}
+                <div
+                  className={cn(
+                    "flex min-h-[1.35em] items-start justify-center",
+                    heroTitleLineCount === 2 ? "mt-2.5 sm:mt-3" : "mt-0.5 sm:mt-1"
+                  )}
+                >
+                  {active.organizerName ? (
+                    <p
+                      className={cn(
+                        "font-heading text-[0.74em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[hsl(22,100%,38%)] line-clamp-1",
+                        heroOrganizerInnerGlowClass
+                      )}
+                    >
+                      {active.organizerName}
+                    </p>
+                  ) : (
+                    <p className="invisible font-heading text-[0.74em] leading-tight" aria-hidden>
+                      &nbsp;
+                    </p>
+                  )}
+                </div>
               </div>
 
               {n >= 2 && arrowBar && (
@@ -883,7 +996,7 @@ export function HeroBowtieCarousel({
                     >
                       {slides.map((slide, i) => (
                         <div key={slide.id} className="min-w-full shrink-0 grow-0">
-                          <div className="relative aspect-[3/4] max-h-[min(52vh,420px)] w-full bg-black">
+                          <div className="relative aspect-[3/4] max-h-[min(420px,54dvh)] w-full bg-black">
                             <OptimizedImg
                               src={slide.image}
                               alt={slide.title}
@@ -947,24 +1060,50 @@ export function HeroBowtieCarousel({
 
               <div className="relative z-20 mx-auto mt-4 w-full max-w-[min(96vw,400px)] px-1 text-center text-[16px] sm:text-[18px]">
                 <div aria-live="polite">
-                  {active.dateLine ? (
-                    <p className="mb-1 font-sans text-[0.5em] font-medium leading-tight tracking-[0.04em] text-neutral-400">
-                      {active.dateLine}
-                    </p>
-                  ) : null}
+                  {/* Fixed-height rows so hero fold + black→white fusion do not shift when title wraps or fields are empty */}
+                  <div className="mb-1 flex min-h-[1.125rem] items-end justify-center sm:min-h-[1.3rem]">
+                    {active.dateLine ? (
+                      <p className="font-sans text-[0.5em] font-medium leading-tight tracking-[0.04em] text-neutral-400">
+                        {active.dateLine}
+                      </p>
+                    ) : (
+                      <p className="invisible font-sans text-[0.5em] leading-tight" aria-hidden>
+                        &nbsp;
+                      </p>
+                    )}
+                  </div>
                   <Link
                     to={`/events/${active.id}`}
                     className="inline-block max-w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                   >
-                    <p className="font-heading bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-[1em] leading-snug text-transparent line-clamp-2">
+                    <p
+                      ref={mobileHeroTitleRef}
+                      className="font-heading min-h-[1.3em] bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-[1em] leading-snug text-transparent line-clamp-2"
+                    >
                       {active.title}
                     </p>
                   </Link>
-                  {active.organizerName ? (
-                    <p className="mt-1 font-heading text-[0.62em] font-extrabold uppercase leading-tight tracking-[0.06em] text-[hsl(16,52%,38%)] line-clamp-1">
-                      {active.organizerName}
-                    </p>
-                  ) : null}
+                  <div
+                    className={cn(
+                      "flex min-h-[1.45em] items-start justify-center",
+                      heroTitleLineCount === 2 ? "mt-2.5" : "mt-0.5"
+                    )}
+                  >
+                    {active.organizerName ? (
+                      <p
+                        className={cn(
+                          "font-heading text-[0.62em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[hsl(16,52%,38%)] line-clamp-1 max-w-full",
+                          heroOrganizerInnerGlowClass
+                        )}
+                      >
+                        {active.organizerName}
+                      </p>
+                    ) : (
+                      <p className="invisible font-heading text-[0.62em] leading-tight" aria-hidden>
+                        &nbsp;
+                      </p>
+                    )}
+                  </div>
                 </div>
                 {n >= 2 && (
                   <BowtieArrowButtons

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { Banknote, CalendarX, Headphones } from "lucide-react";
 import { BrandSubpageShell, heroBannerSrc } from "@/components/BrandSubpageShell";
 import { useLanguage } from "@/contexts/LanguageContext";

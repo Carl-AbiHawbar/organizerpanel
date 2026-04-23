@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { OptimizedImg } from "@/components/OptimizedImg";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Calendar, MapPin } from "lucide-react";

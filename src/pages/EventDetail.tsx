@@ -14,7 +14,8 @@ import {
   Share2,
   Ticket,
 } from "lucide-react";
-import { useParams, Link } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { apiRequest } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";

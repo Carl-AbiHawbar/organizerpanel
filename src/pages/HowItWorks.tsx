@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { Search, CreditCard, Ticket, Users, Calendar, Shield } from "lucide-react";
 import { BrandSubpageShell, heroBannerSrc } from "@/components/BrandSubpageShell";
 import { Button } from "@/components/ui/button";

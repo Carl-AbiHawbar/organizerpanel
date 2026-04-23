@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { OptimizedImg } from "@/components/OptimizedImg";
 
 export function HeroBanner() {

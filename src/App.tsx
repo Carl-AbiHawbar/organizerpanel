@@ -45,18 +45,6 @@ const ReportContent = lazy(() => import("./pages/ReportContent"));
 const Refunds = lazy(() => import("./pages/Refunds"));
 const OurStory = lazy(() => import("./pages/OurStory"));
 
-function PageFallback() {
-  return (
-    <div
-      className="flex min-h-[50vh] items-center justify-center text-muted-foreground"
-      role="status"
-      aria-live="polite"
-    >
-      Loading…
-    </div>
-  );
-}
-
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -76,10 +64,10 @@ const App = () => (
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <BrowserRouter>
+        <BrowserRouter future={{ v7_startTransition: true }}>
           <AppErrorBoundary>
             <OrganizerSessionSync />
-            <Suspense fallback={<PageFallback />}>
+            <Suspense fallback={null}>
               <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/events" element={<Events />} />

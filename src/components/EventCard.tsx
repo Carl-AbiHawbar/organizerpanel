@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { Heart } from "lucide-react";
 import { format } from "date-fns";
 import { OptimizedImg } from "@/components/OptimizedImg";

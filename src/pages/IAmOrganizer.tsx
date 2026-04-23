@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { CalendarRange, LineChart, Megaphone, Ticket } from "lucide-react";
 import { BrandSubpageShell, heroBannerSrc } from "@/components/BrandSubpageShell";
 import { ScrollReveal } from "@/components/ScrollReveal";

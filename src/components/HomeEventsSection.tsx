@@ -199,14 +199,14 @@ function normalizeHomeEvent(raw: Record<string, unknown>): HomeEvent {
 
 /**
  * Home “Upcoming events” — frame must beat `.glass-card` border in @layer base; use ! + inset ring so it always reads.
- * Default: cool light grey; hover: warm rusty gold.
+ * Default: cool light grey (stronger edge so cards read apart in the grid); hover: warm rusty gold.
  */
 const UPCOMING_CARD_FRAME = cn(
   "rounded-2xl border border-solid",
-  "!border-[hsla(0,0%,100%,0.38)]",
-  "hover:!border-[hsla(36,52%,62%,0.88)]",
-  "shadow-[inset_0_0_0_1px_hsla(40,35%,72%,0.22)]",
-  "hover:shadow-[inset_0_0_0_1px_hsla(32,55%,58%,0.35),0_16px_48px_-20px_rgba(0,0,0,0.42)]",
+  "!border-[hsla(0,0%,100%,0.58)]",
+  "hover:!border-[hsla(36,52%,62%,0.92)]",
+  "shadow-[inset_0_0_0_1px_hsla(40,35%,72%,0.36),0_1px_0_0_hsla(0,0%,0%,0.35)]",
+  "hover:shadow-[inset_0_0_0_1px_hsla(32,55%,58%,0.42),0_16px_48px_-20px_rgba(0,0,0,0.42)]",
   "hover:scale-[1.012]",
   "transition-[border-color,box-shadow,transform] duration-500 ease-out"
 );
@@ -320,7 +320,7 @@ export function HomeEventsSection() {
           {Array.from({ length: layout === "mobile" ? 2 : layout === "tablet" ? 4 : 6 }).map((_, i) => (
             <div
               key={i}
-              className="rounded-2xl overflow-hidden border border-solid border-[hsla(0,0%,100%,0.38)] bg-white/[0.03] shadow-[inset_0_0_0_1px_hsla(40,35%,72%,0.22)] animate-pulse"
+              className="rounded-2xl overflow-hidden border border-solid border-[hsla(0,0%,100%,0.58)] bg-white/[0.03] shadow-[inset_0_0_0_1px_hsla(40,35%,72%,0.36),0_1px_0_0_hsla(0,0%,0%,0.35)] animate-pulse"
             >
               <div className="aspect-[4/3] bg-white/10" />
               <div className="p-4 space-y-2">

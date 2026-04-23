@@ -1,5 +1,5 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { RasterWebpPicture } from "@/components/OptimizedImg";
 import { useLanguage } from "@/contexts/LanguageContext";
 import "./FooterReplica.css";

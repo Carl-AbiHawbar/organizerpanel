@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Search, X, ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { preloadRouteChunkForTo } from "@/lib/routePreloads";
 
 interface FullScreenSearchProps {
   isOpen: boolean;
@@ -47,6 +48,7 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
+      preloadRouteChunkForTo("/events");
       navigate(`/events?search=${encodeURIComponent(searchQuery.trim())}`);
       onClose();
       setSearchQuery("");

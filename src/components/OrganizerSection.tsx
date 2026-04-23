@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { OptimizedImg } from "@/components/OptimizedImg";
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 
 export const OrganizerSection = () => {
   return (
