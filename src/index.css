@@ -380,7 +380,61 @@
 }
 
 /*
- * Hero → upcoming events: long soft fusion (black → neutral grey → white).
+ * Hero → upcoming events: frosted blur above sun/backdrop only, color fusion on top — both z-1 under hero banner (z-2).
+ * Placement matches ::after strip (same box).
+ */
+.home-hero-fold::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(9rem, 40vh, 20rem);
+  pointer-events: none;
+  z-index: 1;
+  transform: translateZ(0);
+  -webkit-backdrop-filter: blur(22px) saturate(1.08);
+  backdrop-filter: blur(22px) saturate(1.08);
+  /* Mist ramps gently from the top so it doesn’t stack a second hard edge on the color fade */
+  background: linear-gradient(
+    to bottom in oklab,
+    transparent 0%,
+    hsla(220, 14%, 98%, 0.008) 22%,
+    hsla(220, 14%, 98%, 0.022) 48%,
+    hsla(210, 22%, 100%, 0.07) 100%
+  );
+  /* Long soft mask ramp so blur/mist doesn’t read as a horizontal “cut” at the top of the strip */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.22) 12%,
+    rgba(0, 0, 0, 0.58) 24%,
+    rgba(0, 0, 0, 0.88) 36%,
+    rgb(0 0 0) 48%,
+    rgb(0 0 0) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.22) 12%,
+    rgba(0, 0, 0, 0.58) 24%,
+    rgba(0, 0, 0, 0.88) 36%,
+    rgb(0 0 0) 48%,
+    rgb(0 0 0) 100%
+  );
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+}
+
+@media (max-width: 1023px) {
+  .home-hero-fold::before {
+    -webkit-backdrop-filter: blur(14px) saturate(1.06);
+    backdrop-filter: blur(14px) saturate(1.06);
+  }
+}
+
+/*
+ * Hero → upcoming events: long soft fusion (black → neutral grey → white) on top of blur plate, still behind banner.
  * Dense lightness steps = smoother banding; layout unchanged (absolute bottom strip).
  */
 .home-hero-fold::after {
@@ -392,7 +446,7 @@
   /* Taller strip = fewer px per gradient step (less posterization) + grain filter dithers bands. */
   height: clamp(9rem, 40vh, 20rem);
   pointer-events: none;
-  z-index: 0;
+  z-index: 1;
   /* Avoid subpixel compositing seam vs Tailwind bg-black */
   transform: translateZ(0);
   /* Micro-grain breaks 8-bit-ish banding; SVG lives in index.html */
@@ -404,26 +458,33 @@
     radial-gradient(ellipse 140% 85% at 50% 74%, hsla(210, 28%, 96%, 0.022) 0%, transparent 70%),
     radial-gradient(ellipse 100% 50% at 50% 88%, hsla(0, 0%, 100%, 0.01) 0%, transparent 60%),
     linear-gradient(
-      to bottom,
-      /* Opaque black first (same as hero) — transparent 0% caused a visible “cut” on some GPUs */
+      to bottom in oklab,
+      /* Ease out of hero black — avoid a long flat #000 plateau then a visible step */
       #000000 0%,
-      #000000 2.5%,
-      #030304 5%,
-      #060608 8%,
-      #09090d 11%,
-      #0b0b10 12.5%,
-      rgba(0, 0, 0, 0.9) 14%,
-      rgba(0, 0, 0, 0.8) 17%,
-      rgba(0, 0, 0, 0.7) 20%,
-      rgba(0, 0, 0, 0.6) 23%,
-      rgba(0, 0, 0, 0.52) 26%,
-      rgba(0, 0, 0, 0.44) 29%,
-      rgba(0, 0, 0, 0.37) 32%,
-      rgba(0, 0, 0, 0.31) 35%,
-      rgba(0, 0, 0, 0.27) 38%,
-      rgba(0, 0, 0, 0.24) 41%,
-      rgba(0, 0, 0, 0.222) 42.5%,
-      rgba(0, 0, 0, 0.22) 44%,
+      #010101 2%,
+      #020203 4%,
+      #040406 6%,
+      #060609 8%,
+      #08080c 10%,
+      #0a0a0f 12%,
+      #0c0c12 14%,
+      #0e0e15 16%,
+      rgba(0, 0, 0, 0.97) 18%,
+      rgba(0, 0, 0, 0.93) 20%,
+      rgba(0, 0, 0, 0.88) 22%,
+      rgba(0, 0, 0, 0.82) 24%,
+      rgba(0, 0, 0, 0.75) 26%,
+      rgba(0, 0, 0, 0.68) 28%,
+      rgba(0, 0, 0, 0.6) 30%,
+      rgba(0, 0, 0, 0.52) 32%,
+      rgba(0, 0, 0, 0.45) 34%,
+      rgba(0, 0, 0, 0.38) 36%,
+      rgba(0, 0, 0, 0.32) 38%,
+      rgba(0, 0, 0, 0.28) 40%,
+      rgba(0, 0, 0, 0.25) 41%,
+      rgba(0, 0, 0, 0.23) 42%,
+      rgba(0, 0, 0, 0.22) 43%,
+      hsl(220 8% 5.8%) 44%,
       hsl(220 8% 6.4%) 45.5%,
       hsl(220 8% 7.2%) 47%,
       hsl(220 8% 7.9%) 48.5%,

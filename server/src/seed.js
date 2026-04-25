@@ -253,8 +253,8 @@ const SEED_EVENTS = [
     description: 'Live jazz night.',
     image: heroEventImage(3),
     date: '2025-06-10 19:00:00',
-    venue: 'Blue Note',
-    city: 'New York',
+    venue: 'Zaitunay Bay',
+    city: 'Beirut, Lebanon',
     organizer: 'Jazz Masters',
     category: 'concerts',
     starting_price: 45,
@@ -372,7 +372,7 @@ async function seed() {
       await query(
         `INSERT INTO events (id, title, description, image, date, venue, city, organizer, category, starting_price, ticket_types)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description), image = VALUES(image)`,
+         ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description), image = VALUES(image), date = VALUES(date), venue = VALUES(venue), city = VALUES(city), organizer = VALUES(organizer), category = VALUES(category), starting_price = VALUES(starting_price), ticket_types = VALUES(ticket_types)`,
         [
           e.id,
           e.title,

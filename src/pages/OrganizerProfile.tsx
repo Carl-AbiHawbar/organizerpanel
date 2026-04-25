@@ -57,8 +57,8 @@ const MOCK_UPCOMING: OrganizerEvent[] = [
     title: "Jazz & Blues Evening",
     image: "https://images.unsplash.com/photo-1511735111819-9a3f7709049c?w=600",
     date: "2025-06-10T19:00:00",
-    venue: "Blue Note",
-    city: "New York",
+    venue: "Zaitunay Bay",
+    city: "Beirut, Lebanon",
   },
 ];
 

@@ -1,6 +1,7 @@
 import { Link } from "@/components/RouterLink";
-import { Heart } from "lucide-react";
+import { Heart, Ticket } from "lucide-react";
 import { format } from "date-fns";
+import { useNavigate } from "react-router-dom";
 import { OptimizedImg } from "@/components/OptimizedImg";
 import { getEventImage } from "@/config/media";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ export const EventCard = ({
   variant = "default",
   cardClassName,
 }: EventCardProps) => {
+  const navigate = useNavigate();
   const formattedDate = format(new Date(date), "EEE d MMM").toLowerCase();
   const imageSrc = getEventImage(image);
 
@@ -102,17 +104,43 @@ export const EventCard = ({
                 From <span className="text-white font-normal">${startingPrice}</span>
               </p>
             ) : null}
-            <button
-              type="button"
-              className="shrink-0 p-1.5 text-zinc-500 hover:text-white transition-colors rounded-md hover:bg-white/5 -mr-1 -mb-0.5"
-              aria-label="Save event"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-            >
-              <Heart className="h-5 w-5" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0 -mr-1 -mb-0.5">
+              <button
+                type="button"
+                className={cn(
+                  "flex h-8 min-h-8 w-10 min-w-10 shrink-0 items-center justify-center overflow-visible rounded-full border-0 font-medium",
+                  "text-[hsl(var(--brand-cream))] shadow-md [background:var(--gradient-brand-hero)]",
+                  "transition-all duration-300 hover:opacity-95 hover:shadow-lg active:scale-[0.97]",
+                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40"
+                )}
+                aria-label="Tickets"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  navigate(`/events/${id}?buy=1`);
+                }}
+              >
+                {/* Scale first (origin-left), then translate so the painted ticket sits dead-center in the pill */}
+                <span className="flex h-full w-full items-center justify-center leading-none">
+                  <Ticket
+                    className="block h-3.5 w-4 shrink-0 origin-left [transform:scaleX(1.48)_translate(-3px,0.5px)]"
+                    strokeWidth={2}
+                    aria-hidden
+                  />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="shrink-0 p-1.5 text-zinc-500 hover:text-white transition-colors rounded-md hover:bg-white/5"
+                aria-label="Save event"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+              >
+                <Heart className="h-5 w-5" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
