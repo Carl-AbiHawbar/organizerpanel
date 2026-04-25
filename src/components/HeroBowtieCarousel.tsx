@@ -29,9 +29,9 @@ const heroFuturisticArrowBtnClass = cn(
 const heroFuturisticArrowInnerFrameClass =
   "pointer-events-none absolute inset-[3px] rounded-[7px] border border-white/[0.06] opacity-70 transition-opacity duration-300 group-hover:opacity-100 group-hover:border-[hsla(24,82%,58%,0.38)]";
 
-/** Warm orange bloom only — avoid light/white text-shadow layers (they read as a chalky rim on bold caps) */
+/** Subtle AA2C1F bloom only — avoid light/white rims on bold caps */
 const heroOrganizerInnerGlowClass =
-  "[text-shadow:0_0_2px_rgba(255,120,45,0.35),0_0_6px_rgba(255,85,28,0.22),0_0_12px_rgba(210,65,18,0.14)]";
+  "[text-shadow:0_0_2px_rgba(170,44,31,0.36),0_0_6px_rgba(170,44,31,0.24),0_0_12px_rgba(198,72,58,0.18)]";
 
 /** Angular double-stroke chevrons for hero nav (HUD-style). */
 function HeroFuturisticArrowIcon({ direction }: { direction: "prev" | "next" }) {
@@ -89,7 +89,7 @@ function BowtieArrowButtons({
 }
 
 /** Rust sweep on Book now border (organizer label uses darker fill below) */
-const HERO_RUST_ACCENT_GLOW = "hsla(22, 88%, 58%, 0.95)";
+const HERO_RUST_ACCENT_GLOW = "hsla(6, 69%, 39%, 0.95)";
 
 /** Rotating conic-gradient border (padding-box fill + border-box sweep). `compact` = mobile hero chip; `desktop` = larger lg-only instance. */
 function HeroBookNowLink({ variant = "compact" }: { variant?: "compact" | "desktop" }) {
@@ -934,7 +934,7 @@ export function HeroBowtieCarousel({
                   {active.organizerName ? (
                     <p
                       className={cn(
-                        "font-heading text-[0.74em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[hsl(22,100%,38%)] line-clamp-1",
+                        "font-heading text-[0.74em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[#AA2C1F] line-clamp-1",
                         heroOrganizerInnerGlowClass
                       )}
                     >
@@ -1092,7 +1092,7 @@ export function HeroBowtieCarousel({
                     {active.organizerName ? (
                       <p
                         className={cn(
-                          "font-heading text-[0.62em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[hsl(16,52%,38%)] line-clamp-1 max-w-full",
+                          "font-heading text-[0.62em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[#AA2C1F] line-clamp-1 max-w-full",
                           heroOrganizerInnerGlowClass
                         )}
                       >

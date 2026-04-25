@@ -108,10 +108,10 @@ export const EventCard = ({
               <button
                 type="button"
                 className={cn(
-                  "flex h-8 min-h-8 w-10 min-w-10 shrink-0 items-center justify-center overflow-visible rounded-full border-0 font-medium",
-                  "text-[hsl(var(--brand-cream))] shadow-md [background:var(--gradient-brand-hero)]",
-                  "transition-all duration-300 hover:opacity-95 hover:shadow-lg active:scale-[0.97]",
-                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40"
+                  "flex h-8 min-h-8 w-10 min-w-10 shrink-0 items-center justify-center overflow-visible rounded-full border font-medium",
+                  "border-[hsl(30_72%_66%)] text-[hsl(30_70%_46%)] bg-gradient-to-br from-[hsl(36_100%_98%)] via-[hsl(35_100%_97%)] to-[hsl(32_90%_94%)] shadow-[0_8px_18px_-10px_hsl(30_62%_50%/0.42),inset_0_1px_0_0_rgba(255,255,255,0.72)]",
+                  "transition-all duration-300 hover:border-[hsl(30_74%_60%)] hover:brightness-[1.01] hover:shadow-[0_10px_20px_-11px_hsl(30_62%_48%/0.48)] active:scale-[0.97]",
+                  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(30_72%_66%)]"
                 )}
                 aria-label="Tickets"
                 onClick={(e) => {
