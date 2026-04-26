@@ -453,10 +453,7 @@
   filter: url(#hero-fusion-grain);
   /* Smoother stop-to-stop blending where supported (falls back gracefully). */
   color-interpolation-method: oklab;
-  background: hsla(5, 100%, 6%, 1);
-  background: linear-gradient(180deg, hsla(5, 100%, 6%, 1) 11%, hsla(0, 0%, 91%, 1) 100%);
-  background: -moz-linear-gradient(180deg, hsla(5, 100%, 6%, 1) 11%, hsla(0, 0%, 91%, 1) 100%);
-  background: -webkit-linear-gradient(180deg, hsla(5, 100%, 6%, 1) 11%, hsla(0, 0%, 91%, 1) 100%);
+  background-image: linear-gradient(to bottom, #0a0a0a 0%, #0a0a0a 15.5%, #313131 23%, #5a595a 31%, #868586 42%, #b6b3b4 54%, #ccc9ca 66%, #e3e0e1 77%, #faf7f8 87%, #fbf9fa 91%, #fcfbfc 95%, #fdfdfe 98%, #ffffff 100%);
 }
 
 /* Home hero: pure black field + minimal rust “sun” from top-left — lives inside `.home-hero-fold` (absolute inset-0); see `.cursor/rules/home-desktop-hero-lock.mdc` */
@@ -549,7 +546,7 @@
   background-image: linear-gradient(
     to bottom,
     rgba(255, 255, 255, 0) 0%,
-    rgba(252, 252, 254, 0.18) 30px,
+    rgba(248, 248, 250, 0.2) 30px,
     rgba(255, 255, 255, 0.68) 70px,
     #ffffff 102px,
     #ffffff 100%
@@ -576,6 +573,7 @@
   filter: blur(10px);
 }
 
+
 /*
  * ~1536×730: no solid white over the hero fusion — transparent → white gradient at top so the
  * black→white hero ::after blend stays smooth (replaces pulling the block up with negative margin).
@@ -585,7 +583,7 @@
   background-image: linear-gradient(
     to bottom,
     rgba(255, 255, 255, 0) 0%,
-    rgba(252, 252, 254, 0.22) 18px,
+    rgba(248, 248, 250, 0.24) 18px,
     rgba(255, 255, 255, 0.78) 40px,
     #ffffff 64px,
     #ffffff 100%

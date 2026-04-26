@@ -4,40 +4,21 @@ import { RasterWebpPicture } from "@/components/OptimizedImg";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 
-type Tier = "gold" | "silver" | "platinum" | null;
-
 interface Artist {
   id: string;
   name: string;
   image: string;
-  label: string;
-  tier: Tier;
   verified: boolean;
 }
 
 /** IDs match `server/src/seed.js` so `/artists/:id` resolves (API looks up by `id`, not slug). */
 const artists: Artist[] = [
-  { id: "a5", name: "Keine Music", image: "/media/marketing/featured-artists/KeineMusic01.jpg", label: "Keine Music", tier: "gold", verified: true },
-  { id: "a17", name: "Anyma", image: "/media/marketing/featured-artists/anyma01.jpg", label: "Anyma", tier: "platinum", verified: true },
-  { id: "a28", name: "Hugel", image: "/media/marketing/featured-artists/hugelThug01.jpg", label: "Hugel", tier: "gold", verified: true },
-  { id: "a44", name: "Peggy Gou", image: "/media/marketing/featured-artists/peggyGou01.jpg", label: "Peggy Gou", tier: "platinum", verified: true },
-  { id: "a54", name: "Tiësto", image: "/media/marketing/featured-artists/tiesto01.jpg", label: "Tiësto", tier: "platinum", verified: false },
+  { id: "a5", name: "Keine Music", image: "/media/marketing/featured-artists/KeineMusic01.jpg", verified: true },
+  { id: "a17", name: "Anyma", image: "/media/marketing/featured-artists/anyma01.jpg", verified: true },
+  { id: "a28", name: "Hugel", image: "/media/marketing/featured-artists/hugelThug01.jpg", verified: true },
+  { id: "a44", name: "Peggy Gou", image: "/media/marketing/featured-artists/peggyGou01.jpg", verified: true },
+  { id: "a54", name: "Tiësto", image: "/media/marketing/featured-artists/tiesto01.jpg", verified: false },
 ];
-
-const tierBadge = (tier: Tier) => {
-  if (!tier) return null;
-  const configs = {
-    platinum: { emoji: "🥇", cls: "platinum-shimmer", label: "Platinum" },
-    gold: { emoji: "🥇", cls: "gold-shimmer", label: "Gold" },
-    silver: { emoji: "🥈", cls: "silver-shimmer", label: "Silver" },
-  } as const;
-  const c = configs[tier];
-  return (
-    <span className={`text-[10px] font-semibold ${c.cls}`}>
-      {c.emoji} {c.label}
-    </span>
-  );
-};
 
 const MOBILE_INITIAL_COUNT = 2;
 
@@ -68,7 +49,7 @@ export const FeaturedArtists = () => {
           >
             <div
               className={`relative w-full aspect-[2/3] max-w-[200px] mx-auto rounded-xl sm:rounded-2xl overflow-hidden transition-all duration-500 ${
-                artist.tier === "gold" && hoveredId === artist.id
+                hoveredId === artist.id
                   ? "shadow-[0_0_40px_-5px_hsla(45,80%,50%,0.3)]"
                   : ""
               }`}
@@ -83,10 +64,6 @@ export const FeaturedArtists = () => {
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
               <div className="absolute inset-x-0 bottom-0 flex flex-col items-center justify-end p-3 sm:p-4 pb-1.5 sm:pb-2 z-10">
                 <p className="text-white font-semibold text-[14px] sm:text-[15px] text-center">{artist.name}</p>
-                <div className="flex flex-col items-center gap-[1.5px] mt-auto pt-1">
-                  <p className="text-zinc-400 text-[12px] sm:text-[13px] font-light text-center">{artist.label}</p>
-                  {tierBadge(artist.tier)}
-                </div>
               </div>
             </div>
           </Link>
