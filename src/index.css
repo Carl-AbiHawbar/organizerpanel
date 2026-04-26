@@ -453,10 +453,10 @@
   filter: url(#hero-fusion-grain);
   /* Smoother stop-to-stop blending where supported (falls back gracefully). */
   color-interpolation-method: oklab;
-  background: hsla(0, 0%, 100%, 1);
-  background: linear-gradient(to bottom, hsla(0, 0%, 0%, 1) 0%, hsla(0, 0%, 0%, 1) 86%, hsla(0, 0%, 100%, 1) 98%);
-  background: -moz-linear-gradient(top, hsla(0, 0%, 0%, 1) 0%, hsla(0, 0%, 0%, 1) 86%, hsla(0, 0%, 100%, 1) 98%);
-  background: -webkit-linear-gradient(top, hsla(0, 0%, 0%, 1) 0%, hsla(0, 0%, 0%, 1) 86%, hsla(0, 0%, 100%, 1) 98%);
+  background: hsla(5, 100%, 6%, 1);
+  background: linear-gradient(180deg, hsla(5, 100%, 6%, 1) 11%, hsla(0, 0%, 91%, 1) 100%);
+  background: -moz-linear-gradient(180deg, hsla(5, 100%, 6%, 1) 11%, hsla(0, 0%, 91%, 1) 100%);
+  background: -webkit-linear-gradient(180deg, hsla(5, 100%, 6%, 1) 11%, hsla(0, 0%, 91%, 1) 100%);
 }
 
 /* Home hero: pure black field + minimal rust “sun” from top-left — lives inside `.home-hero-fold` (absolute inset-0); see `.cursor/rules/home-desktop-hero-lock.mdc` */
