@@ -163,6 +163,11 @@ const HERO_SLIDE_MS = 1000;
 const HERO_SLIDE_EASE = "cubic-bezier(0.17, 0.88, 0.12, 1)";
 const HERO_STAGGER_MS = 42;
 const DESKTOP_MQ = "(min-width: 1024px)";
+/** Trigger growth on larger desktop viewports only (keep smaller screens unchanged). */
+const HERO_GROW_START_WIDTH = 1600;
+const HERO_GROW_START_HEIGHT = 700;
+const HERO_GROW_END_WIDTH = 2200;
+const HERO_GROW_MAX_SCALE = 1.22;
 /** Desktop only: neighbor cards (next in queue) tilt more toward the arc center so the art reads fuller. */
 const NEIGHBOR_ROTATE_Y_DESKTOP = 26;
 const NEIGHBOR_ROTATE_Y_CLAMP = 32;
@@ -356,6 +361,13 @@ export function HeroBowtieCarousel({
 
   useLayoutEffect(() => {
     if (!isDesktopLg || dims.vw <= 0) {
+      setDesktopFitScale(1);
+      return;
+    }
+    const viewportW = typeof window !== "undefined" ? window.innerWidth : 0;
+    const viewportH = typeof window !== "undefined" ? window.innerHeight : 0;
+    if (viewportW >= HERO_GROW_START_WIDTH && viewportH >= HERO_GROW_START_HEIGHT) {
+      /* Force no additional shrink once monitor passes requested threshold. */
       setDesktopFitScale(1);
       return;
     }
@@ -688,10 +700,23 @@ export function HeroBowtieCarousel({
   }
 
   const combinedDesktopScale = isDesktopLg ? desktopFitScale * shortWidePeekScale : 1;
+  const viewportW = typeof window !== "undefined" ? window.innerWidth : 0;
+  const viewportH = typeof window !== "undefined" ? window.innerHeight : 0;
+  const meetsMonitorThreshold =
+    isDesktopLg && viewportW >= HERO_GROW_START_WIDTH && viewportH >= HERO_GROW_START_HEIGHT;
+  const wideGrowProgress = meetsMonitorThreshold
+    ? Math.max(
+        0,
+        Math.min(1, (viewportW - HERO_GROW_START_WIDTH) / (HERO_GROW_END_WIDTH - HERO_GROW_START_WIDTH))
+      )
+    : 0;
+  const largeScreenScaleBoost = 1 + (HERO_GROW_MAX_SCALE - 1) * wideGrowProgress;
+  const baseDesktopScale = meetsMonitorThreshold ? Math.max(1, combinedDesktopScale) : combinedDesktopScale;
+  const grownDesktopScale = isDesktopLg ? baseDesktopScale * largeScreenScaleBoost : combinedDesktopScale;
   const desktopHeroVisualScale =
     isDesktopLg && nudgeDesktopHeroStack1536x730
-      ? combinedDesktopScale * DESKTOP_1536x730_HERO_SCALE
-      : combinedDesktopScale;
+      ? grownDesktopScale * DESKTOP_1536x730_HERO_SCALE
+      : grownDesktopScale;
   const applyDesktopHeroTransform =
     isDesktopLg && (desktopHeroVisualScale < 0.999 || desktopHeroVisualScale > 1.001);
 
@@ -831,9 +856,9 @@ export function HeroBowtieCarousel({
                 }}
                 className={cn(
                   "absolute left-1/2 top-1/2 overflow-hidden rounded-sm border border-black/70 shadow-xl",
-                  /* Desktop: same as before below ~1280px wide; above that, card cap grows smoothly (vw) so large monitors scale without xl/2xl jumps. */
-                  "w-[min(96vw,400px)] sm:w-[min(44vw,450px)] md:w-[min(40vw,480px)] lg:w-[min(60vw,calc(720px+max(0px,min(100vw-1280px,640px))*0.25))]",
-                  "h-[433px] sm:h-[484px] md:h-[518px] lg:h-[calc(518px+max(0px,min(100vw-1280px,640px))*0.18)]"
+                  /* Keep laptop-class desktops unchanged; start growth only on wider monitors. */
+                  "w-[min(96vw,400px)] sm:w-[min(44vw,450px)] md:w-[min(40vw,480px)] lg:w-[min(60vw,calc(720px+max(0px,min(100vw-1500px,700px))*0.38))]",
+                  "h-[433px] sm:h-[484px] md:h-[518px] lg:h-[calc(518px+max(0px,min(100vw-1500px,700px))*0.28)]"
                 )}
                 style={{
                   transform: `translate(calc(-50% + ${xOffset}px), -50%) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(${scale}) translateZ(${z}px)`,
@@ -897,11 +922,11 @@ export function HeroBowtieCarousel({
                 {/* Date: first line under the bow-tie art, above the title; min-h keeps layout stable if empty */}
                 <div className="mb-1 flex min-h-[1.2em] items-end justify-center">
                   {active.dateLine ? (
-                    <p className="font-sans text-[0.5em] font-medium leading-tight tracking-[0.05em] text-zinc-700">
+                    <p className="font-sans text-[0.54em] font-medium leading-tight tracking-[0.05em] text-white">
                       {active.dateLine}
                     </p>
                   ) : (
-                    <p className="invisible font-sans text-[0.5em] leading-tight" aria-hidden>
+                    <p className="invisible font-sans text-[0.54em] leading-tight" aria-hidden>
                       &nbsp;
                     </p>
                   )}
@@ -1061,11 +1086,11 @@ export function HeroBowtieCarousel({
                   {/* Fixed-height rows so hero fold + black→white fusion do not shift when title wraps or fields are empty */}
                   <div className="mb-1 flex min-h-[1.125rem] items-end justify-center sm:min-h-[1.3rem]">
                     {active.dateLine ? (
-                      <p className="font-sans text-[0.5em] font-medium leading-tight tracking-[0.05em] text-zinc-700">
+                      <p className="font-sans text-[0.54em] font-medium leading-tight tracking-[0.05em] text-white">
                         {active.dateLine}
                       </p>
                     ) : (
-                      <p className="invisible font-sans text-[0.5em] leading-tight" aria-hidden>
+                      <p className="invisible font-sans text-[0.54em] leading-tight" aria-hidden>
                         &nbsp;
                       </p>
                     )}
