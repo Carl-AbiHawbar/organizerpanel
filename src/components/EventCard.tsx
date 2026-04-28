@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "@/components/RouterLink";
 import { Heart, Ticket } from "lucide-react";
 import { format } from "date-fns";
@@ -33,6 +34,7 @@ export const EventCard = ({
   cardClassName,
 }: EventCardProps) => {
   const navigate = useNavigate();
+  const [ticketActive, setTicketActive] = useState(false);
   const formattedDate = format(new Date(date), "EEE d MMM").toLowerCase();
   const imageSrc = getEventImage(image);
 
@@ -61,7 +63,10 @@ export const EventCard = ({
     <Link to={`/events/${id}`} className="block group">
       <div
         className={cn(
-          "relative rounded-xl overflow-hidden glass-card border transition-all duration-500 hover:scale-[1.02] hover:shadow-[0_0_30px_-5px_hsla(354,85%,55%,0.15)]",
+          "relative rounded-xl overflow-hidden glass-card border transition-all duration-500",
+          ticketActive
+            ? "scale-[0.985] shadow-[0_0_28px_-8px_hsla(354,85%,55%,0.12)]"
+            : "hover:scale-[1.02] hover:shadow-[0_0_30px_-5px_hsla(354,85%,55%,0.15)]",
           cardClassName ?? "border-white/10 hover:border-primary"
         )}
       >
@@ -110,10 +115,20 @@ export const EventCard = ({
                 className={cn(
                   "flex h-8 min-h-8 w-10 min-w-10 shrink-0 items-center justify-center overflow-visible rounded-full border font-medium",
                   "border-[hsl(30_72%_66%)] text-[hsl(30_70%_46%)] bg-gradient-to-br from-[hsl(36_100%_98%)] via-[hsl(35_100%_97%)] to-[hsl(32_90%_94%)] shadow-[0_8px_18px_-10px_hsl(30_62%_50%/0.42),inset_0_1px_0_0_rgba(255,255,255,0.72)]",
-                  "transition-all duration-300 hover:border-[hsl(30_74%_60%)] hover:brightness-[1.01] hover:shadow-[0_10px_20px_-11px_hsl(30_62%_48%/0.48)] active:scale-[0.97]",
+                  "transform-gpu will-change-transform",
+                  "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  "hover:border-[hsl(30_74%_60%)] hover:brightness-[1.02]",
+                  "hover:scale-[1.09] hover:-translate-y-0.5",
+                  "hover:shadow-[0_10px_24px_-8px_hsl(30_55%_40%/0.55),0_0_0_1px_hsl(30_70%_60%/0.22),inset_0_1px_0_0_rgba(255,255,255,0.8)]",
+                  "active:scale-[0.95] active:translate-y-0 active:duration-150",
+                  "motion-reduce:transition-none motion-reduce:hover:scale-100 motion-reduce:hover:translate-y-0 motion-reduce:hover:shadow-[0_8px_18px_-10px_hsl(30_62%_50%/0.42),inset_0_1px_0_0_rgba(255,255,255,0.72)]",
                   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[hsl(30_72%_66%)]"
                 )}
                 aria-label="Tickets"
+                onMouseEnter={() => setTicketActive(true)}
+                onMouseLeave={() => setTicketActive(false)}
+                onFocus={() => setTicketActive(true)}
+                onBlur={() => setTicketActive(false)}
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();

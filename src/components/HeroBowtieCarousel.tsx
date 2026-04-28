@@ -174,10 +174,10 @@ const SCALE_FAR = 0.72;
 const DRAG_THRESHOLD_PX = 10;
 /** Desktop: gap below scaled card center (fraction of card height); 0 = flush to geometric bottom. */
 const CAPTION_GAP_CARD_FRACTION = 0;
-/** Desktop: negative = pull date/title closer to the card (px). */
-const CAPTION_DESKTOP_TOP_OFFSET_PX = -8;
-/** Estimated caption block height for padding (date + 2-line title + optional organizer); scales with desktop caption font. */
-const CAPTION_BLOCK_EST_PX = 150;
+/** Desktop: nudges caption block under the card bottom; keep high enough that the date line is not covered by the 3D cards. */
+const CAPTION_DESKTOP_TOP_OFFSET_PX = 2;
+/** Reserved space below bow-tie for captions (date + 2-line title + organizer). Fixed so title wrap does not change pad/scale. */
+const CAPTION_BLOCK_EST_PX = 176;
 const ARROW_BTN_H_SM_UP = 52; /* sm:h-[3.25rem] */
 const ARROW_BTN_H_BASE = 44; /* h-11 */
 /** Desktop: `pb-[10px]` + Book now row (`variant="desktop"` ≈ h-11) — seed caption `top` before ref measure */
@@ -378,7 +378,8 @@ export function HeroBowtieCarousel({
       const section = root.closest("section.home-hero-fold");
       if (!section) return;
       const cap = section.clientHeight;
-      const natural = root.scrollHeight;
+      /* offsetHeight ignores abs captions/arrows overflow — scrollHeight grew when title wrapped and rescale jerked the bow-tie */
+      const natural = root.offsetHeight;
       if (natural <= 0 || cap <= 64) return;
       const raw = (cap - 4) / natural;
       setShortWidePeekScale(Math.min(1, Math.max(0.66, raw)));
@@ -445,9 +446,8 @@ export function HeroBowtieCarousel({
     const capTopVp = cardBottom + gap + CAPTION_DESKTOP_TOP_OFFSET_PX;
     setCaptionTopPx(bookNowH + capTopVp);
 
-    const stackEl = heroDesktopCaptionStackRef.current;
-    const capBlock =
-      stackEl && stackEl.offsetHeight > 40 ? stackEl.offsetHeight + 12 : CAPTION_BLOCK_EST_PX;
+    /* Do not measure caption stack height: 2-line titles inflated padBottom and shifted the whole hero/slider. Organizer still nudges via heroTitleLineCount only. */
+    const capBlock = CAPTION_BLOCK_EST_PX + 12;
     const needBelowVp = n >= 2 ? Math.max(arrowBottom, capTopVp + capBlock) : capTopVp + capBlock;
     setCarouselPadBottom(Math.max(12, needBelowVp - h + 24));
   }, [dims.sh, dims.sw, n, isDesktopLg]);
@@ -457,11 +457,9 @@ export function HeroBowtieCarousel({
     const vp = viewportRef.current;
     const bookRow = bookNowRowAboveViewportRef.current;
     if (!vp) return;
-    const capStack = heroDesktopCaptionStackRef.current;
     const ro = new ResizeObserver(() => syncBelowViewportLayout());
     ro.observe(vp);
     if (bookRow) ro.observe(bookRow);
-    if (capStack) ro.observe(capStack);
     return () => ro.disconnect();
   }, [
     syncBelowViewportLayout,
@@ -892,18 +890,18 @@ export function HeroBowtieCarousel({
 
               <div
                 ref={heroDesktopCaptionStackRef}
-                className="pointer-events-none absolute left-0 right-0 z-[5] mx-auto max-w-2xl px-4 text-center text-[21.6px] sm:text-[24px] md:text-[26.4px]"
+                className="pointer-events-none absolute left-0 right-0 z-[16] mx-auto max-w-2xl px-4 text-center text-[21.6px] sm:text-[24px] md:text-[26.4px]"
                 style={{ top: captionTopPx }}
                 aria-live="polite"
               >
-                {/* Fixed-height date row so home-hero-fold / fusion edge does not jump when fields are empty */}
-                <div className="mb-1 flex min-h-[1.15em] items-end justify-center">
+                {/* Date: first line under the bow-tie art, above the title; min-h keeps layout stable if empty */}
+                <div className="mb-1 flex min-h-[1.2em] items-end justify-center">
                   {active.dateLine ? (
-                    <p className="font-sans text-[0.58em] font-medium leading-tight tracking-[0.04em] text-neutral-400">
+                    <p className="font-sans text-[0.5em] font-medium leading-tight tracking-[0.05em] text-zinc-700">
                       {active.dateLine}
                     </p>
                   ) : (
-                    <p className="invisible font-sans text-[0.58em] leading-tight" aria-hidden>
+                    <p className="invisible font-sans text-[0.5em] leading-tight" aria-hidden>
                       &nbsp;
                     </p>
                   )}
@@ -952,7 +950,7 @@ export function HeroBowtieCarousel({
                 <BowtieArrowButtons
                   onPrev={() => go(-1)}
                   onNext={() => go(1)}
-                  className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2"
+                  className="pointer-events-none absolute left-1/2 z-[32] -translate-x-1/2"
                   style={{
                     top: arrowBar.top,
                     width: arrowBar.width,
@@ -1063,7 +1061,7 @@ export function HeroBowtieCarousel({
                   {/* Fixed-height rows so hero fold + black→white fusion do not shift when title wraps or fields are empty */}
                   <div className="mb-1 flex min-h-[1.125rem] items-end justify-center sm:min-h-[1.3rem]">
                     {active.dateLine ? (
-                      <p className="font-sans text-[0.5em] font-medium leading-tight tracking-[0.04em] text-neutral-400">
+                      <p className="font-sans text-[0.5em] font-medium leading-tight tracking-[0.05em] text-zinc-700">
                         {active.dateLine}
                       </p>
                     ) : (
