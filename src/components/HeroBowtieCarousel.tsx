@@ -92,7 +92,14 @@ function BowtieArrowButtons({
 const HERO_RUST_ACCENT_GLOW = "hsla(6, 69%, 39%, 0.95)";
 
 /** Rotating conic-gradient border (padding-box fill + border-box sweep). `compact` = mobile hero chip; `desktop` = larger lg-only instance. */
-function HeroBookNowLink({ variant = "compact" }: { variant?: "compact" | "desktop" }) {
+function HeroBookNowLink({
+  variant = "compact",
+  tightDesktop,
+}: {
+  variant?: "compact" | "desktop";
+  /** ~1536×730 band only: slightly smaller chip vs default desktop */
+  tightDesktop?: boolean;
+}) {
   const ref = useRef<HTMLAnchorElement>(null);
   const angleRef = useRef(0);
   const rafRef = useRef(0);
@@ -130,7 +137,9 @@ function HeroBookNowLink({ variant = "compact" }: { variant?: "compact" | "deskt
         "text-white/[0.92] transition-[color,filter] duration-200 hover:brightness-110 hover:text-white",
         "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/50",
         variant === "desktop"
-          ? "h-11 min-h-11 max-h-11 px-8 text-[13px] font-semibold tracking-[0.12em] shadow-[0_0_22px_rgba(255,255,255,0.09)] backdrop-blur-[12px]"
+          ? tightDesktop
+            ? "h-10 min-h-10 max-h-10 px-7 text-[12px] font-semibold tracking-[0.11em] shadow-[0_0_18px_rgba(255,255,255,0.08)] backdrop-blur-[12px]"
+            : "h-11 min-h-11 max-h-11 px-8 text-[13px] font-semibold tracking-[0.12em] shadow-[0_0_22px_rgba(255,255,255,0.09)] backdrop-blur-[12px]"
           : cn(
               "h-[0.5cm] max-h-[0.5cm] min-h-[0.5cm] px-[0.42rem] text-[8px] font-medium tracking-[0.14em] shadow-[0_0_14px_rgba(255,255,255,0.06)] backdrop-blur-[8px]",
               "sm:px-3 sm:tracking-[0.16em]"
@@ -189,6 +198,11 @@ const ARROW_BTN_H_BASE = 44; /* h-11 */
 const BOOK_NOW_ABOVE_VIEWPORT_FALLBACK_PX = 56;
 /** ~1536×730 only (`nudgeDesktopHeroStack1536x730`): slight scale-up for Book now → organizer block. */
 const DESKTOP_1536x730_HERO_SCALE = 1.055;
+/** ~1500–1599 × 700–760 monitor band: clamp wrapper scale vs fit pipeline (prevents tiny + huge hero). */
+const MONITOR_1521_MIN_VISUAL_SCALE = 0.62;
+const MONITOR_1521_MAX_VISUAL_SCALE = 0.65;
+/** ~1880–1930 × 920–970: cap wrapper scale so HERO_GROW boost does not oversize the fold */
+const MONITOR_1905_MAX_VISUAL_SCALE = 0.78;
 
 /** First centered slide: for even n, lower middle; for odd n, true center. */
 function initialCenteredIndex(slideCount: number): number {
@@ -230,6 +244,14 @@ interface HeroBowtieCarouselProps {
    * Tight ~1536×826 only: shift whole desktop hero stack slightly up toward nav (see Home.tsx).
    */
   nudgeDesktopHeroStack1536x826Up?: boolean;
+  /**
+   * Tight ~1521×730 monitor band: clamp visual scale vs fit pipeline (`desktopHeroVisualScalePreBand`) without touching other desktop presets.
+   */
+  monitorGrow1521x730Layout?: boolean;
+  /**
+   * ~1905×945-class band: cap `desktopHeroVisualScale` (see Home.tsx `shouldShrink1905x945HeroLayout`).
+   */
+  shrink1905x945HeroLayout?: boolean;
 }
 
 export function HeroBowtieCarousel({
@@ -239,6 +261,8 @@ export function HeroBowtieCarousel({
   compact12InchHeroLayout = false,
   nudgeDesktopHeroStack1536x730 = false,
   nudgeDesktopHeroStack1536x826Up = false,
+  monitorGrow1521x730Layout = false,
+  shrink1905x945HeroLayout = false,
 }: HeroBowtieCarouselProps) {
   const navigate = useNavigate();
   const rawId = useId().replace(/:/g, "");
@@ -409,6 +433,7 @@ export function HeroBowtieCarousel({
     };
   }, [
     shortWidePeekLayout,
+    monitorGrow1521x730Layout,
     compact12InchHeroLayout,
     nudgeDesktopHeroStack1536x730,
     nudgeDesktopHeroStack1536x826Up,
@@ -713,17 +738,30 @@ export function HeroBowtieCarousel({
   const largeScreenScaleBoost = 1 + (HERO_GROW_MAX_SCALE - 1) * wideGrowProgress;
   const baseDesktopScale = meetsMonitorThreshold ? Math.max(1, combinedDesktopScale) : combinedDesktopScale;
   const grownDesktopScale = isDesktopLg ? baseDesktopScale * largeScreenScaleBoost : combinedDesktopScale;
-  const desktopHeroVisualScale =
+  const desktopHeroVisualScalePreBand =
     isDesktopLg && nudgeDesktopHeroStack1536x730
       ? grownDesktopScale * DESKTOP_1536x730_HERO_SCALE
       : grownDesktopScale;
+  const desktopHeroVisualScale =
+    isDesktopLg && monitorGrow1521x730Layout
+      ? Math.min(
+          MONITOR_1521_MAX_VISUAL_SCALE,
+          Math.max(MONITOR_1521_MIN_VISUAL_SCALE, desktopHeroVisualScalePreBand)
+        )
+      : isDesktopLg && shrink1905x945HeroLayout
+        ? Math.min(MONITOR_1905_MAX_VISUAL_SCALE, desktopHeroVisualScalePreBand)
+        : desktopHeroVisualScalePreBand;
   const applyDesktopHeroTransform =
     isDesktopLg && (desktopHeroVisualScale < 0.999 || desktopHeroVisualScale > 1.001);
 
   return (
     <div
       ref={rootColumnRef}
-      className={cn("w-full", compact12InchHeroLayout && "lg:-mt-[1rem]")}
+      className={cn(
+        "w-full",
+        compact12InchHeroLayout && "lg:-mt-[1rem]",
+        nudgeDesktopHeroStack1536x730 && "lg:-mt-[0.5rem]"
+      )}
     >
       {/* Residual rhythm below nav; reduced on lg+ so hero (Book now → captions) sits closer to nav */}
       <h2
@@ -734,7 +772,9 @@ export function HeroBowtieCarousel({
             ? "lg:mt-[0.12rem] lg:mb-[0.62rem]"
             : nudgeDesktopHeroStack1536x826Up
               ? "lg:mt-0 lg:mb-[0.72rem]"
-              : "lg:mt-[0.58rem] lg:mb-[1.05rem]"
+              : nudgeDesktopHeroStack1536x730
+                ? "lg:mt-0 lg:mb-[0.98rem]"
+                : "lg:mt-[0.58rem] lg:mb-[1.05rem]"
         )}
         style={{
           fontSize: "clamp(1.35rem, 5vw, 2.25rem)",
@@ -780,6 +820,7 @@ export function HeroBowtieCarousel({
               ref={heroDesktopBannerBlockRef}
               className={cn(
                 "hero-desktop-banner-block relative z-[2] w-full",
+                monitorGrow1521x730Layout && "lg:-mt-[5px]",
                 /* ~1536×730 only: push Book now → organizer block much lower toward fusion (Home detector). */
                 nudgeDesktopHeroStack1536x730 && "lg:mt-[5.35rem]",
                 /* ~1536×826-class: whole stack higher so organizer clears fusion (wider viewport match in Home). */
@@ -787,7 +828,7 @@ export function HeroBowtieCarousel({
               )}
             >
           <div ref={bookNowRowAboveViewportRef} className="flex justify-center pb-[10px]">
-            <HeroBookNowLink variant="desktop" />
+            <HeroBookNowLink variant="desktop" tightDesktop={nudgeDesktopHeroStack1536x730} />
           </div>
           <div
             ref={viewportRef}
@@ -915,7 +956,11 @@ export function HeroBowtieCarousel({
 
               <div
                 ref={heroDesktopCaptionStackRef}
-                className="pointer-events-none absolute left-0 right-0 z-[16] mx-auto max-w-2xl px-4 text-center text-[21.6px] sm:text-[24px] md:text-[26.4px]"
+                className={cn(
+                  "pointer-events-none absolute left-0 right-0 z-[16] mx-auto max-w-2xl px-4 text-center text-[21.6px] sm:text-[24px] md:text-[26.4px]",
+                  /* ~1536×730 band: date / title / organizer scale via root em (see Home detector) */
+                  nudgeDesktopHeroStack1536x730 && "lg:text-[23.4px]"
+                )}
                 style={{ top: captionTopPx }}
                 aria-live="polite"
               >

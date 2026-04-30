@@ -104,6 +104,15 @@ function shouldCompact12InchHeroLayout(innerW: number, innerH: number) {
   return innerW >= 1024 && innerW <= 1512 && innerH >= 620 && innerH <= 900;
 }
 
+/** Tight desktop monitor band (~1521×730): allow controlled hero growth without affecting laptop/tall desktop presets. */
+function shouldMonitorGrow1521x730Layout(innerW: number, innerH: number) {
+  return innerW >= 1500 && innerW <= 1599 && innerH >= 700 && innerH <= 760;
+}
+
+function shouldShrink1905x945HeroLayout(innerW: number, innerH: number) {
+  return innerW >= 1880 && innerW <= 1930 && innerH >= 920 && innerH <= 970;
+}
+
 export default function Home() {
   const { pathname } = useLocation();
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
@@ -112,6 +121,8 @@ export default function Home() {
   const [hero1536x730StackNudge, setHero1536x730StackNudge] = useState(false);
   const [hero1536x826StackUp, setHero1536x826StackUp] = useState(false);
   const [heroCompact12Inch, setHeroCompact12Inch] = useState(false);
+  const [hero1521x730MonitorGrow, setHero1521x730MonitorGrow] = useState(false);
+  const [hero1905x945Shrink, setHero1905x945Shrink] = useState(false);
   const heroRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -123,6 +134,8 @@ export default function Home() {
       setHero1536x730StackNudge(shouldNudgeHeroStack1536x730(w, h));
       setHero1536x826StackUp(shouldNudgeHeroStack1536x826Up(w, h));
       setHeroCompact12Inch(shouldCompact12InchHeroLayout(w, h));
+      setHero1521x730MonitorGrow(shouldMonitorGrow1521x730Layout(w, h));
+      setHero1905x945Shrink(shouldShrink1905x945HeroLayout(w, h));
     };
     sync();
     window.addEventListener("resize", sync);
@@ -205,8 +218,13 @@ export default function Home() {
             ? "lg:pt-[0.5rem]"
             : hero1536x826StackUp
               ? "lg:pt-[0.58rem]"
-              : "lg:pt-[1.28rem]"
-        } ${heroRelaxedFoldMax ? "home-hero-fold--relaxed-short-wide-max" : ""}`}
+              : /* ~1536×730 band only (`shouldNudgeHeroStack1536x730`): tuck fold closer to nav */
+                hero1536x730StackNudge
+                ? "lg:pt-[0.125rem]"
+                : "lg:pt-[1.28rem]"
+        } ${heroRelaxedFoldMax ? "home-hero-fold--relaxed-short-wide-max" : ""} ${
+          hero1521x730MonitorGrow ? "home-hero-fold--monitor-grow-1521" : ""
+        }`}
       >
         {/* Scoped to hero fold so mobile slide transforms don’t parallax against a root-tall svh layer (see index.css .hero-sun-backdrop). */}
         <div className="hero-sun-backdrop pointer-events-none absolute inset-0 z-0" aria-hidden>
@@ -220,6 +238,8 @@ export default function Home() {
             compact12InchHeroLayout={heroCompact12Inch}
             nudgeDesktopHeroStack1536x730={hero1536x730StackNudge}
             nudgeDesktopHeroStack1536x826Up={hero1536x826StackUp}
+            monitorGrow1521x730Layout={hero1521x730MonitorGrow}
+            shrink1905x945HeroLayout={hero1905x945Shrink}
           />
         </div>
       </section>

@@ -379,6 +379,12 @@
   }
 }
 
+@media (min-width: 1500px) and (max-width: 1599px) and (min-height: 700px) and (max-height: 760px) {
+  .home-hero-fold.home-hero-fold--monitor-grow-1521 {
+    max-height: calc(100svh - 4.5rem);
+  }
+}
+
 /*
  * Hero → upcoming events: frosted blur above sun/backdrop only, color fusion on top — both z-1 under hero banner (z-2).
  * Placement matches ::after strip (same box).
