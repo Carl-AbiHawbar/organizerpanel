@@ -113,6 +113,10 @@ function shouldShrink1905x945HeroLayout(innerW: number, innerH: number) {
   return innerW >= 1880 && innerW <= 1930 && innerH >= 920 && innerH <= 970;
 }
 
+function shouldShrink1351x633HeroLayout(innerW: number, innerH: number) {
+  return innerW >= 1320 && innerW <= 1380 && innerH >= 610 && innerH <= 660;
+}
+
 export default function Home() {
   const { pathname } = useLocation();
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
@@ -123,6 +127,7 @@ export default function Home() {
   const [heroCompact12Inch, setHeroCompact12Inch] = useState(false);
   const [hero1521x730MonitorGrow, setHero1521x730MonitorGrow] = useState(false);
   const [hero1905x945Shrink, setHero1905x945Shrink] = useState(false);
+  const [hero1351x633Shrink, setHero1351x633Shrink] = useState(false);
   const heroRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -136,6 +141,7 @@ export default function Home() {
       setHeroCompact12Inch(shouldCompact12InchHeroLayout(w, h));
       setHero1521x730MonitorGrow(shouldMonitorGrow1521x730Layout(w, h));
       setHero1905x945Shrink(shouldShrink1905x945HeroLayout(w, h));
+      setHero1351x633Shrink(shouldShrink1351x633HeroLayout(w, h));
     };
     sync();
     window.addEventListener("resize", sync);
@@ -213,7 +219,7 @@ export default function Home() {
       {/* Pulled up toward nav (Book now → organizer block); see hero spacer in HeroBowtieCarousel */}
       <section
         ref={heroRef}
-        className={`home-hero-fold relative z-[1] isolate overflow-x-hidden bg-black pt-[2.45rem] pb-[calc(1.2rem+14px)] sm:pb-[calc(2.1rem+14px)] lg:pb-[calc(1.68rem+14px)] ${
+        className={`home-hero-fold relative z-[1] isolate overflow-x-hidden bg-black pt-[2.45rem] max-lg:pb-[calc(0.75rem+10px)] lg:pb-[calc(1.68rem+14px)] ${
           heroCompact12Inch
             ? "lg:pt-[0.5rem]"
             : hero1536x826StackUp
@@ -240,6 +246,7 @@ export default function Home() {
             nudgeDesktopHeroStack1536x826Up={hero1536x826StackUp}
             monitorGrow1521x730Layout={hero1521x730MonitorGrow}
             shrink1905x945HeroLayout={hero1905x945Shrink}
+            shrink1351x633HeroLayout={hero1351x633Shrink}
           />
         </div>
       </section>
@@ -259,7 +266,9 @@ export default function Home() {
       >
         <ScrollReveal
           className={
-            hero1536x730StackNudge ? "pt-5 pb-12 sm:pt-6 sm:pb-12 lg:pt-4 lg:pb-12" : "py-12"
+            hero1536x730StackNudge
+              ? "pt-5 pb-12 sm:pt-6 sm:pb-12 lg:pt-4 lg:pb-12"
+              : "py-12 max-lg:py-8"
           }
           threshold={0}
         >

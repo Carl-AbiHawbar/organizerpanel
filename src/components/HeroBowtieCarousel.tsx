@@ -5,7 +5,7 @@
  * Mobile (`<lg`): horizontal slider (gradient frame, dots, swipe) — no 3D bow-tie viewport.
  */
 import { useState, useEffect, useLayoutEffect, useRef, useId, useCallback } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Link } from "@/components/RouterLink";
 import { OptimizedImg } from "@/components/OptimizedImg";
@@ -26,22 +26,40 @@ const heroFuturisticArrowBtnClass = cn(
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsla(18,88%,54%,0.55)] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
 );
 
+/** Mobile hero footer arrows only — warm creamy fill (desktop keeps `heroFuturisticArrowBtnClass`). */
+const heroMobileCreamArrowBtnClass = cn(
+  "group pointer-events-auto relative flex h-11 w-11 shrink-0 sm:h-[3.25rem] sm:w-[3.25rem] items-center justify-center",
+  "rounded-[10px] border border-[hsla(35,24%,84%,0.9)]",
+  "bg-[linear-gradient(155deg,hsl(42,48%,98.5%)_0%,hsl(38,34%,96%)_42%,hsl(34,28%,92%)_100%)]",
+  "shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(60,48,36,0.07),0_8px_26px_-10px_rgba(0,0,0,0.2)]",
+  "backdrop-blur-[8px] backdrop-saturate-150",
+  "transition-all duration-300 ease-out",
+  "hover:border-[hsla(22,62%,58%,0.5)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_0_30px_-6px_rgba(234,110,52,0.38),0_10px_34px_-14px_rgba(0,0,0,0.22)]",
+  "hover:bg-[linear-gradient(155deg,hsl(40,44%,99%)_0%,hsl(36,36%,97%)_48%,hsl(32,30%,93.5%)_100%)]",
+  "active:scale-[0.96]",
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsla(18,78%,48%,0.45)] focus-visible:ring-offset-2 focus-visible:ring-offset-[hsl(38,34%,96%)]"
+);
+
 const heroFuturisticArrowInnerFrameClass =
   "pointer-events-none absolute inset-[3px] rounded-[7px] border border-white/[0.06] opacity-70 transition-opacity duration-300 group-hover:opacity-100 group-hover:border-[hsla(24,82%,58%,0.38)]";
+
+const heroMobileCreamArrowInnerFrameClass =
+  "pointer-events-none absolute inset-[3px] rounded-[7px] border border-zinc-800/[0.08] opacity-80 transition-opacity duration-300 group-hover:opacity-100 group-hover:border-[hsla(24,55%,42%,0.32)]";
 
 /** Subtle AA2C1F bloom only — avoid light/white rims on bold caps */
 const heroOrganizerInnerGlowClass =
   "[text-shadow:0_0_2px_rgba(170,44,31,0.36),0_0_6px_rgba(170,44,31,0.24),0_0_12px_rgba(198,72,58,0.18)]";
 
-/** Angular double-stroke chevrons for hero nav (HUD-style). */
-function HeroFuturisticArrowIcon({ direction }: { direction: "prev" | "next" }) {
+/** Angular double-stroke chevrons for hero nav (HUD-style). `onLight` = creamy arrow chip (mobile). */
+function HeroFuturisticArrowIcon({ direction, onLight }: { direction: "prev" | "next"; onLight?: boolean }) {
   return (
     <svg
       viewBox="0 0 24 24"
       className={cn(
         "h-[22px] w-[22px] sm:h-6 sm:w-6 transition-[color,filter] duration-300",
-        "text-white/90 group-hover:text-white",
-        "group-hover:drop-shadow-[0_0_12px_rgba(234,100,48,0.55)]"
+        onLight
+          ? "text-zinc-800/90 group-hover:text-zinc-950 group-hover:drop-shadow-[0_0_10px_rgba(234,100,48,0.28)]"
+          : "text-white/90 group-hover:text-white group-hover:drop-shadow-[0_0_12px_rgba(234,100,48,0.55)]"
       )}
       fill="none"
       aria-hidden
@@ -52,11 +70,19 @@ function HeroFuturisticArrowIcon({ direction }: { direction: "prev" | "next" }) 
         strokeLinejoin="round"
         transform={direction === "next" ? "scale(-1,1) translate(-24,0)" : undefined}
       >
-        <path d="M15 5 L8 12 L15 19" strokeWidth="1.5" className="text-white" />
+        <path
+          d="M15 5 L8 12 L15 19"
+          strokeWidth="1.5"
+          className={onLight ? "text-zinc-800" : "text-white"}
+        />
         <path
           d="M18.5 7.5 L13.5 12 L18.5 16.5"
           strokeWidth="1"
-          className="text-[hsla(20,82%,58%,0.72)] group-hover:text-[hsla(28,90%,64%,0.95)]"
+          className={
+            onLight
+              ? "text-[hsla(18,58%,36%,0.82)] group-hover:text-[hsla(22,72%,38%,0.95)]"
+              : "text-[hsla(20,82%,58%,0.72)] group-hover:text-[hsla(28,90%,64%,0.95)]"
+          }
         />
       </g>
     </svg>
@@ -68,22 +94,43 @@ function BowtieArrowButtons({
   onNext,
   className,
   style,
+  center,
 }: {
   onPrev: () => void;
   onNext: () => void;
   className?: string;
   style?: CSSProperties;
+  /** When set (mobile hero), renders prev | center | next with the chip visually centered. */
+  center?: ReactNode;
 }) {
+  const cream = center != null;
+  const arrowBtnClass = cream ? heroMobileCreamArrowBtnClass : heroFuturisticArrowBtnClass;
+  const innerFrameClass = cream ? heroMobileCreamArrowInnerFrameClass : heroFuturisticArrowInnerFrameClass;
+  const prevBtn = (
+    <button type="button" onClick={onPrev} className={arrowBtnClass} aria-label="Previous slide">
+      <span className={innerFrameClass} aria-hidden />
+      <HeroFuturisticArrowIcon direction="prev" onLight={cream} />
+    </button>
+  );
+  const nextBtn = (
+    <button type="button" onClick={onNext} className={arrowBtnClass} aria-label="Next slide">
+      <span className={innerFrameClass} aria-hidden />
+      <HeroFuturisticArrowIcon direction="next" onLight={cream} />
+    </button>
+  );
+  if (center != null) {
+    return (
+      <div className={cn("flex w-full items-center gap-1.5 sm:gap-2", className)} style={style}>
+        <div className="flex min-w-0 flex-1 justify-start">{prevBtn}</div>
+        <div className="pointer-events-auto flex shrink-0 justify-center px-0.5">{center}</div>
+        <div className="flex min-w-0 flex-1 justify-end">{nextBtn}</div>
+      </div>
+    );
+  }
   return (
     <div className={cn("flex justify-between gap-2", className)} style={style}>
-      <button type="button" onClick={onPrev} className={heroFuturisticArrowBtnClass} aria-label="Previous slide">
-        <span className={heroFuturisticArrowInnerFrameClass} aria-hidden />
-        <HeroFuturisticArrowIcon direction="prev" />
-      </button>
-      <button type="button" onClick={onNext} className={heroFuturisticArrowBtnClass} aria-label="Next slide">
-        <span className={heroFuturisticArrowInnerFrameClass} aria-hidden />
-        <HeroFuturisticArrowIcon direction="next" />
-      </button>
+      {prevBtn}
+      {nextBtn}
     </div>
   );
 }
@@ -95,10 +142,13 @@ const HERO_RUST_ACCENT_GLOW = "hsla(6, 69%, 39%, 0.95)";
 function HeroBookNowLink({
   variant = "compact",
   tightDesktop,
+  chipScale = "default",
 }: {
   variant?: "compact" | "desktop";
   /** ~1536×730 band only: slightly smaller chip vs default desktop */
   tightDesktop?: boolean;
+  /** Mobile only: slightly larger compact chip between arrows (same look, no desktop change). */
+  chipScale?: "default" | "footer";
 }) {
   const ref = useRef<HTMLAnchorElement>(null);
   const angleRef = useRef(0);
@@ -140,10 +190,15 @@ function HeroBookNowLink({
           ? tightDesktop
             ? "h-10 min-h-10 max-h-10 px-7 text-[12px] font-semibold tracking-[0.11em] shadow-[0_0_18px_rgba(255,255,255,0.08)] backdrop-blur-[12px]"
             : "h-11 min-h-11 max-h-11 px-8 text-[13px] font-semibold tracking-[0.12em] shadow-[0_0_22px_rgba(255,255,255,0.09)] backdrop-blur-[12px]"
-          : cn(
-              "h-[0.5cm] max-h-[0.5cm] min-h-[0.5cm] px-[0.42rem] text-[8px] font-medium tracking-[0.14em] shadow-[0_0_14px_rgba(255,255,255,0.06)] backdrop-blur-[8px]",
-              "sm:px-3 sm:tracking-[0.16em]"
-            )
+          : chipScale === "footer"
+            ? cn(
+                "h-6 min-h-6 max-h-6 px-2.5 text-[9px] font-medium tracking-[0.14em] shadow-[0_0_16px_rgba(255,255,255,0.07)] backdrop-blur-[8px]",
+                "sm:h-[1.65rem] sm:min-h-[1.65rem] sm:max-h-[1.65rem] sm:px-3.5 sm:text-[10px] sm:tracking-[0.15em]"
+              )
+            : cn(
+                "h-[0.5cm] max-h-[0.5cm] min-h-[0.5cm] px-[0.42rem] text-[8px] font-medium tracking-[0.14em] shadow-[0_0_14px_rgba(255,255,255,0.06)] backdrop-blur-[8px]",
+                "sm:px-3 sm:tracking-[0.16em]"
+              )
       )}
       style={bookNowStyle}
     >
@@ -203,6 +258,8 @@ const MONITOR_1521_MIN_VISUAL_SCALE = 0.62;
 const MONITOR_1521_MAX_VISUAL_SCALE = 0.65;
 /** ~1880–1930 × 920–970: cap wrapper scale so HERO_GROW boost does not oversize the fold */
 const MONITOR_1905_MAX_VISUAL_SCALE = 0.58;
+/** ~1320–1380 × 610–660: cap wrapper scale for short fold + mid-width laptops (see Home.tsx) */
+const MONITOR_1351_MAX_VISUAL_SCALE = 0.5;
 
 /** First centered slide: for even n, lower middle; for odd n, true center. */
 function initialCenteredIndex(slideCount: number): number {
@@ -252,6 +309,10 @@ interface HeroBowtieCarouselProps {
    * ~1905×945-class band: cap `desktopHeroVisualScale` (see Home.tsx `shouldShrink1905x945HeroLayout`).
    */
   shrink1905x945HeroLayout?: boolean;
+  /**
+   * ~1351×633-class band: cap `desktopHeroVisualScale` (see Home.tsx `shouldShrink1351x633HeroLayout`).
+   */
+  shrink1351x633HeroLayout?: boolean;
 }
 
 export function HeroBowtieCarousel({
@@ -263,6 +324,7 @@ export function HeroBowtieCarousel({
   nudgeDesktopHeroStack1536x826Up = false,
   monitorGrow1521x730Layout = false,
   shrink1905x945HeroLayout = false,
+  shrink1351x633HeroLayout = false,
 }: HeroBowtieCarouselProps) {
   const navigate = useNavigate();
   const rawId = useId().replace(/:/g, "");
@@ -296,15 +358,12 @@ export function HeroBowtieCarousel({
   const rootColumnRef = useRef<HTMLDivElement>(null);
   /** Single wrapper: Book now → bow-tie → captions (date/title/organizer) → arrows — adjust position/size here on desktop */
   const heroDesktopBannerBlockRef = useRef<HTMLDivElement>(null);
-  /** Same idea on mobile: Book now → slider → dots → text through organizer (+ arrows in flow) */
+  /** Mobile stack: slider card (Book now between arrows in footer when 2+ slides) → dots */
   const heroMobileBannerBlockRef = useRef<HTMLDivElement>(null);
   /** Desktop: row above bow-tie viewport (Book now); caption/arrows are absolute to the same parent, so `top` must include this height */
   const bookNowRowAboveViewportRef = useRef<HTMLDivElement>(null);
-  const desktopHeroTitleRef = useRef<HTMLParagraphElement>(null);
-  const mobileHeroTitleRef = useRef<HTMLParagraphElement>(null);
   /** Desktop absolute caption column (date + title + organizer) — measured for below-viewport padding. */
   const heroDesktopCaptionStackRef = useRef<HTMLDivElement>(null);
-  const [heroTitleLineCount, setHeroTitleLineCount] = useState<1 | 2>(1);
   /** Bar under the center card: left/right arrows sit at its bottom corners (outside clip-path). */
   const [arrowBar, setArrowBar] = useState<{ top: number; width: number } | null>(null);
   /** Absolute `top` (px) for banner caption block on desktop (see syncBelowViewportLayout). */
@@ -334,35 +393,6 @@ export function HeroBowtieCarousel({
   }, [n]);
 
   const active = slides[index % n] ?? slides[0];
-
-  const measureHeroTitleLines = useCallback(() => {
-    const el = isDesktopLg ? desktopHeroTitleRef.current : mobileHeroTitleRef.current;
-    if (!el) return;
-    const style = window.getComputedStyle(el);
-    const lhRaw = style.lineHeight;
-    let lineHeight: number;
-    if (lhRaw === "normal") {
-      const fs = parseFloat(style.fontSize);
-      lineHeight = Number.isFinite(fs) && fs > 0 ? fs * 1.35 : el.clientHeight || 1;
-    } else {
-      const parsed = parseFloat(lhRaw);
-      lineHeight = Number.isFinite(parsed) && parsed > 0 ? parsed : el.clientHeight || 1;
-    }
-    if (lineHeight <= 0) return;
-    setHeroTitleLineCount(el.scrollHeight / lineHeight > 1.35 ? 2 : 1);
-  }, [isDesktopLg]);
-
-  useLayoutEffect(() => {
-    measureHeroTitleLines();
-  }, [measureHeroTitleLines, active.title, active.id, index, isDesktopLg]);
-
-  useLayoutEffect(() => {
-    const el = isDesktopLg ? desktopHeroTitleRef.current : mobileHeroTitleRef.current;
-    if (!el) return undefined;
-    const ro = new ResizeObserver(() => measureHeroTitleLines());
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [isDesktopLg, measureHeroTitleLines, active.title, active.id, index]);
 
   const updateDims = useCallback(() => {
     const vp = viewportRef.current;
@@ -483,7 +513,7 @@ export function HeroBowtieCarousel({
     const capTopVp = cardBottom + gap + CAPTION_DESKTOP_TOP_OFFSET_PX;
     setCaptionTopPx(bookNowH + capTopVp);
 
-    /* Do not measure caption stack height: 2-line titles inflated padBottom and shifted the whole hero/slider. Organizer still nudges via heroTitleLineCount only. */
+    /* Do not measure caption stack height: 2-line titles inflated padBottom and shifted the whole hero/slider. */
     const capBlock = CAPTION_BLOCK_EST_PX + 12;
     const needBelowVp = n >= 2 ? Math.max(arrowBottom, capTopVp + capBlock) : capTopVp + capBlock;
     setCarouselPadBottom(Math.max(12, needBelowVp - h + 24));
@@ -750,7 +780,9 @@ export function HeroBowtieCarousel({
         )
       : isDesktopLg && shrink1905x945HeroLayout
         ? Math.min(MONITOR_1905_MAX_VISUAL_SCALE, desktopHeroVisualScalePreBand)
-        : desktopHeroVisualScalePreBand;
+        : isDesktopLg && shrink1351x633HeroLayout
+          ? Math.min(MONITOR_1351_MAX_VISUAL_SCALE, desktopHeroVisualScalePreBand)
+          : desktopHeroVisualScalePreBand;
   const applyDesktopHeroTransform =
     isDesktopLg && (desktopHeroVisualScale < 0.999 || desktopHeroVisualScale > 1.001);
 
@@ -986,30 +1018,22 @@ export function HeroBowtieCarousel({
                         "radial-gradient(ellipse 55% 50% at 50% 46%, hsla(28, 100%, 58%, 1) 0%, hsla(20, 95%, 48%, 0.4) 38%, hsla(20, 90%, 40%, 0.12) 58%, transparent 72%)",
                     }}
                   />
-                  <p
-                    ref={desktopHeroTitleRef}
-                    className="relative z-[1] min-h-[1.3em] font-heading bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-[1em] leading-snug text-transparent line-clamp-2"
-                  >
-                    {active.title}
+                  <p className="relative z-[1] mx-auto min-h-[1.3em] max-w-full font-heading text-[1em] leading-snug line-clamp-2 text-center">
+                    <span className="bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-transparent">
+                      {active.title}
+                    </span>
                   </p>
-                </div>
-                <div
-                  className={cn(
-                    "flex min-h-[1.35em] items-start justify-center",
-                    heroTitleLineCount === 2 ? "mt-2.5 sm:mt-3" : "mt-0.5 sm:mt-1"
-                  )}
-                >
                   {active.organizerName ? (
                     <p
                       className={cn(
-                        "font-heading text-[0.74em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[#AA2C1F] line-clamp-1",
+                        "relative z-[1] mx-auto mt-0.5 max-w-full text-center font-heading text-[0.74em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[#AA2C1F] line-clamp-1",
                         heroOrganizerInnerGlowClass
                       )}
                     >
                       {active.organizerName}
                     </p>
                   ) : (
-                    <p className="invisible font-heading text-[0.74em] leading-tight" aria-hidden>
+                    <p className="invisible relative z-[1] mx-auto mt-0.5 font-heading text-[0.74em] leading-tight" aria-hidden>
                       &nbsp;
                     </p>
                   )}
@@ -1035,9 +1059,6 @@ export function HeroBowtieCarousel({
                 ref={heroMobileBannerBlockRef}
                 className="hero-mobile-banner-block relative z-[2] w-full"
               >
-              <div className="flex justify-center pb-[10px]">
-                <HeroBookNowLink />
-              </div>
               <div className="relative mx-auto max-w-[min(100%,380px)]">
                 <div
                   className="pointer-events-none absolute -inset-[2px] rounded-[1.2rem] opacity-90"
@@ -1047,63 +1068,155 @@ export function HeroBowtieCarousel({
                   }}
                   aria-hidden
                 />
-                <div className="relative overflow-hidden rounded-2xl border border-white/[0.15] bg-zinc-950/80 shadow-[0_0_50px_-18px_rgba(234,92,48,0.5),inset_0_1px_0_rgba(255,255,255,0.07)]">
+                <div className="relative flex h-[min(372px,48dvh)] max-h-[min(372px,48dvh)] min-h-[268px] flex-col overflow-hidden rounded-2xl border border-white/[0.15] bg-zinc-950/80 shadow-[0_0_50px_-18px_rgba(234,92,48,0.5),inset_0_1px_0_rgba(255,255,255,0.07)]">
                   <div
-                    className="overflow-hidden rounded-2xl"
+                    className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-2xl"
                     onTouchStart={handleHeroMobileTouchStart}
                     onTouchMove={handleHeroMobileTouchMove}
                     onTouchEnd={handleHeroMobileTouchEnd}
                     style={{ touchAction: "pan-y" }}
                   >
                     <div
-                      className="flex w-full"
+                      className="flex h-full min-h-0"
                       style={{
-                        transform: `translate3d(-${index * 100}%,0,0)`,
+                        width: `${n * 100}%`,
+                        transform: `translate3d(-${index * (100 / n)}%, 0, 0)`,
                         transition: `transform 500ms ${HERO_SLIDE_EASE}`,
                       }}
                     >
                       {slides.map((slide, i) => (
-                        <div key={slide.id} className="min-w-full shrink-0 grow-0">
-                          <div className="relative aspect-[3/4] max-h-[min(420px,54dvh)] w-full bg-black">
-                            <OptimizedImg
-                              src={slide.image}
-                              alt={slide.title}
-                              className="absolute inset-0 h-full w-full object-cover"
-                              draggable={false}
-                              priority={i === index}
-                              loading={i === index ? "eager" : "lazy"}
-                              fetchPriority={i === index ? "high" : "low"}
-                              decoding="async"
-                              onError={(ev) => {
-                                if (slide.image?.startsWith("/media/hero-banners/")) {
-                                  ev.currentTarget.src = fallbackImage;
-                                  ev.currentTarget.onerror = null;
-                                }
-                              }}
-                            />
-                            <div
-                              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-black/30"
-                              aria-hidden
-                            />
-                            <div
-                              className="pointer-events-none absolute inset-0 opacity-[0.06] mix-blend-overlay"
-                              style={{
-                                backgroundImage:
-                                  "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,0.4) 2px, rgba(255,255,255,0.4) 3px)",
-                              }}
-                              aria-hidden
-                            />
-                          </div>
+                        <div
+                          key={slide.id}
+                          className="h-full min-h-0 shrink-0 grow-0"
+                          style={{ width: `${100 / n}%`, flex: `0 0 ${100 / n}%` }}
+                        >
+                          <Link to={`/events/${slide.id}`} className="block h-full min-h-0">
+                            {/* Mobile card: image only in top band; solid black panel for copy (matches design ref). */}
+                            <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-black">
+                              <div className="relative h-[56%] min-h-[168px] w-full shrink-0 overflow-hidden rounded-t-2xl bg-black">
+                                <OptimizedImg
+                                  src={slide.image}
+                                  alt={slide.title}
+                                  className="h-full w-full object-cover object-center"
+                                  draggable={false}
+                                  priority={i === index}
+                                  loading={i === index ? "eager" : "lazy"}
+                                  fetchPriority={i === index ? "high" : "low"}
+                                  decoding="async"
+                                  onError={(ev) => {
+                                    if (slide.image?.startsWith("/media/hero-banners/")) {
+                                      ev.currentTarget.src = fallbackImage;
+                                      ev.currentTarget.onerror = null;
+                                    }
+                                  }}
+                                />
+                                <div
+                                  className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/15 via-transparent to-black/40"
+                                  aria-hidden
+                                />
+                                <div
+                                  className="pointer-events-none absolute inset-0 opacity-[0.05] mix-blend-overlay"
+                                  style={{
+                                    backgroundImage:
+                                      "repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255,255,255,0.4) 2px, rgba(255,255,255,0.4) 3px)",
+                                  }}
+                                  aria-hidden
+                                />
+                              </div>
+                              <div className="relative flex min-h-0 flex-1 flex-col justify-start bg-black px-4 pb-4 pt-3 text-left">
+                                {/* Non-desktop hero card: rust-neon sun behind copy (matches desktop caption treatment, softer in-card) */}
+                                <span
+                                  aria-hidden
+                                  className="pointer-events-none absolute left-1/2 top-[42%] z-0 aspect-[2.1/1] w-[min(92%,16rem)] max-h-[9.5rem] -translate-x-1/2 -translate-y-1/2 opacity-[0.42] blur-[34px]"
+                                  style={{
+                                    background:
+                                      "radial-gradient(ellipse 55% 50% at 50% 46%, hsla(28, 100%, 58%, 1) 0%, hsla(20, 95%, 48%, 0.4) 38%, hsla(20, 90%, 40%, 0.12) 58%, transparent 72%)",
+                                  }}
+                                />
+                                <div className="relative z-[1] mb-1.5 min-h-[1.1rem]">
+                                  {slide.dateLine ? (
+                                    <p className="font-sans text-[0.74rem] font-medium leading-tight tracking-[0.05em] text-white">
+                                      {slide.dateLine}
+                                    </p>
+                                  ) : (
+                                    <p className="invisible font-sans text-[0.74rem] leading-tight" aria-hidden>
+                                      &nbsp;
+                                    </p>
+                                  )}
+                                </div>
+                                <p className="relative z-[1] font-heading text-[1.35rem] uppercase leading-snug tracking-[0.03em] line-clamp-2 text-left">
+                                  <span className="bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-transparent">
+                                    {slide.title}
+                                  </span>
+                                </p>
+                                {slide.organizerName ? (
+                                  <p
+                                    className={cn(
+                                      "relative z-[1] mt-0.5 font-heading text-[0.8rem] font-extrabold uppercase leading-tight tracking-[0.08em] text-[#AA2C1F] line-clamp-1",
+                                      heroOrganizerInnerGlowClass
+                                    )}
+                                  >
+                                    {slide.organizerName}
+                                  </p>
+                                ) : (
+                                  <p className="invisible relative z-[1] mt-0.5 font-heading text-[0.8rem] leading-tight" aria-hidden>
+                                    &nbsp;
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </Link>
                         </div>
                       ))}
                     </div>
                   </div>
+                  <div className="relative z-20 w-full shrink-0">
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute inset-0 z-0 rounded-b-2xl"
+                      style={{
+                        background: "linear-gradient(180deg, hsla(0, 0%, 0%, 1) 0%, hsla(0, 11%, 50%, 1) 100%)",
+                      }}
+                    />
+                    {n >= 2 ? (
+                      <BowtieArrowButtons
+                        onPrev={() => go(-1)}
+                        onNext={() => go(1)}
+                        center={<HeroBookNowLink chipScale="footer" />}
+                        className="relative z-10 w-full px-3 pb-3 pt-1"
+                      />
+                    ) : (
+                      <div className="relative z-10 flex w-full justify-center px-3 pb-3 pt-1">
+                        <HeroBookNowLink />
+                      </div>
+                    )}
+                  </div>
                 </div>
+                {n >= 2 && (
+                  <>
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-[6rem] w-[min(100%,380px)] max-sm:h-[6.5rem] -translate-x-1/2 translate-y-[55%] max-sm:translate-y-[58%] blur-[38px] sm:h-[6.75rem] sm:translate-y-[60%] sm:blur-[44px]"
+                      style={{
+                        background:
+                          "radial-gradient(ellipse 85% 100% at 50% 0%, #000 0%, rgba(0,0,0,0.92) 22%, rgba(0,0,0,0.72) 44%, rgba(0,0,0,0.45) 64%, rgba(0,0,0,0.2) 82%, transparent 100%)",
+                      }}
+                    />
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-24 w-[min(88%,280px)] max-sm:h-[5.5rem] -translate-x-1/2 translate-y-[38%] opacity-[0.55] blur-[18px] sm:blur-[22px]"
+                      style={{
+                        background:
+                          "radial-gradient(ellipse 70% 90% at 50% 0%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.5) 50%, transparent 78%)",
+                      }}
+                    />
+                  </>
+                )}
               </div>
 
               {n >= 2 && (
                 <div
-                  className="mt-3 flex justify-center gap-2 px-2"
+                  className="relative z-[1] mt-2 flex justify-center gap-2 px-2"
                   role="tablist"
                   aria-label="Featured events"
                 >
@@ -1125,62 +1238,6 @@ export function HeroBowtieCarousel({
                   ))}
                 </div>
               )}
-
-              <div className="relative z-20 mx-auto mt-4 w-full max-w-[min(96vw,400px)] px-1 text-center text-[16px] sm:text-[18px]">
-                <div aria-live="polite">
-                  {/* Fixed-height rows so hero fold + black→white fusion do not shift when title wraps or fields are empty */}
-                  <div className="mb-1 flex min-h-[1.125rem] items-end justify-center sm:min-h-[1.3rem]">
-                    {active.dateLine ? (
-                      <p className="font-sans text-[0.54em] font-medium leading-tight tracking-[0.05em] text-white">
-                        {active.dateLine}
-                      </p>
-                    ) : (
-                      <p className="invisible font-sans text-[0.54em] leading-tight" aria-hidden>
-                        &nbsp;
-                      </p>
-                    )}
-                  </div>
-                  <Link
-                    to={`/events/${active.id}`}
-                    className="inline-block max-w-full rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                  >
-                    <p
-                      ref={mobileHeroTitleRef}
-                      className="font-heading min-h-[1.3em] bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-[1em] leading-snug text-transparent line-clamp-2"
-                    >
-                      {active.title}
-                    </p>
-                  </Link>
-                  <div
-                    className={cn(
-                      "flex min-h-[1.45em] items-start justify-center",
-                      heroTitleLineCount === 2 ? "mt-2.5" : "mt-0.5"
-                    )}
-                  >
-                    {active.organizerName ? (
-                      <p
-                        className={cn(
-                          "font-heading text-[0.62em] font-extrabold uppercase leading-tight tracking-[0.085em] text-[#AA2C1F] line-clamp-1 max-w-full",
-                          heroOrganizerInnerGlowClass
-                        )}
-                      >
-                        {active.organizerName}
-                      </p>
-                    ) : (
-                      <p className="invisible font-heading text-[0.62em] leading-tight" aria-hidden>
-                        &nbsp;
-                      </p>
-                    )}
-                  </div>
-                </div>
-                {n >= 2 && (
-                  <BowtieArrowButtons
-                    onPrev={() => go(-1)}
-                    onNext={() => go(1)}
-                    className="mx-auto mt-4 w-full max-w-[320px]"
-                  />
-                )}
-              </div>
               </div>
             </div>
           )}
