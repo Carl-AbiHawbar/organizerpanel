@@ -202,7 +202,7 @@ const DESKTOP_1536x730_HERO_SCALE = 1.055;
 const MONITOR_1521_MIN_VISUAL_SCALE = 0.62;
 const MONITOR_1521_MAX_VISUAL_SCALE = 0.65;
 /** ~1880–1930 × 920–970: cap wrapper scale so HERO_GROW boost does not oversize the fold */
-const MONITOR_1905_MAX_VISUAL_SCALE = 0.78;
+const MONITOR_1905_MAX_VISUAL_SCALE = 0.58;
 
 /** First centered slide: for even n, lower middle; for odd n, true center. */
 function initialCenteredIndex(slideCount: number): number {
