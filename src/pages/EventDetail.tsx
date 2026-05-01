@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Link } from "@/components/RouterLink";
-import { useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { apiRequest } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -349,9 +349,14 @@ function EventDirectionsBlock({ venue, city }: { venue: string; city: string }) 
                 {venue}, {city}
               </span>
             </span>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-white text-zinc-500 shadow-sm transition-all duration-300 group-hover:border-primary/25 group-hover:bg-primary/[0.06] group-hover:text-primary lg:h-7 lg:w-7 lg:rounded-md">
-              <Navigation2 className="h-4 w-4 lg:hidden" strokeWidth={2} aria-hidden />
-              <ArrowUpRight className="hidden h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 lg:block lg:h-3 lg:w-3" aria-hidden />
+            <span
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zinc-900 text-white shadow-[0_2px_10px_-4px_rgba(0,0,0,0.35)] transition-colors duration-300 group-hover:bg-zinc-800 lg:hidden"
+              aria-hidden
+            >
+              <MapPin className="h-4 w-4" strokeWidth={2.25} />
+            </span>
+            <span className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-white text-zinc-500 shadow-sm transition-all duration-300 group-hover:border-primary/25 group-hover:bg-primary/[0.06] group-hover:text-primary lg:flex">
+              <ArrowUpRight className="h-3 w-3 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden />
             </span>
           </a>
         </div>
@@ -1161,61 +1166,59 @@ export default function EventDetail() {
         >
           <div
             className={cn(
-              "relative w-full max-w-lg transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
+              "flex min-h-0 max-h-[min(38svh,18rem)] w-full max-w-lg flex-col gap-0 overflow-y-auto overflow-x-hidden overscroll-contain transition-transform duration-300 ease-out motion-reduce:transition-none",
               showMobileTicketPeek
-                ? "pointer-events-auto translate-y-0 opacity-100"
-                : "pointer-events-none translate-y-[calc(100%+2rem)] opacity-0",
+                ? "pointer-events-auto translate-y-0"
+                : "pointer-events-none translate-y-[calc(100%+2rem)]",
             )}
           >
-            {/* Frosted blur only behind peek rows — fades/slides with the stack */}
-            <div
-              className="pointer-events-none absolute -inset-x-1 -bottom-1 -top-2 z-0 rounded-2xl bg-zinc-950/[0.14] shadow-[0_-12px_40px_-12px_rgba(0,0,0,0.22)] ring-1 ring-white/25 backdrop-blur-xl backdrop-saturate-150"
-              aria-hidden
-            />
-            <div
-              className="relative z-[1] flex max-h-[min(38svh,18rem)] flex-col gap-1.5 overflow-y-auto overscroll-contain"
-            >
-            {peekTickets.map((ticket) => {
+            {peekTickets.map((ticket, ticketIndex) => {
               const soldOut = ticket.available <= 0;
               return (
-                <div
-                  key={ticket.id}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-xl border border-[hsl(32_42%_88%)] bg-[hsl(34_78%_97%)]/95 px-3 py-2 shadow-[0_-8px_36px_-14px_rgba(200,120,50,0.14)]",
-                    soldOut && "opacity-75",
-                  )}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-semibold leading-tight text-[hsl(24_18%_18%)]">
-                      <span className="font-heading">{ticket.name}</span>
-                      <span className="font-normal text-[hsl(28_18%_58%)]"> : </span>
-                      <span className="font-mono text-[11px] font-semibold tabular-nums text-[hsl(26_14%_38%)]">
-                        ${ticket.price}
-                      </span>
-                      {soldOut ? (
-                        <span className="ml-1 font-sans text-[10px] font-medium text-[hsl(28_16%_52%)]">
-                          · Sold out
-                        </span>
-                      ) : null}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    disabled={soldOut}
+                <Fragment key={ticket.id}>
+                  <div
                     className={cn(
-                      "h-8 shrink-0 rounded-full border-0 px-3.5 text-xs font-bold shadow-md",
-                      "bg-gradient-to-br from-[hsl(354_80%_50%)] via-[hsl(354_76%_44%)] to-[hsl(354_72%_34%)]",
-                      "text-primary-foreground shadow-[0_10px_28px_-10px_hsl(354_72%_34%/0.5)]",
-                      "hover:brightness-[1.05] disabled:opacity-45 disabled:brightness-100 disabled:shadow-none",
+                      "flex items-center gap-2.5 rounded-xl border border-[hsl(32_42%_88%)] bg-[hsl(34_78%_97%)] px-3 py-2 shadow-[0_-8px_36px_-14px_rgba(200,120,50,0.14)] backdrop-blur-md",
+                      soldOut && "opacity-75",
                     )}
-                    onClick={() => handlePeekBuyNow(ticket.id)}
                   >
-                    {soldOut ? "Sold out" : "Buy now"}
-                  </Button>
-                </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12px] font-semibold leading-tight text-[hsl(24_18%_18%)]">
+                        <span className="font-heading">{ticket.name}</span>
+                        <span className="font-normal text-[hsl(28_18%_58%)]"> : </span>
+                        <span className="font-mono text-[11px] font-semibold tabular-nums text-[hsl(26_14%_38%)]">
+                          ${ticket.price}
+                        </span>
+                        {soldOut ? (
+                          <span className="ml-1 font-sans text-[10px] font-medium text-[hsl(28_16%_52%)]">
+                            · Sold out
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      disabled={soldOut}
+                      className={cn(
+                        "h-8 shrink-0 rounded-full border-0 px-3.5 text-xs font-bold shadow-md",
+                        "bg-gradient-to-br from-[hsl(354_80%_50%)] via-[hsl(354_76%_44%)] to-[hsl(354_72%_34%)]",
+                        "text-primary-foreground shadow-[0_10px_28px_-10px_hsl(354_72%_34%/0.5)]",
+                        "hover:brightness-[1.05] disabled:opacity-45 disabled:brightness-100 disabled:shadow-none",
+                      )}
+                      onClick={() => handlePeekBuyNow(ticket.id)}
+                    >
+                      {soldOut ? "Sold out" : "Buy now"}
+                    </Button>
+                  </div>
+                  {ticketIndex < peekTickets.length - 1 ? (
+                    <div
+                      className="pointer-events-none h-2 w-full shrink-0 bg-white/30 backdrop-blur-md backdrop-saturate-150"
+                      aria-hidden
+                    />
+                  ) : null}
+                </Fragment>
               );
             })}
-            </div>
           </div>
         </div>
       ) : null}
