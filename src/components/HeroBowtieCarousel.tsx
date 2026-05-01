@@ -28,23 +28,19 @@ const heroFuturisticArrowBtnClass = cn(
 
 /** Mobile hero footer arrows only — warm creamy fill (desktop keeps `heroFuturisticArrowBtnClass`). */
 const heroMobileCreamArrowBtnClass = cn(
-  "group pointer-events-auto relative flex h-11 w-11 shrink-0 sm:h-[3.25rem] sm:w-[3.25rem] items-center justify-center",
-  "rounded-[10px] border border-[hsla(35,24%,84%,0.9)]",
-  "bg-[linear-gradient(155deg,hsl(42,48%,98.5%)_0%,hsl(38,34%,96%)_42%,hsl(34,28%,92%)_100%)]",
-  "shadow-[inset_0_1px_0_rgba(255,255,255,0.92),inset_0_-1px_0_rgba(60,48,36,0.07),0_8px_26px_-10px_rgba(0,0,0,0.2)]",
-  "backdrop-blur-[8px] backdrop-saturate-150",
+  "group pointer-events-auto relative flex h-10 w-10 shrink-0 sm:h-11 sm:w-11 items-center justify-center",
+  "rounded-full border border-transparent bg-transparent shadow-none",
   "transition-all duration-300 ease-out",
-  "hover:border-[hsla(22,62%,58%,0.5)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_0_30px_-6px_rgba(234,110,52,0.38),0_10px_34px_-14px_rgba(0,0,0,0.22)]",
-  "hover:bg-[linear-gradient(155deg,hsl(40,44%,99%)_0%,hsl(36,36%,97%)_48%,hsl(32,30%,93.5%)_100%)]",
+  "hover:scale-[1.03] hover:drop-shadow-[0_0_14px_rgba(234,100,48,0.28)]",
   "active:scale-[0.96]",
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsla(18,78%,48%,0.45)] focus-visible:ring-offset-2 focus-visible:ring-offset-[hsl(38,34%,96%)]"
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsla(18,78%,48%,0.5)] focus-visible:ring-offset-2 focus-visible:ring-offset-black/30"
 );
 
 const heroFuturisticArrowInnerFrameClass =
   "pointer-events-none absolute inset-[3px] rounded-[7px] border border-white/[0.06] opacity-70 transition-opacity duration-300 group-hover:opacity-100 group-hover:border-[hsla(24,82%,58%,0.38)]";
 
 const heroMobileCreamArrowInnerFrameClass =
-  "pointer-events-none absolute inset-[3px] rounded-[7px] border border-zinc-800/[0.08] opacity-80 transition-opacity duration-300 group-hover:opacity-100 group-hover:border-[hsla(24,55%,42%,0.32)]";
+  "pointer-events-none absolute inset-[3px] rounded-[7px] border border-transparent opacity-0";
 
 /** Subtle AA2C1F bloom only — avoid light/white rims on bold caps */
 const heroOrganizerInnerGlowClass =
@@ -58,7 +54,7 @@ function HeroFuturisticArrowIcon({ direction, onLight }: { direction: "prev" | "
       className={cn(
         "h-[22px] w-[22px] sm:h-6 sm:w-6 transition-[color,filter] duration-300",
         onLight
-          ? "text-zinc-800/90 group-hover:text-zinc-950 group-hover:drop-shadow-[0_0_10px_rgba(234,100,48,0.28)]"
+          ? "text-white/78 group-hover:text-white group-hover:drop-shadow-[0_0_10px_rgba(234,100,48,0.3)]"
           : "text-white/90 group-hover:text-white group-hover:drop-shadow-[0_0_12px_rgba(234,100,48,0.55)]"
       )}
       fill="none"
@@ -73,14 +69,14 @@ function HeroFuturisticArrowIcon({ direction, onLight }: { direction: "prev" | "
         <path
           d="M15 5 L8 12 L15 19"
           strokeWidth="1.5"
-          className={onLight ? "text-zinc-800" : "text-white"}
+          className={onLight ? "text-white/86" : "text-white"}
         />
         <path
           d="M18.5 7.5 L13.5 12 L18.5 16.5"
           strokeWidth="1"
           className={
             onLight
-              ? "text-[hsla(18,58%,36%,0.82)] group-hover:text-[hsla(22,72%,38%,0.95)]"
+              ? "text-[hsla(20,82%,58%,0.74)] group-hover:text-[hsla(28,90%,64%,0.95)]"
               : "text-[hsla(20,82%,58%,0.72)] group-hover:text-[hsla(28,90%,64%,0.95)]"
           }
         />
@@ -120,10 +116,10 @@ function BowtieArrowButtons({
   );
   if (center != null) {
     return (
-      <div className={cn("flex w-full items-center gap-1.5 sm:gap-2", className)} style={style}>
-        <div className="flex min-w-0 flex-1 justify-start">{prevBtn}</div>
+      <div className={cn("flex w-full items-center justify-center gap-2.5 sm:gap-3.5", className)} style={style}>
+        <div className="flex shrink-0 justify-center">{prevBtn}</div>
         <div className="pointer-events-auto flex shrink-0 justify-center px-0.5">{center}</div>
-        <div className="flex min-w-0 flex-1 justify-end">{nextBtn}</div>
+        <div className="flex shrink-0 justify-center">{nextBtn}</div>
       </div>
     );
   }
@@ -192,8 +188,8 @@ function HeroBookNowLink({
             : "h-11 min-h-11 max-h-11 px-8 text-[13px] font-semibold tracking-[0.12em] shadow-[0_0_22px_rgba(255,255,255,0.09)] backdrop-blur-[12px]"
           : chipScale === "footer"
             ? cn(
-                "h-6 min-h-6 max-h-6 px-2.5 text-[9px] font-medium tracking-[0.14em] shadow-[0_0_16px_rgba(255,255,255,0.07)] backdrop-blur-[8px]",
-                "sm:h-[1.65rem] sm:min-h-[1.65rem] sm:max-h-[1.65rem] sm:px-3.5 sm:text-[10px] sm:tracking-[0.15em]"
+                "h-7 min-h-7 max-h-7 px-3 text-[10px] font-medium tracking-[0.14em] shadow-[0_0_16px_rgba(255,255,255,0.07)] backdrop-blur-[8px]",
+                "sm:h-[1.8rem] sm:min-h-[1.8rem] sm:max-h-[1.8rem] sm:px-4 sm:text-[10px] sm:tracking-[0.15em]"
               )
             : cn(
                 "h-[0.5cm] max-h-[0.5cm] min-h-[0.5cm] px-[0.42rem] text-[8px] font-medium tracking-[0.14em] shadow-[0_0_14px_rgba(255,255,255,0.06)] backdrop-blur-[8px]",
@@ -1068,7 +1064,7 @@ export function HeroBowtieCarousel({
                   }}
                   aria-hidden
                 />
-                <div className="relative flex h-[min(372px,48dvh)] max-h-[min(372px,48dvh)] min-h-[268px] flex-col overflow-hidden rounded-2xl border border-white/[0.15] bg-zinc-950/80 shadow-[0_0_50px_-18px_rgba(234,92,48,0.5),inset_0_1px_0_rgba(255,255,255,0.07)]">
+                <div className="relative flex h-[min(404px,54svh)] max-h-[min(404px,54svh)] min-h-[286px] flex-col overflow-hidden rounded-2xl border border-white/[0.15] bg-zinc-950/80 shadow-[0_0_50px_-18px_rgba(234,92,48,0.5),inset_0_1px_0_rgba(255,255,255,0.07)]">
                   <div
                     className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-2xl"
                     onTouchStart={handleHeroMobileTouchStart}
@@ -1093,7 +1089,7 @@ export function HeroBowtieCarousel({
                           <Link to={`/events/${slide.id}`} className="block h-full min-h-0">
                             {/* Mobile card: image only in top band; solid black panel for copy (matches design ref). */}
                             <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-black">
-                              <div className="relative h-[56%] min-h-[168px] w-full shrink-0 overflow-hidden rounded-t-2xl bg-black">
+                              <div className="relative h-[52%] min-h-[152px] w-full shrink-0 overflow-hidden rounded-t-2xl bg-black">
                                 <OptimizedImg
                                   src={slide.image}
                                   alt={slide.title}
@@ -1123,7 +1119,7 @@ export function HeroBowtieCarousel({
                                   aria-hidden
                                 />
                               </div>
-                              <div className="relative flex min-h-0 flex-1 flex-col justify-start bg-black px-4 pb-4 pt-3 text-left">
+                              <div className="relative flex min-h-0 flex-1 flex-col justify-start bg-black px-4 pb-5 pt-3 text-left">
                                 {/* Non-desktop hero card: rust-neon sun behind copy (matches desktop caption treatment, softer in-card) */}
                                 <span
                                   aria-hidden
@@ -1144,7 +1140,7 @@ export function HeroBowtieCarousel({
                                     </p>
                                   )}
                                 </div>
-                                <p className="relative z-[1] font-heading text-[1.35rem] uppercase leading-snug tracking-[0.03em] line-clamp-2 text-left">
+                                <p className="relative z-[1] pb-[0.12em] font-heading text-[1.35rem] uppercase leading-snug tracking-[0.03em] line-clamp-3 text-left">
                                   <span className="bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-transparent">
                                     {slide.title}
                                   </span>
@@ -1183,10 +1179,10 @@ export function HeroBowtieCarousel({
                         onPrev={() => go(-1)}
                         onNext={() => go(1)}
                         center={<HeroBookNowLink chipScale="footer" />}
-                        className="relative z-10 w-full px-3 pb-3 pt-1"
+                        className="relative z-10 w-full px-3 pb-0 pt-1"
                       />
                     ) : (
-                      <div className="relative z-10 flex w-full justify-center px-3 pb-3 pt-1">
+                      <div className="relative z-10 flex w-full justify-center px-3 pb-0 pt-1">
                         <HeroBookNowLink />
                       </div>
                     )}
@@ -1196,7 +1192,7 @@ export function HeroBowtieCarousel({
                   <>
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-[6rem] w-[min(100%,380px)] max-sm:h-[6.5rem] -translate-x-1/2 translate-y-[55%] max-sm:translate-y-[58%] blur-[38px] sm:h-[6.75rem] sm:translate-y-[60%] sm:blur-[44px]"
+                      className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-[3.75rem] w-[min(88%,300px)] max-sm:h-[4.1rem] -translate-x-1/2 translate-y-[84%] max-sm:translate-y-[86%] opacity-[0.62] blur-[18px] sm:h-[4.25rem] sm:translate-y-[82%] sm:blur-[22px]"
                       style={{
                         background:
                           "radial-gradient(ellipse 85% 100% at 50% 0%, #000 0%, rgba(0,0,0,0.92) 22%, rgba(0,0,0,0.72) 44%, rgba(0,0,0,0.45) 64%, rgba(0,0,0,0.2) 82%, transparent 100%)",
@@ -1204,7 +1200,7 @@ export function HeroBowtieCarousel({
                     />
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-24 w-[min(88%,280px)] max-sm:h-[5.5rem] -translate-x-1/2 translate-y-[38%] opacity-[0.55] blur-[18px] sm:blur-[22px]"
+                      className="pointer-events-none absolute bottom-0 left-1/2 z-0 h-[3.25rem] w-[min(66%,176px)] max-sm:h-[3rem] -translate-x-1/2 translate-y-[72%] opacity-[0.18] blur-[8px] sm:blur-[12px]"
                       style={{
                         background:
                           "radial-gradient(ellipse 70% 90% at 50% 0%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.5) 50%, transparent 78%)",

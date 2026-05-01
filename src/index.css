@@ -649,6 +649,23 @@
   filter: blur(10px);
 }
 
+/*
+ * Mobile one-layer handoff:
+ * - Hero (`.home-hero-fold::after`) owns the full black->white transition.
+ * - Below section starts as plain white with no extra top veil/gradient.
+ * Revert by removing this media block.
+ */
+@media (max-width: 1023px) {
+  .below-hero-light {
+    margin-top: 0;
+    background-image: none;
+    background-color: #ffffff;
+  }
+
+  .below-hero-light::before {
+    content: none;
+  }
+}
 
 /*
  * ~1536×730: no solid white over the hero fusion — transparent → white gradient at top so the
