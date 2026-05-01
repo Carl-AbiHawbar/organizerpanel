@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import {
   ArrowUpRight,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   Clock,
   Flag,
@@ -14,7 +16,7 @@ import {
   Share2,
   Ticket,
 } from "lucide-react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Link } from "@/components/RouterLink";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { apiRequest } from "@/services/api";
@@ -24,6 +26,7 @@ import { getEventImage } from "@/config/media";
 import { TicketPurchaseWizard } from "@/components/TicketPurchaseWizard";
 import { OptimizedImg } from "@/components/OptimizedImg";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface TicketType {
   id: string;
@@ -100,7 +103,16 @@ function EventOrganizedBySection({
           className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-zinc-200/90 to-transparent sm:inset-x-6"
           aria-hidden
         />
-        <div className="relative pl-3 sm:pl-4">
+        {/* Black neon-style wash from left/right behind Organized by + Follow */}
+        <div
+          className="pointer-events-none absolute inset-y-0 left-0 z-0 w-[min(52%,10rem)] bg-[radial-gradient(ellipse_95%_90%_at_0%_50%,rgba(0,0,0,0.22)_0%,rgba(0,0,0,0.09)_38%,rgba(0,0,0,0.03)_58%,transparent_78%)] sm:w-[min(48%,11rem)]"
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute inset-y-0 right-0 z-0 w-[min(52%,10rem)] bg-[radial-gradient(ellipse_95%_90%_at_100%_50%,rgba(0,0,0,0.22)_0%,rgba(0,0,0,0.09)_38%,rgba(0,0,0,0.03)_58%,transparent_78%)] sm:w-[min(48%,11rem)]"
+          aria-hidden
+        />
+        <div className="relative z-[1] pl-3 sm:pl-4">
           <h2
             id="event-organized-by-heading"
             className="mb-1.5 font-sans text-base font-semibold leading-tight tracking-wide text-zinc-900 sm:mb-2 sm:text-lg lg:mb-1.5 lg:text-[0.95rem]"
@@ -343,6 +355,8 @@ const BUY_WIZARD_QUERY = "buy";
 
 export default function EventDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { dir } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
   const [event, setEvent] = useState<EventDetail | null>(null);
   const [organizerMatch, setOrganizerMatch] = useState<OrganizerRef | null>(null);
@@ -702,8 +716,37 @@ export default function EventDetail() {
       }
     >
       <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
+      <div className="pointer-events-none absolute inset-x-0 top-[4.25rem] z-40 pb-3 lg:hidden">
+        <div className="relative mx-auto w-full max-w-screen-2xl px-4">
+          <button
+            type="button"
+            onClick={() => {
+              if (window.history.length > 1) navigate(-1);
+              else navigate("/events");
+            }}
+            className={cn(
+              "pointer-events-auto absolute top-0 flex h-10 w-10 items-center justify-center rounded-full text-zinc-900 transition-colors hover:bg-black/5",
+              dir === "rtl" ? "right-4" : "left-4",
+            )}
+            aria-label="Go back"
+          >
+            {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+          </button>
+          <button
+            type="button"
+            onClick={handleShare}
+            aria-label="Share event"
+            className={cn(
+              "pointer-events-auto absolute top-0 flex h-10 w-10 items-center justify-center rounded-full text-zinc-900 transition-colors hover:bg-black/5",
+              dir === "rtl" ? "left-4" : "right-4",
+            )}
+          >
+            <Share2 className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
 
-      <div className="border-b border-zinc-200/60 bg-white max-lg:bg-zinc-100 pt-24 pb-6 max-lg:pb-8 lg:pb-12">
+      <div className="border-b border-zinc-200/60 bg-white max-lg:bg-zinc-100 pt-24 max-lg:pt-28 pb-6 max-lg:pb-8 lg:pb-12">
         <div className="container mx-auto px-4 lg:px-3">
           {/* Laptops (1024–1799px): centered column + light zoom; wide monitors unchanged */}
           <div className="origin-top [@media(min-width:1024px)_and_(max-width:1799px)]:mx-auto [@media(min-width:1024px)_and_(max-width:1799px)]:max-w-[min(76rem,93vw)] [@media(min-width:1024px)_and_(max-width:1799px)]:[zoom:0.92]">
@@ -788,7 +831,7 @@ export default function EventDetail() {
               <Button
                 variant="outline"
                 onClick={handleShare}
-                className="order-2 h-11 w-full rounded-full border-zinc-300 font-medium text-zinc-700 hover:border-primary/40 hover:bg-primary/[0.04] hover:text-zinc-900 lg:order-3 md:w-auto md:px-8"
+                className="order-2 hidden h-11 w-full rounded-full border-zinc-300 font-medium text-zinc-700 hover:border-primary/40 hover:bg-primary/[0.04] hover:text-zinc-900 lg:order-3 lg:inline-flex md:w-auto md:px-8"
               >
                 <Share2 className="mr-2 h-4 w-4" />
                 Share Event
