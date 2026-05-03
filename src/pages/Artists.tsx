@@ -194,43 +194,67 @@ export default function Artists() {
   return (
     <div className="min-h-screen bg-black">
       <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
+      <div
+        className="event-detail-nav-neon-sun event-detail-nav-neon-sun--explore event-detail-nav-neon-sun--pulse pointer-events-none fixed top-0 z-[49] hidden lg:block"
+        aria-hidden
+      />
 
-      <div className="pt-24 pb-12 relative z-0">
+      <div className="relative z-0 pb-12 pt-24 md:pt-20">
+        {/* Mobile: same as before — tight under nav, scrolls with page (not in document flow) */}
         <button
           type="button"
           onClick={() => navigate("/")}
           className={cn(
-            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-colors",
-            /* Desktop: stay under the fixed nav (h-14) while the page scrolls */
-            "md:fixed md:top-14 md:z-40",
-            dir === "rtl" ? "right-4 md:right-4 md:left-auto" : "left-4 md:left-4"
+            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white md:hidden",
+            dir === "rtl" ? "right-4 left-auto" : "left-4",
           )}
           aria-label="Go back"
         >
           {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
         </button>
-        <div className="container mx-auto px-4 pt-6">
-          {/* Header */}
-          <div className="mb-8">
-            <h1 className="text-4xl font-heading font-bold mb-2 text-white">
-              {t("artists.pageTitle")}
-            </h1>
-            <p className="text-white/70">{t("artists.subtitle")}</p>
-          </div>
-
-          {/* Search */}
-          <div className="glass-card p-4 rounded-xl mb-8 border border-white/10">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-white/50" aria-hidden />
-              <Input
-                placeholder={t("artists.searchPlaceholder")}
-                aria-label={t("artists.searchPlaceholder")}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-white/5 border-white/10 text-white placeholder:text-white/40"
-              />
+        <div className="container mx-auto px-4 pt-6 md:pt-1">
+          {/* Same max width as the card grid so search + headings line up with the tiles */}
+          <div className="mx-auto max-w-6xl space-y-6 md:space-y-7">
+            <div className="flex flex-col gap-2 md:gap-3">
+              <div
+                className={cn(
+                  "hidden w-full md:flex",
+                  dir === "rtl" ? "justify-end" : "justify-start",
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => navigate("/")}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+                  aria-label="Go back"
+                >
+                  {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+                </button>
+              </div>
+              {/* Header */}
+              <header className="space-y-2 md:space-y-2.5">
+                <h1 className="text-4xl font-heading font-bold text-white text-balance">
+                  {t("artists.pageTitle")}
+                </h1>
+                <p className="max-w-2xl text-[15px] leading-relaxed text-white/70 md:text-base">
+                  {t("artists.subtitle")}
+                </p>
+              </header>
             </div>
-          </div>
+
+            {/* Search — full width of the cards column (max-w-6xl) */}
+            <div className="glass-card explore-filters-shell rounded-xl border border-white/10 p-4">
+              <div className="explore-search-field-wrap relative">
+                <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-white/50" aria-hidden />
+                <Input
+                  placeholder={t("artists.searchPlaceholder")}
+                  aria-label={t("artists.searchPlaceholder")}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="border-white/10 bg-white/5 pl-10 text-white placeholder:text-white/40"
+                />
+              </div>
+            </div>
 
           {/* Results — artist cards with name and image from DB */}
           {error ? (
@@ -242,7 +266,7 @@ export default function Artists() {
               </Button>
             </div>
           ) : loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 md:gap-5 lg:gap-6 max-w-6xl mx-auto">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 md:gap-5 lg:grid-cols-5 lg:gap-6">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
                 <div key={i} className="flex flex-col items-center">
                   <div className="w-full aspect-[2/3] max-w-[200px] mx-auto rounded-xl sm:rounded-2xl bg-white/10 animate-pulse" />
@@ -253,7 +277,7 @@ export default function Artists() {
             </div>
           ) : filteredArtists.length > 0 ? (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4 md:gap-5 lg:gap-6 max-w-6xl mx-auto">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 md:gap-5 lg:grid-cols-5 lg:gap-6">
                 {displayedArtists.map((artist, index) => (
                   <Link
                     key={artist.id}
@@ -300,7 +324,7 @@ export default function Artists() {
                 ))}
               </div>
               {(hasMore || showLessVisible) && (
-                <div className="flex flex-wrap justify-center gap-3 mt-10">
+                <div className="flex flex-wrap justify-center gap-3">
                   {showLessVisible && (
                     <button
                       type="button"
@@ -337,6 +361,7 @@ export default function Artists() {
               </Button>
             </div>
           )}
+          </div>
         </div>
       </div>
 

@@ -212,8 +212,8 @@ export default function VendorAuth() {
       />
       <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
 
-      <section className="pt-24 pb-20 container mx-auto px-4 relative z-0">
-        {/* Back arrow — hidden while scanning */}
+      <div className="relative z-0 pb-20 pt-24 md:pt-20">
+        {/* Mobile: same placement rhythm as explore list pages + a little space under nav */}
         <button
           type="button"
           onClick={() => {
@@ -221,9 +221,9 @@ export default function VendorAuth() {
             else navigate("/");
           }}
           className={cn(
-            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-opacity duration-300",
-            dir === "rtl" ? "right-4" : "left-4",
-            scanning && "opacity-0 pointer-events-none invisible"
+            "absolute top-[calc(4.25rem+0.5rem)] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white md:hidden",
+            dir === "rtl" ? "right-4 left-auto" : "left-4",
+            scanning && "pointer-events-none invisible opacity-0"
           )}
           aria-label="Go back"
         >
@@ -247,14 +247,41 @@ export default function VendorAuth() {
           </div>
         )}
 
-        <div className={cn("max-w-[820px] mx-auto w-full transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")}>
+        <div className="container mx-auto px-4 pt-6 md:pt-1">
+          {/* Same max-w-6xl + back row as explore pages so the arrow does not jump horizontally */}
+          <div
+            className={cn(
+              "mx-auto max-w-6xl space-y-6 md:space-y-7 transition-opacity duration-300",
+              scanning && "pointer-events-none invisible opacity-0"
+            )}
+          >
+            <div className="flex flex-col gap-2 md:gap-3">
+              <div
+                className={cn(
+                  "hidden w-full md:flex",
+                  dir === "rtl" ? "justify-end" : "justify-start"
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.history.length > 1) navigate(-1);
+                    else navigate("/");
+                  }}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+                  aria-label="Go back"
+                >
+                  {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+                </button>
+              </div>
+              <div className="mx-auto w-full max-w-[820px]">
           <div className="text-center mb-8 max-md:mt-6">
             <h1 className="text-2xl font-heading text-white mb-2">{t("auth.accountAccessTitle")}</h1>
             <p className="text-zinc-500 font-light text-[15px]">{t("auth.accountAccessSubtitle")}</p>
           </div>
 
           {/* Desktop: sliding panel + overlay — hidden while scanning so only scanning overlay shows */}
-          <div className={cn("hidden md:block rounded-2xl overflow-hidden transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")} dir="ltr">
+          <div className="hidden md:block rounded-2xl overflow-hidden" dir="ltr">
             <div className={cn("vendor-auth-slider", rightPanelActive && "right-panel-active")}>
             {/* Sign-in panel (left) */}
             <div className="auth-form-container auth-sign-in-container flex items-center justify-center px-6 sm:px-10">
@@ -278,7 +305,12 @@ export default function VendorAuth() {
                     </button>
                   </div>
                 </div>
-                <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-11" disabled={loading}>
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  className="vendor-auth-form-btn-glow--start w-full border-0 text-white shadow-none hover:!bg-transparent hover:!text-white h-11"
+                  disabled={loading}
+                >
                   {loading ? t("auth.loginLoading") : t("auth.loginCta")}
                 </Button>
               </form>
@@ -373,7 +405,12 @@ export default function VendorAuth() {
                     </button>
                   </div>
                 </div>
-                <Button type="submit" className="w-full bg-primary hover:bg-primary/90 h-10 text-sm mt-1" disabled={loading}>
+                <Button
+                  type="submit"
+                  variant="ghost"
+                  className="vendor-auth-form-btn-glow--end w-full border-0 text-white shadow-none hover:!bg-transparent hover:!text-white h-10 text-sm mt-1"
+                  disabled={loading}
+                >
                   {loading ? t("auth.signupLoading") : t("auth.signupCta")}
                 </Button>
               </form>
@@ -436,7 +473,7 @@ export default function VendorAuth() {
           </div>
 
           {/* Mobile: tabs + expand/collapse fields — hidden while scanning */}
-          <div className={cn("vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")} dir={dir}>
+          <div className="vendor-auth-mobile block md:hidden rounded-2xl overflow-hidden" dir={dir}>
             <div className="vendor-auth-mobile-tabs">
               <button
                 type="button"
@@ -566,7 +603,8 @@ export default function VendorAuth() {
               </div>
               <Button
                 type="submit"
-                className="w-full bg-primary hover:bg-primary/90 h-11 mt-4"
+                variant="ghost"
+                className="vendor-auth-form-btn-glow--start w-full border-0 text-white shadow-none hover:!bg-transparent hover:!text-white h-11 mt-4"
                 disabled={loading}
               >
                 {loading
@@ -608,8 +646,11 @@ export default function VendorAuth() {
               {t("auth.signupFirstNote")}
             </p>
           </div>
+              </div>
+            </div>
+          </div>
         </div>
-      </section>
+      </div>
 
       <Footer organizerLinkLight />
     </div>

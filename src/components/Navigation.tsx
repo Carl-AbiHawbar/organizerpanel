@@ -64,6 +64,7 @@ export const Navigation = ({
   );
   const { t, dir } = useLanguage();
   const { pathname } = useLocation();
+  const isMainPage = pathname === "/";
   const navigate = useNavigate();
   const { toast } = useToast();
   const navCurveClass = dir === "rtl" ? "rounded-br-[10%]" : "rounded-bl-[10%]";
@@ -163,9 +164,9 @@ export const Navigation = ({
   return (
     <>
       <nav
-        className={`fixed left-0 right-0 top-0 z-50 h-14 w-full max-w-[100vw] ${navCurveClass} ${solidBackground ? "bg-[#232323] shadow-sm" : "bg-black/60 backdrop-blur-sm"}`}
+        className={`fixed left-0 right-0 top-0 z-50 h-14 w-full max-w-[100vw] ${navCurveClass} ${solidBackground ? "bg-[#232323] shadow-sm" : "bg-black/60 backdrop-blur-sm"}${isMainPage ? "" : " nav-bar-subpage-right-glow"}`}
       >
-        <div className="container mx-auto px-4 lg:px-8 h-full">
+        <div className="container relative z-[1] mx-auto h-full px-4 lg:px-8">
           <div className="flex items-center h-full gap-6">
             <Link
               to="/"

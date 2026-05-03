@@ -2,7 +2,9 @@ import { useCallback, useLayoutEffect, useState } from "react";
 import { getWhatsAppChatUrl } from "@/config/whatsapp";
 
 const FOOTER_ID = "site-footer";
-const FOOTER_GAP_PX = 12;
+/** Max bubble size from clamp(…5.5rem) — used to detect footer overlap. */
+const BUBBLE_MAX_HEIGHT_PX = 88;
+const FOOTER_HIDE_CLEARANCE_PX = 16;
 
 const WHATSAPP_ICON_FILTER =
   "drop-shadow(0 0 0.5px rgb(0 0 0 / 0.55)) drop-shadow(0 0 1px rgb(255 255 255 / 0.9)) drop-shadow(0 2px 10px rgb(0 0 0 / 0.35))";
@@ -38,24 +40,29 @@ function refreshSafeAreaBottomPx(): void {
 }
 
 function computeBottomPx(): number {
+  return Math.max(BASE_BOTTOM_PX, safeAreaBottomCachePx);
+}
+
+/** True when the footer has scrolled up into the bottom-right bubble area — hide instead of lifting. */
+function isFooterCoveringBubbleZone(): boolean {
   const footer = document.getElementById(FOOTER_ID);
-  const base = Math.max(BASE_BOTTOM_PX, safeAreaBottomCachePx);
-  const vh = window.visualViewport?.height ?? window.innerHeight;
-
-  if (!footer) return base;
-
+  if (!footer) return false;
   const footTop = footer.getBoundingClientRect().top;
-  const lift = vh - footTop + FOOTER_GAP_PX;
-  return Math.max(base, lift);
+  const vh = window.visualViewport?.height ?? window.innerHeight;
+  const reserve =
+    BUBBLE_MAX_HEIGHT_PX + BASE_BOTTOM_PX + FOOTER_HIDE_CLEARANCE_PX;
+  return footTop < vh - reserve;
 }
 
 export function WhatsAppChatBubble() {
   const href = getWhatsAppChatUrl();
   const [bottomPx, setBottomPx] = useState(BASE_BOTTOM_PX);
   const [revealed, setRevealed] = useState(() => shouldRevealWidgetForScroll());
+  const [hiddenByFooter, setHiddenByFooter] = useState(false);
 
   const updatePosition = useCallback(() => {
     setBottomPx(computeBottomPx());
+    setHiddenByFooter(isFooterCoveringBubbleZone());
   }, []);
 
   const syncReveal = useCallback(() => {
@@ -105,16 +112,18 @@ export function WhatsAppChatBubble() {
 
   if (!href) return null;
 
+  const visible = revealed && !hiddenByFooter;
+
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
       style={{ bottom: bottomPx }}
-      aria-hidden={!revealed}
-      tabIndex={revealed ? undefined : -1}
-      className={`fixed z-[250] flex ${WIDGET_SIZE_CLASS} items-center justify-center transition-[bottom,opacity,transform] duration-200 ease-out hover:scale-105 focus-visible:outline focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-100 right-[max(1.125rem,env(safe-area-inset-right,0px))] ${
-        revealed ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
+      aria-hidden={!visible}
+      tabIndex={visible ? undefined : -1}
+      className={`fixed z-[250] flex ${WIDGET_SIZE_CLASS} items-center justify-center transition-[opacity,transform] duration-200 ease-out hover:scale-105 focus-visible:outline focus-visible:ring-2 focus-visible:ring-[#25D366] focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-100 right-[max(1.125rem,env(safe-area-inset-right,0px))] ${
+        visible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
       }`}
       aria-label="Chat on WhatsApp"
     >

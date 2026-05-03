@@ -225,6 +225,7 @@ const translations: Record<Language, Record<string, string>> = {
     "common.followersCount": "followers",
     "common.showMore": "Show more",
     "common.showLess": "Show less",
+    "common.expired": "Expired",
 
     // Organizers page
     "organizers.pageTitle": "Organizers",
@@ -614,6 +615,7 @@ const translations: Record<Language, Record<string, string>> = {
     "common.followersCount": "متابع",
     "common.showMore": "عرض المزيد",
     "common.showLess": "عرض أقل",
+    "common.expired": "منتهية",
 
     // Organizers page
     "organizers.pageTitle": "المنظمون",
@@ -989,6 +991,7 @@ const translations: Record<Language, Record<string, string>> = {
     "common.followersCount": "abonnés",
     "common.showMore": "Voir plus",
     "common.showLess": "Voir moins",
+    "common.expired": "Expiré",
 
     // Organizers page
     "organizers.pageTitle": "Organisateurs",

@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Search, SlidersHorizontal } from "lucide-react";
 import { useState, useEffect } from "react";
 import { apiRequest } from "@/services/api";
+import { mergeOrganizerAvatarsIntoEvents } from "@/lib/mergeOrganizerAvatars";
 
 interface Event {
   id: string;
@@ -17,6 +18,7 @@ interface Event {
   city: string;
   startingPrice: number;
   organizer: string;
+  organizerAvatar?: string;
   category: string;
 }
 
@@ -44,8 +46,11 @@ export default function Events() {
       if (selectedCategory !== "all") params.append("category", selectedCategory);
       if (selectedCity !== "all") params.append("city", selectedCity);
 
-      const data = await apiRequest<Event[]>(`/events?${params.toString()}`);
-      setEvents(data);
+      const [data, organizers] = await Promise.all([
+        apiRequest<Event[]>(`/events?${params.toString()}`),
+        apiRequest<{ name: string; logoUrl?: string | null }[]>("/organizers").catch(() => []),
+      ]);
+      setEvents(mergeOrganizerAvatarsIntoEvents(data, organizers));
     } catch (err) {
       setEvents([]);
       setError(err instanceof Error ? err.message : "Failed to load from database");
@@ -66,8 +71,9 @@ export default function Events() {
 
       <div className="pt-24 pb-12">
         <div className="container mx-auto px-4">
+          <div className="max-md:contents md:mx-auto md:flex md:max-w-6xl md:flex-col md:space-y-7">
           {/* Header */}
-          <div className="mb-8">
+          <div className="mb-8 md:mb-0">
             <h1 className="text-4xl font-heading font-bold mb-2">Discover Events</h1>
             <p className="text-muted-foreground">
               Find the perfect event for you from {events.length} amazing experiences
@@ -75,10 +81,10 @@ export default function Events() {
           </div>
 
           {/* Filters */}
-          <div className="glass-card p-4 rounded-xl mb-8">
+          <div className="glass-card mb-8 rounded-xl p-4 md:mb-0">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               {/* Search */}
-              <div className="md:col-span-2 relative">
+              <div className="explore-search-field-wrap md:col-span-2 relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
                 <Input
                   placeholder="Search events..."
@@ -157,6 +163,7 @@ export default function Events() {
               </Button>
             </div>
           )}
+          </div>
         </div>
       </div>
 

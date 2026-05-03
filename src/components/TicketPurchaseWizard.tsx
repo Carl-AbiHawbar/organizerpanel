@@ -261,7 +261,7 @@ export function TicketPurchaseWizard({
             className="rounded-full border-zinc-300 font-medium"
             onClick={step === STEP_LOGIN ? () => onOpenChange(false) : handleBack}
           >
-            <ChevronLeft className="mr-1 h-4 w-4" />
+            <ChevronLeft className="mr-1 h-5 w-5" />
             {step === STEP_LOGIN ? "Cancel" : "Back"}
           </Button>
           {step === STEP_LOGIN ? (
@@ -275,7 +275,7 @@ export function TicketPurchaseWizard({
               disabled={step === STEP_SELECT && !canProceedFromSelect}
             >
               Next
-              <ChevronRight className="ml-1 h-4 w-4" />
+              <ChevronRight className="ml-1 h-5 w-5" />
             </Button>
           ) : (
             <Button

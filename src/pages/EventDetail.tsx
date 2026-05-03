@@ -10,6 +10,7 @@ import {
   ChevronDown,
   Clock,
   Flag,
+  Heart,
   Mail,
   MapPin,
   Navigation2,
@@ -413,8 +414,15 @@ function EventDirectionsBlock({ venue, city }: { venue: string; city: string }) 
   );
 }
 
-/** Deep-link from event cards: `/events/:id?buy=1` opens the ticket wizard after the event loads. */
+/** Deep-link from event cards: `/events/:id?buy=1` runs a short scroll + pause sequence, then opens the wizard. */
 const BUY_WIZARD_QUERY = "buy";
+
+/** After `?buy=1` scroll-to-tickets settles, pause before opening the dialog so the section reads clearly. */
+const BUY_DEEP_LINK_POST_SCROLL_PAUSE_MS = 500;
+/** Brief beat at page top before scrolling to ticket selection. */
+const BUY_DEEP_LINK_TOP_BEAT_MS = 140;
+/** If `scrollend` never fires (no movement / unsupported), still continue the flow. */
+const BUY_DEEP_LINK_SCROLL_FALLBACK_MS = 1100;
 
 /** In-page ticket “Buy now” — used to detect press vs rest of page for red neon selection. */
 const TICKET_BUY_PRESS_SELECTOR = "[data-ticket-buy-press]";
@@ -434,6 +442,8 @@ export default function EventDetail() {
   const [pressedInPageBuyTicketId, setPressedInPageBuyTicketId] = useState<string | null>(null);
   const { toast } = useToast();
   const ticketSectionRef = useRef<HTMLDivElement>(null);
+  /** Invalidates async steps when `?buy=1` flow unmounts or re-runs (Strict Mode / fast navigation). */
+  const buyDeepLinkGenRef = useRef(0);
   /** First in-page red “Buy now” — mobile peek dock stays until this enters the viewport (not when “Ticket selection” title does). */
   const firstInPageBuyNowRef = useRef<HTMLButtonElement | null>(null);
   const [ticketSelectionInView, setTicketSelectionInView] = useState(false);
@@ -451,6 +461,7 @@ export default function EventDetail() {
   const aboutMeasureRef = useRef<HTMLParagraphElement>(null);
   const [aboutExpanded, setAboutExpanded] = useState(false);
   const [aboutOverflows, setAboutOverflows] = useState(false);
+  const [eventSaved, setEventSaved] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -463,6 +474,7 @@ export default function EventDetail() {
     setAboutExpanded(false);
     setAboutOverflows(false);
     setPressedInPageBuyTicketId(null);
+    setEventSaved(false);
   }, [id]);
 
   /** Ticket selection: one “Buy now” shows red neon while its area is the pointer target; any other press clears. */
@@ -653,7 +665,10 @@ export default function EventDetail() {
     }
   }, [id]);
 
-  /** Card “ticket” chip links with `?buy=1` — open purchase wizard once data is ready, then drop the param. */
+  /**
+   * Card ticket chip `?buy=1`: show page from the top → smooth-scroll to ticket selection → short pause →
+   * open wizard (then strip `buy`). Cancels cleanly on unmount / dependency churn.
+   */
   useEffect(() => {
     if (loading || !event) return;
     if (searchParams.get(BUY_WIZARD_QUERY) !== "1") return;
@@ -661,11 +676,91 @@ export default function EventDetail() {
     const types = event.ticketTypes ?? [];
     const firstBuyable = types.find((t) => t.available > 0);
     setWizardPreselectedTicketId(firstBuyable?.id ?? null);
-    setWizardOpen(true);
 
-    const next = new URLSearchParams(searchParams);
-    next.delete(BUY_WIZARD_QUERY);
-    setSearchParams(next, { replace: true });
+    const runId = ++buyDeepLinkGenRef.current;
+    const stale = () => runId !== buyDeepLinkGenRef.current;
+
+    const timerIds: ReturnType<typeof setTimeout>[] = [];
+    let scrollEndListener: (() => void) | null = null;
+    let fallbackScrollTid: ReturnType<typeof setTimeout> | undefined = undefined;
+
+    const stripBuyParam = () => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete(BUY_WIZARD_QUERY);
+        return next;
+      }, { replace: true });
+    };
+
+    const openWizard = () => {
+      if (stale()) return;
+      setWizardOpen(true);
+      stripBuyParam();
+    };
+
+    const afterScrollSettle = () => {
+      if (stale()) return;
+      timerIds.push(window.setTimeout(openWizard, BUY_DEEP_LINK_POST_SCROLL_PAUSE_MS));
+    };
+
+    const scrollToTickets = () => {
+      if (stale()) return;
+      const narrowStacked =
+        typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches;
+      const firstBuyBtn = firstInPageBuyNowRef.current;
+      const el =
+        narrowStacked && firstBuyBtn ? firstBuyBtn : ticketSectionRef.current;
+      if (!el) {
+        timerIds.push(window.setTimeout(openWizard, BUY_DEEP_LINK_POST_SCROLL_PAUSE_MS));
+        return;
+      }
+
+      el.scrollIntoView({
+        behavior: "smooth",
+        block: narrowStacked && firstBuyBtn ? "center" : "start",
+        inline: "nearest",
+      });
+
+      let settled = false;
+      const onSettled = () => {
+        if (stale() || settled) return;
+        settled = true;
+        if (fallbackScrollTid !== undefined) window.clearTimeout(fallbackScrollTid);
+        if (scrollEndListener) {
+          window.removeEventListener("scrollend", scrollEndListener);
+          scrollEndListener = null;
+        }
+        afterScrollSettle();
+      };
+
+      scrollEndListener = onSettled;
+      fallbackScrollTid = window.setTimeout(onSettled, BUY_DEEP_LINK_SCROLL_FALLBACK_MS);
+
+      if (typeof window !== "undefined" && "onscrollend" in window) {
+        window.addEventListener("scrollend", onSettled, { once: true });
+      }
+    };
+
+    const kickoff = () => {
+      if (stale()) return;
+      window.scrollTo(0, 0);
+      timerIds.push(window.setTimeout(scrollToTickets, BUY_DEEP_LINK_TOP_BEAT_MS));
+    };
+
+    requestAnimationFrame(() => {
+      if (stale()) return;
+      requestAnimationFrame(() => {
+        if (stale()) return;
+        kickoff();
+      });
+    });
+
+    return () => {
+      buyDeepLinkGenRef.current += 1;
+      timerIds.forEach((tid) => window.clearTimeout(tid));
+      if (fallbackScrollTid !== undefined) window.clearTimeout(fallbackScrollTid);
+      if (scrollEndListener) window.removeEventListener("scrollend", scrollEndListener);
+    };
   }, [loading, event, id, searchParams, setSearchParams]);
 
   useEffect(() => {
@@ -766,12 +861,36 @@ export default function EventDetail() {
     }
   };
 
+  const goBackFromEvent = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate("/events");
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-white">
         <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
-        <div className="border-b border-zinc-100 pt-24 pb-12">
-          <div className="container mx-auto px-4 lg:px-3">
+        <div
+          className="event-detail-nav-neon-sun event-detail-nav-neon-sun--pulse pointer-events-none fixed top-0 z-[49] hidden lg:block"
+          aria-hidden
+        />
+        <div className="border-b border-zinc-100 pb-12 pt-24 md:pt-20">
+          <div className="container mx-auto px-4 pt-6 md:pt-1 lg:px-3">
+            <div
+              className={cn(
+                "mb-3 hidden items-center lg:flex",
+                dir === "rtl" ? "justify-end" : "justify-start",
+              )}
+            >
+              <button
+                type="button"
+                onClick={goBackFromEvent}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-900 transition-colors hover:bg-black/5"
+                aria-label="Go back"
+              >
+                {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+              </button>
+            </div>
             <div className="h-96 animate-pulse rounded-2xl bg-zinc-100" />
           </div>
         </div>
@@ -783,8 +902,27 @@ export default function EventDetail() {
     return (
       <div className="min-h-screen bg-white">
         <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
-        <div className="pt-24 pb-12">
-          <div className="container mx-auto px-4 text-center lg:px-3">
+        <div
+          className="event-detail-nav-neon-sun event-detail-nav-neon-sun--pulse pointer-events-none fixed top-0 z-[49] hidden lg:block"
+          aria-hidden
+        />
+        <div className="relative z-0 pb-12 pt-24 md:pt-20">
+          <div className="container mx-auto px-4 pt-6 text-center md:pt-1 lg:px-3">
+            <div
+              className={cn(
+                "mb-4 hidden items-center lg:flex",
+                dir === "rtl" ? "justify-end" : "justify-start",
+              )}
+            >
+              <button
+                type="button"
+                onClick={goBackFromEvent}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-900 transition-colors hover:bg-black/5"
+                aria-label="Go back"
+              >
+                {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+              </button>
+            </div>
             <h1 className="text-3xl font-heading font-bold mb-4">Event not found</h1>
             <Link to="/events">
               <Button>Browse Events</Button>
@@ -810,14 +948,15 @@ export default function EventDetail() {
       }
     >
       <Navigation solidBackground logoSrc="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png" />
+      <div
+        className="event-detail-nav-neon-sun event-detail-nav-neon-sun--pulse pointer-events-none fixed top-0 z-[49] hidden lg:block"
+        aria-hidden
+      />
       <div className="pointer-events-none absolute inset-x-0 top-[4.25rem] z-40 pb-3 lg:hidden">
         <div className="relative mx-auto w-full max-w-screen-2xl px-4">
           <button
             type="button"
-            onClick={() => {
-              if (window.history.length > 1) navigate(-1);
-              else navigate("/events");
-            }}
+            onClick={goBackFromEvent}
             className={cn(
               "pointer-events-auto absolute top-0 flex h-10 w-10 items-center justify-center rounded-full text-zinc-900 transition-colors hover:bg-black/5",
               dir === "rtl" ? "right-4" : "left-4",
@@ -840,29 +979,48 @@ export default function EventDetail() {
         </div>
       </div>
 
-      <div className="border-b border-zinc-200/60 bg-white max-lg:bg-zinc-100 pt-24 max-lg:pt-28 pb-6 max-lg:pb-8 lg:pb-12">
-        <div className="container mx-auto px-4 lg:px-3">
+      <div className="border-b border-zinc-200/60 bg-white max-lg:bg-zinc-100 pt-24 pb-6 max-lg:pb-8 md:pt-20 lg:pb-12">
+        <div className="container mx-auto px-4 pt-6 md:pt-1 lg:px-3">
           {/* Laptops (1024–1799px): centered column + light zoom; wide monitors unchanged */}
           <div className="origin-top [@media(min-width:1024px)_and_(max-width:1799px)]:mx-auto [@media(min-width:1024px)_and_(max-width:1799px)]:max-w-[min(76rem,93vw)] [@media(min-width:1024px)_and_(max-width:1799px)]:[zoom:0.92]">
           {/* Hero: image clips inside inner box; below lg a black glow sits *behind* and spills outside bottom / sides */}
           <div className="relative mb-3 sm:mb-4 lg:mb-3 xl:mb-4 max-lg:pb-3">
+            {/* Desktop (lg+): back above hero image — same idea as Artists list */}
             <div
-              className="pointer-events-none absolute left-1/2 top-full z-0 hidden h-[5.5rem] w-[min(112%,32rem)] max-lg:block -translate-x-1/2 -translate-y-[38%]"
-              aria-hidden
+              className={cn(
+                "mb-2 hidden items-center lg:mb-2.5 lg:flex",
+                dir === "rtl" ? "justify-end" : "justify-start",
+              )}
             >
-              <div className="relative h-full w-full">
-                <div className="h-full w-full bg-[radial-gradient(ellipse_100%_88%_at_50%_0%,rgba(0,0,0,0.32)_0%,rgba(0,0,0,0.14)_40%,rgba(0,0,0,0.05)_58%,transparent_74%)] blur-[16px]" />
-                <div className="pointer-events-none absolute inset-x-0 top-1/4 h-1/2 bg-[radial-gradient(ellipse_100%_100%_at_50%_0%,rgba(0,0,0,0.2)_0%,transparent_60%)] blur-[18px] opacity-50" aria-hidden />
-              </div>
+              <button
+                type="button"
+                onClick={goBackFromEvent}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-zinc-900 transition-colors hover:bg-black/5"
+                aria-label="Go back"
+              >
+                {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+              </button>
             </div>
-            <div className="relative z-[1] h-44 overflow-hidden rounded-2xl shadow-[0_24px_48px_-28px_rgba(0,0,0,0.18)] ring-1 ring-black/[0.06] sm:h-52 md:h-56 lg:h-52 lg:rounded-3xl xl:h-64 2xl:h-80">
-              <OptimizedImg
-                priority
-                src={getEventImage(event.image)}
-                alt={event.title}
-                sizes="(max-width: 1280px) 100vw, 896px"
-                className="h-full w-full object-cover"
-              />
+            {/* Inner box so mobile glow `top-full` anchors to the image, not the back row */}
+            <div className="relative">
+              <div
+                className="pointer-events-none absolute left-1/2 top-full z-0 hidden h-[5.5rem] w-[min(112%,32rem)] max-lg:block -translate-x-1/2 -translate-y-[38%]"
+                aria-hidden
+              >
+                <div className="relative h-full w-full">
+                  <div className="h-full w-full bg-[radial-gradient(ellipse_100%_88%_at_50%_0%,rgba(0,0,0,0.32)_0%,rgba(0,0,0,0.14)_40%,rgba(0,0,0,0.05)_58%,transparent_74%)] blur-[16px]" />
+                  <div className="pointer-events-none absolute inset-x-0 top-1/4 h-1/2 bg-[radial-gradient(ellipse_100%_100%_at_50%_0%,rgba(0,0,0,0.2)_0%,transparent_60%)] blur-[18px] opacity-50" aria-hidden />
+                </div>
+              </div>
+              <div className="relative z-[1] h-44 overflow-hidden rounded-2xl shadow-[0_24px_48px_-28px_rgba(0,0,0,0.18)] ring-1 ring-black/[0.06] sm:h-52 md:h-56 lg:h-52 lg:rounded-3xl xl:h-64 2xl:h-80">
+                <OptimizedImg
+                  priority
+                  src={getEventImage(event.image)}
+                  alt={event.title}
+                  sizes="(max-width: 1280px) 100vw, 896px"
+                  className="h-full w-full object-cover"
+                />
+              </div>
             </div>
           </div>
           {/* Title block directly below the image */}
@@ -890,9 +1048,29 @@ export default function EventDetail() {
                   aria-hidden
                 />
                 <div className="relative z-[1] space-y-4 lg:space-y-3.5">
-                  <h2 className="font-heading text-xl font-bold text-zinc-900 sm:text-2xl lg:text-[1.0625rem] lg:leading-snug lg:tracking-[0.06em] xl:text-3xl xl:leading-none xl:tracking-normal">
-                    Event Details
-                  </h2>
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="min-w-0 font-heading text-xl font-bold text-zinc-900 sm:text-2xl lg:text-[1.0625rem] lg:leading-snug lg:tracking-[0.06em] xl:text-3xl xl:leading-none xl:tracking-normal">
+                      Event Details
+                    </h2>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-pressed={eventSaved}
+                      aria-label={eventSaved ? "Remove event from saved" : "Save event"}
+                      className={cn(
+                        "h-9 w-9 shrink-0 rounded-full border-zinc-200 text-zinc-600 hover:border-primary/40 hover:bg-primary/[0.04] hover:text-zinc-900",
+                        eventSaved && "border-primary/35 bg-primary/[0.08] text-primary hover:text-primary",
+                      )}
+                      onClick={() => setEventSaved((s) => !s)}
+                    >
+                      <Heart
+                        className={cn("h-5 w-5", eventSaved && "fill-primary text-primary")}
+                        strokeWidth={2}
+                        aria-hidden
+                      />
+                    </Button>
+                  </div>
 
                   <div className="grid grid-cols-1 gap-5 md:grid-cols-2 md:gap-x-8 md:gap-y-6 lg:gap-x-7 lg:gap-y-4">
                     <div className="flex items-start gap-4">

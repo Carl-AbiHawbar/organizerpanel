@@ -180,6 +180,88 @@
     box-shadow: var(--shadow-card);
   }
 
+  /* Explore pages — soft white wash on full physical right of search bar (no negative inset = no md grid glitch; ::after not on input = focus ring intact) */
+  .explore-search-field-wrap {
+    position: relative;
+    isolation: isolate;
+    border-radius: 0.375rem; /* matches Input rounded-md */
+    align-self: stretch;
+    min-height: 2.5rem; /* h-10; row stays even when city Select opens on desktop */
+  }
+  .explore-search-field-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(58%, 100%);
+    z-index: 2;
+    pointer-events: none;
+    border-top-right-radius: 0.375rem;
+    border-bottom-right-radius: 0.375rem;
+    background: linear-gradient(
+      to left,
+      hsla(0, 0%, 100%, 0.14) 0%,
+      hsla(0, 0%, 100%, 0.08) 22%,
+      hsla(40, 35%, 98%, 0.045) 48%,
+      transparent 100%
+    );
+    opacity: 0.48;
+  }
+  .explore-search-field-wrap input {
+    position: relative;
+    z-index: 1;
+  }
+  .explore-search-field-wrap > button {
+    position: relative;
+    z-index: 1;
+  }
+  .explore-search-field-wrap > svg {
+    z-index: 3;
+  }
+
+  /* Explore filter glass cards (Festivals / Concerts / Organizers / Artists): minimal white wash from physical right (desktop only) */
+  @media (min-width: 768px) {
+    .explore-filters-shell {
+      position: relative;
+      isolation: isolate;
+    }
+    .explore-filters-shell::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(46%, 22rem);
+      z-index: 1;
+      pointer-events: none;
+      border-radius: inherit;
+      background: linear-gradient(
+        to left,
+        hsla(0, 0%, 100%, 0.1) 0%,
+        hsla(0, 0%, 100%, 0.05) 24%,
+        hsla(40, 32%, 98%, 0.03) 44%,
+        transparent 100%
+      );
+      opacity: 0.4;
+    }
+    .explore-filters-shell > * {
+      position: relative;
+      z-index: 2;
+    }
+  }
+
+  /* Subpages only (Navigation when pathname !== "/"): right-edge wash — inset shadows paint above nav bg but below content (a ::after behind .container was invisible). Desktop only. */
+  @media (min-width: 768px) {
+    nav.nav-bar-subpage-right-glow {
+      box-shadow:
+        0 1px 2px 0 rgb(0 0 0 / 0.05),
+        inset -80px 0 100px -40px hsla(0, 0%, 100%, 0.14),
+        inset -36px 0 56px -22px hsla(40, 28%, 98%, 0.07),
+        inset -12px 0 28px -10px hsla(0, 0%, 100%, 0.045);
+    }
+  }
+
   .glow-hover {
     transition: var(--transition-smooth);
   }
@@ -542,8 +624,11 @@
   }
 }
 
-/* Home: rusty-orange neon from top-left, sits behind nav (z-49 < nav z-50) */
+/* Home: rusty-orange neon from top-left, sits behind nav (z-49 < nav z-50); mirrors with logo/curve in RTL */
 .home-nav-neon-sun {
+  left: 0;
+  right: auto;
+  top: 0;
   width: min(120vw, 820px);
   height: min(72vh, 640px);
   transform: translate(-18%, -32%);
@@ -553,6 +638,11 @@
     radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.34) 0%, transparent 55%);
   filter: blur(0.5px) saturate(1.28);
   will-change: opacity;
+}
+html[dir="rtl"] .home-nav-neon-sun {
+  left: auto;
+  right: 0;
+  transform: translate(18%, -32%);
 }
 @media (prefers-reduced-motion: no-preference) {
   .home-nav-neon-sun--pulse {
@@ -568,6 +658,97 @@
   50% {
     opacity: 0.94;
     filter: blur(1px) saturate(1.38);
+  }
+}
+
+/* Home nav sun — phones only: same placement/pulse, slightly weaker wash (desktop + hero lock unchanged) */
+@media (max-width: 767px) {
+  .home-nav-neon-sun {
+    background:
+      radial-gradient(closest-side at 28% 32%, hsla(6, 78%, 60%, 0.21) 0%, transparent 100%),
+      radial-gradient(ellipse 85% 75% at 12% 8%, hsla(6, 72%, 44%, 0.27) 0%, hsla(6, 68%, 31%, 0.13) 38%, transparent 68%),
+      radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.21) 0%, transparent 55%);
+    filter: blur(0.5px) saturate(1.12);
+  }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .home-nav-neon-sun--pulse {
+    animation: home-nav-neon-sun-breathe-mobile 11s ease-in-out infinite;
+  }
+}
+@keyframes home-nav-neon-sun-breathe-mobile {
+  0%,
+  100% {
+    opacity: 0.9;
+    filter: blur(0.5px) saturate(1.1);
+  }
+  50% {
+    opacity: 0.84;
+    filter: blur(1px) saturate(1.2);
+  }
+}
+
+/*
+ * Event detail (desktop / lg+): same rust palette + placement as `.home-nav-neon-sun` (hue 6°).
+ * Stronger than the first pass so it reads on white; still ~⅔ of home alphas so home stays bolder.
+ */
+@media (min-width: 1024px) {
+  .event-detail-nav-neon-sun {
+    left: 0;
+    right: auto;
+    top: 0;
+    width: min(120vw, 820px);
+    height: min(72vh, 640px);
+    transform: translate(-18%, -32%);
+    background:
+      radial-gradient(closest-side at 28% 32%, hsla(6, 78%, 60%, 0.22) 0%, transparent 100%),
+      radial-gradient(ellipse 85% 75% at 12% 8%, hsla(6, 72%, 44%, 0.28) 0%, hsla(6, 68%, 31%, 0.15) 38%, transparent 68%),
+      radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.22) 0%, transparent 55%);
+    filter: blur(0.5px) saturate(1.28);
+    will-change: opacity, filter;
+  }
+  html[dir="rtl"] .event-detail-nav-neon-sun {
+    left: auto;
+    right: 0;
+    transform: translate(18%, -32%);
+  }
+  /* Artists / Festivals / Concerts / Organizers only — same placement, slightly softer wash */
+  .event-detail-nav-neon-sun.event-detail-nav-neon-sun--explore {
+    background:
+      radial-gradient(closest-side at 28% 32%, hsla(6, 78%, 60%, 0.17) 0%, transparent 100%),
+      radial-gradient(ellipse 85% 75% at 12% 8%, hsla(6, 72%, 44%, 0.22) 0%, hsla(6, 68%, 31%, 0.12) 38%, transparent 68%),
+      radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.17) 0%, transparent 55%);
+    filter: blur(0.5px) saturate(1.2);
+  }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .event-detail-nav-neon-sun--pulse {
+    animation: event-detail-nav-neon-sun-breathe 11s ease-in-out infinite;
+  }
+  .event-detail-nav-neon-sun--explore.event-detail-nav-neon-sun--pulse {
+    animation: event-detail-nav-neon-sun-explore-breathe 11s ease-in-out infinite;
+  }
+}
+@keyframes event-detail-nav-neon-sun-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    filter: blur(0.5px) saturate(1.28);
+  }
+  50% {
+    opacity: 0.94;
+    filter: blur(0.85px) saturate(1.34);
+  }
+}
+@keyframes event-detail-nav-neon-sun-explore-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    filter: blur(0.5px) saturate(1.2);
+  }
+  50% {
+    opacity: 0.94;
+    filter: blur(0.75px) saturate(1.26);
   }
 }
 
@@ -797,12 +978,12 @@
 .vendor-auth-slider.right-panel-active .auth-overlay-container {
   transform: translateX(-100%);
 }
-/* Vendor auth uses brand red #AA2C1F (170, 44, 31) */
+/* Vendor auth: brand red #AA2C1F — --primary matches for buttons/focus; overlay uses exact hex on desktop */
 .vendor-auth-page {
-  --primary: 6 69% 39%;
+  --primary: 5.61 69.2% 39.4%;
 }
 .vendor-auth-slider .auth-overlay {
-  background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(6 69% 28%) 100%);
+  background: linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
   position: relative;
   left: -100%;
   height: 100%;
@@ -815,6 +996,7 @@
 }
 .vendor-auth-slider .auth-overlay-panel {
   position: absolute;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -838,6 +1020,103 @@
 }
 .vendor-auth-slider.right-panel-active .auth-overlay-right {
   transform: translateX(20%);
+}
+
+/*
+ * Desktop: white + muted rusty-orange corner glow (same anchors as white; larger ellipse under white).
+ * Rust = lower chroma, deeper than bright orange; alphas kept subtle vs the prior punchy ember layer.
+ * Black “neon” on the *inner* vertical edge of the visible red face: `.auth-overlay` is 200% wide and
+ * clipped to one half — that inner seam is always 50% / 50% (mid-height), opposite the outer corner
+ * whites (0% or 100% corners). Glow blooms into the red, above the base gradient, under rust/white.
+ */
+@media (min-width: 768px) {
+  .vendor-auth-slider .auth-overlay {
+    background:
+      radial-gradient(ellipse 82% 62% at 100% 0%, rgba(255, 255, 255, 0.12) 0%, transparent 64%),
+      radial-gradient(ellipse 82% 62% at 100% 100%, rgba(255, 255, 255, 0.08) 0%, transparent 64%),
+      radial-gradient(ellipse 108% 88% at 100% 0%, hsla(18, 48%, 44%, 0.27) 0%, hsla(14, 42%, 30%, 0.092) 40%, transparent 62%),
+      radial-gradient(ellipse 108% 88% at 100% 100%, hsla(16, 44%, 38%, 0.23) 0%, hsla(12, 38%, 26%, 0.075) 36%, transparent 62%),
+      radial-gradient(ellipse 92% 125% at 50% 50%, rgba(0, 0, 0, 0.44) 0%, rgba(0, 0, 0, 0.18) 28%, rgba(0, 0, 0, 0.055) 48%, transparent 68%),
+      linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
+  }
+  .vendor-auth-slider.right-panel-active .auth-overlay {
+    background:
+      radial-gradient(ellipse 82% 62% at 0% 0%, rgba(255, 255, 255, 0.12) 0%, transparent 64%),
+      radial-gradient(ellipse 82% 62% at 0% 100%, rgba(255, 255, 255, 0.08) 0%, transparent 64%),
+      radial-gradient(ellipse 108% 88% at 0% 0%, hsla(18, 48%, 44%, 0.27) 0%, hsla(14, 42%, 30%, 0.092) 40%, transparent 62%),
+      radial-gradient(ellipse 108% 88% at 0% 100%, hsla(16, 44%, 38%, 0.23) 0%, hsla(12, 38%, 26%, 0.075) 36%, transparent 62%),
+      radial-gradient(ellipse 92% 125% at 50% 50%, rgba(0, 0, 0, 0.44) 0%, rgba(0, 0, 0, 0.18) 28%, rgba(0, 0, 0, 0.055) 48%, transparent 68%),
+      linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
+  }
+
+  /* Subtle film grain over the red promo face (above gradients, under copy/buttons). */
+  .vendor-auth-slider .auth-overlay::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.085;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%2296%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.72%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url(%23n)%22%2F%3E%3C%2Fsvg%3E");
+    background-repeat: repeat;
+    background-size: 96px 96px;
+  }
+}
+
+/*
+ * Vendor auth: submit buttons under forms — same layered treatment as `.auth-overlay` (scaled to button).
+ * `--start`: left column (login / mobile) — white+rust on outer-left corners, black bloom from inner-right mid.
+ * `--end`: right column (signup) — mirrored (white+rust on outer-right, black from inner-left mid).
+ */
+.vendor-auth-slider button.vendor-auth-form-btn-glow--end,
+.vendor-auth-slider button.vendor-auth-form-btn-glow--start,
+.vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: none;
+}
+/* Same feTurbulence tile as `.auth-overlay::before`, scaled for pill-shaped buttons. */
+.vendor-auth-slider button.vendor-auth-form-btn-glow--start::before,
+.vendor-auth-slider button.vendor-auth-form-btn-glow--end::before,
+.vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.085;
+  mix-blend-mode: overlay;
+  border-radius: inherit;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%2296%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.72%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url(%23n)%22%2F%3E%3C%2Fsvg%3E");
+  background-repeat: repeat;
+  background-size: 72px 72px;
+}
+.vendor-auth-slider button.vendor-auth-form-btn-glow--start,
+.vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start {
+  background:
+    radial-gradient(ellipse 72% 130% at 0% 0%, rgba(255, 255, 255, 0.098) 0%, transparent 55%),
+    radial-gradient(ellipse 72% 130% at 0% 100%, rgba(255, 255, 255, 0.066) 0%, transparent 55%),
+    radial-gradient(ellipse 95% 120% at 0% 0%, hsla(18, 48%, 44%, 0.27) 0%, hsla(14, 42%, 30%, 0.092) 40%, transparent 62%),
+    radial-gradient(ellipse 95% 120% at 0% 100%, hsla(16, 44%, 38%, 0.23) 0%, hsla(12, 38%, 26%, 0.075) 36%, transparent 62%),
+    radial-gradient(ellipse 70% 140% at 100% 50%, rgba(0, 0, 0, 0.37) 0%, rgba(0, 0, 0, 0.15) 28%, rgba(0, 0, 0, 0.044) 48%, transparent 68%),
+    linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
+}
+.vendor-auth-slider button.vendor-auth-form-btn-glow--end {
+  background:
+    radial-gradient(ellipse 72% 130% at 100% 0%, rgba(255, 255, 255, 0.098) 0%, transparent 55%),
+    radial-gradient(ellipse 72% 130% at 100% 100%, rgba(255, 255, 255, 0.066) 0%, transparent 55%),
+    radial-gradient(ellipse 95% 120% at 100% 0%, hsla(18, 48%, 44%, 0.27) 0%, hsla(14, 42%, 30%, 0.092) 40%, transparent 62%),
+    radial-gradient(ellipse 95% 120% at 100% 100%, hsla(16, 44%, 38%, 0.23) 0%, hsla(12, 38%, 26%, 0.075) 36%, transparent 62%),
+    radial-gradient(ellipse 70% 140% at 0% 50%, rgba(0, 0, 0, 0.37) 0%, rgba(0, 0, 0, 0.15) 28%, rgba(0, 0, 0, 0.044) 48%, transparent 68%),
+    linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
+}
+.vendor-auth-slider button.vendor-auth-form-btn-glow--start:hover:not(:disabled),
+.vendor-auth-slider button.vendor-auth-form-btn-glow--end:hover:not(:disabled),
+.vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 /* Vendor auth mobile — tabs + expand/collapse fields (testlogin-mini style) */

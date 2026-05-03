@@ -2,10 +2,11 @@
  * HOME UPCOMING EVENTS — Desktop card frame (`UPCOMING_CARD_FRAME`) is part of the locked home fold peek.
  * Do not change desktop styling without override; see `.cursor/rules/home-desktop-hero-lock.mdc`.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { EventCard } from "@/components/EventCard";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { apiRequest } from "@/services/api";
+import { mergeOrganizerAvatarsIntoEvents } from "@/lib/mergeOrganizerAvatars";
 import { cn } from "@/lib/utils";
 
 interface HomeEvent {
@@ -17,6 +18,7 @@ interface HomeEvent {
   city: string;
   startingPrice: number;
   organizer?: string;
+  organizerAvatar?: string;
   category?: string | null;
   /** Derived client-side for home filter chips */
   tags: string[];
@@ -24,6 +26,8 @@ interface HomeEvent {
 
 const IMG_V = "?v=3";
 const img = (n: number) => `/media/hero-banners/hero-banner-${n}.png${IMG_V}`;
+/** Demo / offline fallback when organizer name is not in DB */
+const FALLBACK_ORGANIZER_AVATAR = "/media/navigation/explore-dropdown/exploreDD-org(orange).jpg";
 
 /** Small filter bubbles above the grid; `id` matches `HomeEvent.tags` entries */
 const EVENT_FILTER_CHIPS: { id: string; label: string }[] = [
@@ -88,6 +92,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "New York",
     startingPrice: 75,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "festivals",
   }),
   withTags({
@@ -99,6 +104,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "San Francisco",
     startingPrice: 299,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "concerts",
   }),
   withTags({
@@ -110,6 +116,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "Los Angeles",
     startingPrice: 55,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "concerts",
   }),
   withTags({
@@ -121,6 +128,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "Chicago",
     startingPrice: 25,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "festivals",
   }),
   withTags({
@@ -132,6 +140,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "Tazaker",
     startingPrice: 50,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "concerts",
   }),
   withTags({
@@ -143,6 +152,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "Berlin",
     startingPrice: 45,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "artists",
   }),
   withTags({
@@ -154,6 +164,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "London",
     startingPrice: 35,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "artists",
   }),
   withTags({
@@ -165,6 +176,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "Barcelona",
     startingPrice: 60,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "festivals",
   }),
   withTags({
@@ -176,6 +188,7 @@ const FALLBACK_EVENTS: HomeEvent[] = [
     city: "Vienna",
     startingPrice: 89,
     organizer: "Tazaker",
+    organizerAvatar: FALLBACK_ORGANIZER_AVATAR,
     category: "concerts",
   }),
 ];
@@ -192,6 +205,16 @@ function normalizeHomeEvent(raw: Record<string, unknown>): HomeEvent {
     city: String(raw.city ?? ""),
     startingPrice: Number(raw.startingPrice ?? raw.starting_price ?? 0),
     organizer: raw.organizer != null ? String(raw.organizer) : undefined,
+    organizerAvatar:
+      raw.organizer_avatar != null
+        ? String(raw.organizer_avatar)
+        : raw.organizerAvatar != null
+          ? String(raw.organizerAvatar)
+          : raw.organizer_logo != null
+            ? String(raw.organizer_logo)
+            : raw.organizerLogo != null
+              ? String(raw.organizerLogo)
+              : undefined,
     category: raw.category != null ? String(raw.category) : null,
   };
   return withTags(base);
@@ -201,7 +224,8 @@ function normalizeHomeEvent(raw: Record<string, unknown>): HomeEvent {
  * Home “Upcoming events” — frame must beat `.glass-card` border in @layer base; use ! + inset ring so it always reads.
  * Default: cool light grey (stronger edge so cards read apart in the grid); hover: warm rusty gold.
  */
-const UPCOMING_CARD_FRAME = cn(
+/** Home “Upcoming events” grid only (desktop peek lock). Explore Festivals/Concerts use {@link EXPLORE_FESTIVAL_CONCERT_CARD_FRAME}. */
+export const UPCOMING_CARD_FRAME = cn(
   "rounded-2xl border border-solid",
   "!border-[hsla(0,0%,100%,0.58)]",
   "hover:!border-[hsla(36,52%,62%,0.92)]",
@@ -210,6 +234,23 @@ const UPCOMING_CARD_FRAME = cn(
   "hover:scale-[1.012]",
   "transition-[border-color,box-shadow,transform] duration-500 ease-out"
 );
+
+/** Festivals / Concerts explore — same shadow/hover motion as home cards; rim is very dark wine red instead of bright white. */
+export const EXPLORE_FESTIVAL_CONCERT_CARD_FRAME = cn(
+  "rounded-2xl border border-solid",
+  "!border-[hsla(352,28%,14%,0.78)]",
+  "hover:!border-[hsla(8,40%,22%,0.88)]",
+  "shadow-[inset_0_0_0_1px_hsla(40,35%,72%,0.36),0_1px_0_0_hsla(0,0%,0%,0.35)]",
+  "hover:shadow-[inset_0_0_0_1px_hsla(32,55%,58%,0.42),0_16px_48px_-20px_rgba(0,0,0,0.42)]",
+  "hover:scale-[1.012]",
+  "transition-[border-color,box-shadow,transform] duration-500 ease-out"
+);
+
+/** Festivals + Concerts explore lists — warm gradient toward bottom-right. */
+export const EXPLORE_FESTIVAL_CONCERT_CARD_STYLE: CSSProperties = {
+  background:
+    "linear-gradient(118deg, rgba(0, 0, 0, 1) 73%, rgba(48, 18, 18, 0.95) 96%, rgba(95, 47, 7, 1) 100%)",
+};
 
 type Layout = "mobile" | "tablet" | "desktop";
 
@@ -247,16 +288,18 @@ export function HomeEventsSection() {
     let cancelled = false;
     (async () => {
       try {
-        const data = await apiRequest<unknown[]>("/events");
+        const [data, organizers] = await Promise.all([
+          apiRequest<unknown[]>("/events"),
+          apiRequest<{ name: string; logoUrl?: string | null }[]>("/organizers").catch(() => []),
+        ]);
         if (cancelled) return;
         const list = Array.isArray(data) ? data : [];
         const slice =
           list.length > 0 ? list.slice(0, MAX_FETCH) : FALLBACK_EVENTS.slice(0, MAX_FETCH);
-        setEvents(
-          slice.map((row) =>
-            normalizeHomeEvent(typeof row === "object" && row !== null ? (row as Record<string, unknown>) : {})
-          )
+        const normalized = slice.map((row) =>
+          normalizeHomeEvent(typeof row === "object" && row !== null ? (row as Record<string, unknown>) : {})
         );
+        setEvents(mergeOrganizerAvatarsIntoEvents(normalized, organizers));
       } catch {
         if (!cancelled) setEvents(FALLBACK_EVENTS.slice(0, MAX_FETCH));
       } finally {
@@ -344,6 +387,8 @@ export function HomeEventsSection() {
               venue={event.venue}
               city={event.city}
               startingPrice={event.startingPrice}
+              organizer={event.organizer}
+              organizerAvatar={event.organizerAvatar}
               cardClassName={UPCOMING_CARD_FRAME}
             />
           ))}

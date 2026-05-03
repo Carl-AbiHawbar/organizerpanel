@@ -18,9 +18,10 @@ const heroFuturisticArrowBtnClass = cn(
   "rounded-[10px] border border-white/[0.14]",
   "bg-[linear-gradient(165deg,rgba(255,255,255,0.12)_0%,transparent_42%),rgba(0,0,0,0.55)]",
   "backdrop-blur-[12px] backdrop-saturate-150",
-  "shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.45),0_8px_28px_-10px_rgba(0,0,0,0.85)]",
+  /* Inset bevel + black “floor” glow (heavier below) so arrows read lifted / 3D on desktop */
+  "shadow-[inset_0_1px_0_rgba(255,255,255,0.14),inset_0_-1px_0_rgba(0,0,0,0.52),0_0_0_1px_rgba(0,0,0,0.22),0_4px_14px_-3px_rgba(0,0,0,0.42),0_14px_32px_-6px_rgba(0,0,0,0.58),0_26px_52px_-10px_rgba(0,0,0,0.52)]",
   "transition-all duration-300 ease-out",
-  "hover:border-[hsla(22,78%,58%,0.55)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_0_36px_-8px_rgba(234,92,40,0.52),0_12px_40px_-16px_rgba(0,0,0,0.9)]",
+  "hover:border-[hsla(22,78%,58%,0.55)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.2),inset_0_-1px_0_rgba(0,0,0,0.55),0_0_44px_-10px_rgba(234,92,40,0.45),0_8px_20px_-5px_rgba(0,0,0,0.48),0_18px_40px_-8px_rgba(0,0,0,0.65),0_32px_60px_-12px_rgba(0,0,0,0.58)]",
   "hover:bg-[linear-gradient(165deg,rgba(234,92,40,0.2)_0%,rgba(139,58,26,0.08)_45%,transparent_55%),rgba(0,0,0,0.62)]",
   "active:scale-[0.96]",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsla(18,88%,54%,0.55)] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
@@ -45,6 +46,10 @@ const heroMobileCreamArrowInnerFrameClass =
 /** Subtle AA2C1F bloom only — avoid light/white rims on bold caps */
 const heroOrganizerInnerGlowClass =
   "[text-shadow:0_0_2px_rgba(170,44,31,0.36),0_0_6px_rgba(170,44,31,0.24),0_0_12px_rgba(198,72,58,0.18)]";
+
+/** Desktop hero date + title: tight per-glyph depth, slightly stronger below (no broad halo). */
+const heroDesktopCaptionLetterDepthClass =
+  "[filter:drop-shadow(0_0_0.75px_rgba(0,0,0,0.38))_drop-shadow(0_0.5px_0.5px_rgba(0,0,0,0.32))_drop-shadow(0_1px_1px_rgba(0,0,0,0.26))_drop-shadow(0_2px_2px_rgba(0,0,0,0.16))]";
 
 /** Angular double-stroke chevrons for hero nav (HUD-style). `onLight` = creamy arrow chip (mobile). */
 function HeroFuturisticArrowIcon({ direction, onLight }: { direction: "prev" | "next"; onLight?: boolean }) {
@@ -995,7 +1000,12 @@ export function HeroBowtieCarousel({
                 {/* Date: first line under the bow-tie art, above the title; min-h keeps layout stable if empty */}
                 <div className="mb-1 flex min-h-[1.2em] items-end justify-center">
                   {active.dateLine ? (
-                    <p className="font-sans text-[0.54em] font-medium leading-tight tracking-[0.05em] text-white">
+                    <p
+                      className={cn(
+                        "font-sans text-[0.54em] font-medium leading-tight tracking-[0.05em] text-white",
+                        heroDesktopCaptionLetterDepthClass
+                      )}
+                    >
                       {active.dateLine}
                     </p>
                   ) : (
@@ -1015,7 +1025,12 @@ export function HeroBowtieCarousel({
                     }}
                   />
                   <p className="relative z-[1] mx-auto min-h-[1.3em] max-w-full font-heading text-[1em] leading-snug line-clamp-2 text-center">
-                    <span className="bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-transparent">
+                    <span
+                      className={cn(
+                        "bg-gradient-to-b from-[#FFF9E8] to-[#E8D2C2] bg-clip-text text-transparent",
+                        heroDesktopCaptionLetterDepthClass
+                      )}
+                    >
                       {active.title}
                     </span>
                   </p>

@@ -85,15 +85,17 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center gap-4 px-4 lg:px-8 h-14 border-b border-zinc-800/50">
+        <div className="flex flex-row-reverse items-center gap-4 px-4 lg:px-8 h-14 border-b border-zinc-800/50 md:flex-row">
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-white hover:bg-zinc-800 rounded-full transition-colors"
+            className="shrink-0 p-2 text-white hover:bg-zinc-800 rounded-full transition-colors"
+            aria-label="Close search"
           >
             <X className="h-5 w-5" />
           </button>
-          
-          <form onSubmit={handleSearch} className="flex-1 flex items-center">
+
+          <form onSubmit={handleSearch} className="flex min-w-0 flex-1 items-center">
             <div className="flex-1 flex items-center gap-3 bg-[#27272a] rounded-full px-4 py-2">
               <Search className="h-4 w-4 text-zinc-500" />
               <input

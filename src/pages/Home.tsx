@@ -209,7 +209,7 @@ export default function Home() {
 
       {/* Rust sun behind nav (z below nav) — see `.home-nav-neon-sun` in index.css */}
       <div
-        className={`home-nav-neon-sun pointer-events-none fixed left-0 top-0 z-[49] transition-opacity duration-500 ease-out ${
+        className={`home-nav-neon-sun pointer-events-none fixed top-0 z-[49] transition-opacity duration-500 ease-out ${
           scrolledPastHero ? "opacity-0" : "opacity-100 home-nav-neon-sun--pulse"
         }`}
         aria-hidden
