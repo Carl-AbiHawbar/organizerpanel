@@ -249,6 +249,27 @@
       position: relative;
       z-index: 2;
     }
+
+    /* How it works — “Why Tazaker”: mirror the physical-right white wash on the physical left */
+    .explore-filters-shell.how-it-works-why-shell::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: min(46%, 22rem);
+      z-index: 1;
+      pointer-events: none;
+      border-radius: inherit;
+      background: linear-gradient(
+        to right,
+        hsla(0, 0%, 100%, 0.1) 0%,
+        hsla(0, 0%, 100%, 0.05) 24%,
+        hsla(40, 32%, 98%, 0.03) 44%,
+        transparent 100%
+      );
+      opacity: 0.4;
+    }
   }
 
   /* Subpages only (Navigation when pathname !== "/"): right-edge wash — inset shadows paint above nav bg but below content (a ::after behind .container was invisible). Desktop only. */
@@ -639,10 +660,52 @@
   filter: blur(0.5px) saturate(1.28);
   will-change: opacity;
 }
+
+/* Grain only on the nav neon wash (Home); mask keeps texture on the glow hotspot, not the full fixed box */
+.home-nav-neon-sun::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.12;
+  mix-blend-mode: soft-light;
+  -webkit-mask-image: radial-gradient(
+    ellipse 95% 85% at 14% 10%,
+    rgb(0 0 0) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    transparent 72%
+  );
+  mask-image: radial-gradient(
+    ellipse 95% 85% at 14% 10%,
+    rgb(0 0 0) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    transparent 72%
+  );
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 140px 140px;
+}
+
 html[dir="rtl"] .home-nav-neon-sun {
   left: auto;
   right: 0;
   transform: translate(18%, -32%);
+}
+
+html[dir="rtl"] .home-nav-neon-sun::after {
+  -webkit-mask-image: radial-gradient(
+    ellipse 95% 85% at 86% 10%,
+    rgb(0 0 0) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    transparent 72%
+  );
+  mask-image: radial-gradient(
+    ellipse 95% 85% at 86% 10%,
+    rgb(0 0 0) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    transparent 72%
+  );
 }
 @media (prefers-reduced-motion: no-preference) {
   .home-nav-neon-sun--pulse {
@@ -669,6 +732,10 @@ html[dir="rtl"] .home-nav-neon-sun {
       radial-gradient(ellipse 85% 75% at 12% 8%, hsla(6, 72%, 44%, 0.27) 0%, hsla(6, 68%, 31%, 0.13) 38%, transparent 68%),
       radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.21) 0%, transparent 55%);
     filter: blur(0.5px) saturate(1.12);
+  }
+
+  .home-nav-neon-sun::after {
+    opacity: 0.09;
   }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
@@ -720,6 +787,7 @@ html[dir="rtl"] .home-nav-neon-sun {
       radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.17) 0%, transparent 55%);
     filter: blur(0.5px) saturate(1.2);
   }
+
 }
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
   .event-detail-nav-neon-sun--pulse {
@@ -1032,20 +1100,20 @@ html[dir="rtl"] .home-nav-neon-sun {
 @media (min-width: 768px) {
   .vendor-auth-slider .auth-overlay {
     background:
-      radial-gradient(ellipse 82% 62% at 100% 0%, rgba(255, 255, 255, 0.12) 0%, transparent 64%),
-      radial-gradient(ellipse 82% 62% at 100% 100%, rgba(255, 255, 255, 0.08) 0%, transparent 64%),
-      radial-gradient(ellipse 108% 88% at 100% 0%, hsla(18, 48%, 44%, 0.27) 0%, hsla(14, 42%, 30%, 0.092) 40%, transparent 62%),
-      radial-gradient(ellipse 108% 88% at 100% 100%, hsla(16, 44%, 38%, 0.23) 0%, hsla(12, 38%, 26%, 0.075) 36%, transparent 62%),
-      radial-gradient(ellipse 92% 125% at 50% 50%, rgba(0, 0, 0, 0.44) 0%, rgba(0, 0, 0, 0.18) 28%, rgba(0, 0, 0, 0.055) 48%, transparent 68%),
+      radial-gradient(ellipse 82% 62% at 100% 0%, rgba(255, 255, 255, 0.13) 0%, transparent 64%),
+      radial-gradient(ellipse 82% 62% at 100% 100%, rgba(255, 255, 255, 0.088) 0%, transparent 64%),
+      radial-gradient(ellipse 108% 88% at 100% 0%, hsla(18, 48%, 44%, 0.3) 0%, hsla(14, 42%, 30%, 0.102) 40%, transparent 62%),
+      radial-gradient(ellipse 108% 88% at 100% 100%, hsla(16, 44%, 38%, 0.26) 0%, hsla(12, 38%, 26%, 0.082) 36%, transparent 62%),
+      radial-gradient(ellipse 92% 125% at 50% 50%, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.2) 28%, rgba(0, 0, 0, 0.06) 48%, transparent 68%),
       linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
   }
   .vendor-auth-slider.right-panel-active .auth-overlay {
     background:
-      radial-gradient(ellipse 82% 62% at 0% 0%, rgba(255, 255, 255, 0.12) 0%, transparent 64%),
-      radial-gradient(ellipse 82% 62% at 0% 100%, rgba(255, 255, 255, 0.08) 0%, transparent 64%),
-      radial-gradient(ellipse 108% 88% at 0% 0%, hsla(18, 48%, 44%, 0.27) 0%, hsla(14, 42%, 30%, 0.092) 40%, transparent 62%),
-      radial-gradient(ellipse 108% 88% at 0% 100%, hsla(16, 44%, 38%, 0.23) 0%, hsla(12, 38%, 26%, 0.075) 36%, transparent 62%),
-      radial-gradient(ellipse 92% 125% at 50% 50%, rgba(0, 0, 0, 0.44) 0%, rgba(0, 0, 0, 0.18) 28%, rgba(0, 0, 0, 0.055) 48%, transparent 68%),
+      radial-gradient(ellipse 82% 62% at 0% 0%, rgba(255, 255, 255, 0.13) 0%, transparent 64%),
+      radial-gradient(ellipse 82% 62% at 0% 100%, rgba(255, 255, 255, 0.088) 0%, transparent 64%),
+      radial-gradient(ellipse 108% 88% at 0% 0%, hsla(18, 48%, 44%, 0.3) 0%, hsla(14, 42%, 30%, 0.102) 40%, transparent 62%),
+      radial-gradient(ellipse 108% 88% at 0% 100%, hsla(16, 44%, 38%, 0.26) 0%, hsla(12, 38%, 26%, 0.082) 36%, transparent 62%),
+      radial-gradient(ellipse 92% 125% at 50% 50%, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.2) 28%, rgba(0, 0, 0, 0.06) 48%, transparent 68%),
       linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
   }
 
@@ -1097,20 +1165,20 @@ html[dir="rtl"] .home-nav-neon-sun {
 .vendor-auth-slider button.vendor-auth-form-btn-glow--start,
 .vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start {
   background:
-    radial-gradient(ellipse 72% 130% at 0% 0%, rgba(255, 255, 255, 0.098) 0%, transparent 55%),
-    radial-gradient(ellipse 72% 130% at 0% 100%, rgba(255, 255, 255, 0.066) 0%, transparent 55%),
-    radial-gradient(ellipse 95% 120% at 0% 0%, hsla(18, 48%, 44%, 0.27) 0%, hsla(14, 42%, 30%, 0.092) 40%, transparent 62%),
-    radial-gradient(ellipse 95% 120% at 0% 100%, hsla(16, 44%, 38%, 0.23) 0%, hsla(12, 38%, 26%, 0.075) 36%, transparent 62%),
-    radial-gradient(ellipse 70% 140% at 100% 50%, rgba(0, 0, 0, 0.37) 0%, rgba(0, 0, 0, 0.15) 28%, rgba(0, 0, 0, 0.044) 48%, transparent 68%),
+    radial-gradient(ellipse 72% 130% at 0% 0%, rgba(255, 255, 255, 0.108) 0%, transparent 55%),
+    radial-gradient(ellipse 72% 130% at 0% 100%, rgba(255, 255, 255, 0.073) 0%, transparent 55%),
+    radial-gradient(ellipse 95% 120% at 0% 0%, hsla(18, 48%, 44%, 0.3) 0%, hsla(14, 42%, 30%, 0.102) 40%, transparent 62%),
+    radial-gradient(ellipse 95% 120% at 0% 100%, hsla(16, 44%, 38%, 0.26) 0%, hsla(12, 38%, 26%, 0.082) 36%, transparent 62%),
+    radial-gradient(ellipse 70% 140% at 100% 50%, rgba(0, 0, 0, 0.41) 0%, rgba(0, 0, 0, 0.165) 28%, rgba(0, 0, 0, 0.05) 48%, transparent 68%),
     linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
 }
 .vendor-auth-slider button.vendor-auth-form-btn-glow--end {
   background:
-    radial-gradient(ellipse 72% 130% at 100% 0%, rgba(255, 255, 255, 0.098) 0%, transparent 55%),
-    radial-gradient(ellipse 72% 130% at 100% 100%, rgba(255, 255, 255, 0.066) 0%, transparent 55%),
-    radial-gradient(ellipse 95% 120% at 100% 0%, hsla(18, 48%, 44%, 0.27) 0%, hsla(14, 42%, 30%, 0.092) 40%, transparent 62%),
-    radial-gradient(ellipse 95% 120% at 100% 100%, hsla(16, 44%, 38%, 0.23) 0%, hsla(12, 38%, 26%, 0.075) 36%, transparent 62%),
-    radial-gradient(ellipse 70% 140% at 0% 50%, rgba(0, 0, 0, 0.37) 0%, rgba(0, 0, 0, 0.15) 28%, rgba(0, 0, 0, 0.044) 48%, transparent 68%),
+    radial-gradient(ellipse 72% 130% at 100% 0%, rgba(255, 255, 255, 0.108) 0%, transparent 55%),
+    radial-gradient(ellipse 72% 130% at 100% 100%, rgba(255, 255, 255, 0.073) 0%, transparent 55%),
+    radial-gradient(ellipse 95% 120% at 100% 0%, hsla(18, 48%, 44%, 0.3) 0%, hsla(14, 42%, 30%, 0.102) 40%, transparent 62%),
+    radial-gradient(ellipse 95% 120% at 100% 100%, hsla(16, 44%, 38%, 0.26) 0%, hsla(12, 38%, 26%, 0.082) 36%, transparent 62%),
+    radial-gradient(ellipse 70% 140% at 0% 50%, rgba(0, 0, 0, 0.41) 0%, rgba(0, 0, 0, 0.165) 28%, rgba(0, 0, 0, 0.05) 48%, transparent 68%),
     linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
 }
 .vendor-auth-slider button.vendor-auth-form-btn-glow--start:hover:not(:disabled),

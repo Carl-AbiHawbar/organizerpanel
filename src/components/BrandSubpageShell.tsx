@@ -51,9 +51,8 @@ export function BrandSubpageShell({ title, subtitle, heroBanner, heroAlt, childr
             else navigate("/");
           }}
           className={cn(
-            "absolute top-[4.25rem] z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white",
-            "md:fixed md:top-14 md:z-40",
-            dir === "rtl" ? "right-4 md:right-4 md:left-auto" : "left-4 md:left-4",
+            "absolute top-[4.25rem] z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white md:hidden",
+            dir === "rtl" ? "right-4 left-auto" : "left-4",
           )}
           aria-label="Go back"
         >
@@ -81,7 +80,22 @@ export function BrandSubpageShell({ title, subtitle, heroBanner, heroAlt, childr
           </div>
         </section>
 
-        <div className="container mx-auto max-w-5xl px-4 pb-24 pt-12">{children}</div>
+        <div className="container mx-auto max-w-5xl px-4 pb-24 pt-12">
+          <div className={cn("mb-5 hidden w-full md:flex", dir === "rtl" ? "justify-end" : "justify-start")}>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.history.length > 1) navigate(-1);
+                else navigate("/");
+              }}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+              aria-label="Go back"
+            >
+              {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+            </button>
+          </div>
+          {children}
+        </div>
       </div>
 
       <Footer />

@@ -39,9 +39,8 @@ export default function TermsOfService() {
             else navigate("/");
           }}
           className={cn(
-            "absolute top-[4.25rem] z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white",
-            "md:fixed md:top-14 md:z-40",
-            dir === "rtl" ? "right-4 md:right-4 md:left-auto" : "left-4 md:left-4",
+            "absolute top-[4.25rem] z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white md:hidden",
+            dir === "rtl" ? "right-4 left-auto" : "left-4",
           )}
           aria-label="Go back"
         >
@@ -49,8 +48,27 @@ export default function TermsOfService() {
         </button>
 
         <section className="container mx-auto px-4">
-        <div className="mx-auto max-w-[720px] pt-8">
-          <SubpageCompactHero bannerId={4} alt={t("terms.heroAlt")} />
+        <div className="mx-auto max-w-[720px] pt-6 md:pt-1">
+          <div className={cn("mb-5 hidden w-full md:flex", dir === "rtl" ? "justify-end" : "justify-start")}>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.history.length > 1) navigate(-1);
+                else navigate("/");
+              }}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+              aria-label="Go back"
+            >
+              {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+            </button>
+          </div>
+          <SubpageCompactHero
+            bannerId={4}
+            alt={t("terms.heroAlt")}
+            src="/media/hero-banners/terms-of-service-custom.png"
+            lighterOverlay
+            borderClassName="ring-[#4a3636]/70"
+          />
           <h1 className="mb-2 font-heading text-3xl font-bold text-white">{t("terms.title")}</h1>
           <p className="mb-10 text-sm text-white/60">
             {t("terms.lastUpdated")}:{" "}

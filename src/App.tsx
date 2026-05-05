@@ -1,9 +1,9 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation, useNavigationType } from "react-router-dom";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { OrganizerSessionSync } from "@/components/OrganizerSessionSync";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
@@ -45,6 +45,21 @@ const ReportContent = lazy(() => import("./pages/ReportContent"));
 const Refunds = lazy(() => import("./pages/Refunds"));
 const OurStory = lazy(() => import("./pages/OurStory"));
 
+/** Scroll to top on route change (footer / nav). Skip /artists on POP so list scroll restore still works. */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  const navigationType = useNavigationType();
+
+  useEffect(() => {
+    if (navigationType === "POP" && pathname === "/artists") return;
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [pathname, navigationType]);
+
+  return null;
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -65,6 +80,7 @@ const App = () => (
         <Toaster />
         <Sonner />
         <BrowserRouter future={{ v7_startTransition: true }}>
+          <ScrollToTop />
           <AppErrorBoundary>
             <OrganizerSessionSync />
             <Suspense fallback={null}>
