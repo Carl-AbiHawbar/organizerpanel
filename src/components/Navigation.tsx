@@ -44,6 +44,8 @@ interface NavigationProps {
    * Controls account-menu placeholder border weight; omit/false for dark pages.
    */
   lightBackdropForMenu?: boolean;
+  /** Omit the subpage right-edge wash (`nav-bar-subpage-right-glow`) — e.g. I Am Organizer matching Home hero nav. */
+  suppressSubpageRightGlow?: boolean;
 }
 
 const MD_BREAKPOINT = 768;
@@ -54,6 +56,7 @@ export const Navigation = ({
   solidBackground = false,
   logoSrc,
   lightBackdropForMenu = false,
+  suppressSubpageRightGlow = false,
 }: NavigationProps) => {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -164,7 +167,7 @@ export const Navigation = ({
   return (
     <>
       <nav
-        className={`fixed left-0 right-0 top-0 z-50 h-14 w-full max-w-[100vw] ${navCurveClass} ${solidBackground ? "bg-[#232323] shadow-sm" : "bg-black/60 backdrop-blur-sm"}${isMainPage ? "" : " nav-bar-subpage-right-glow"}`}
+        className={`fixed left-0 right-0 top-0 z-50 h-14 w-full max-w-[100vw] ${navCurveClass} ${solidBackground ? "bg-[#232323] shadow-sm" : "bg-black/60 backdrop-blur-sm"}${isMainPage || suppressSubpageRightGlow ? "" : " nav-bar-subpage-right-glow"}`}
       >
         <div className="container relative z-[1] mx-auto h-full px-4 lg:px-8">
           <div className="flex items-center h-full gap-6">
