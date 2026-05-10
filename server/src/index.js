@@ -222,6 +222,49 @@ async function ensureOAuthColumns() {
   }
 }
 
+// Buyer tables: created on startup so /auth/buyer/* works without running seed.
+async function ensureBuyerTables() {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS buyer_users (
+       id VARCHAR(36) PRIMARY KEY,
+       email VARCHAR(255) NOT NULL UNIQUE,
+       password_hash VARCHAR(255) NOT NULL,
+       first_name VARCHAR(255) NULL,
+       last_name VARCHAR(255) NULL,
+       phone VARCHAR(50) NULL,
+       phone_country VARCHAR(8) NULL,
+       google_sub VARCHAR(255) NULL,
+       apple_sub VARCHAR(255) NULL,
+       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+       UNIQUE KEY uq_buyer_google_sub (google_sub),
+       UNIQUE KEY uq_buyer_apple_sub (apple_sub)
+     )`,
+    `CREATE TABLE IF NOT EXISTS buyer_sessions (
+       token VARCHAR(64) PRIMARY KEY,
+       buyer_user_id VARCHAR(36) NOT NULL,
+       expires_at DATETIME NOT NULL,
+       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+       FOREIGN KEY (buyer_user_id) REFERENCES buyer_users(id) ON DELETE CASCADE
+     )`,
+  ];
+  for (const sql of statements) {
+    try {
+      await query(sql);
+    } catch (err) {
+      console.warn('[buyer] schema:', err.message || err);
+    }
+  }
+}
+
+/** Buyer session length. Falls back to organizer minutes when not set. */
+const BUYER_SESSION_MINUTES = Number(process.env.BUYER_SESSION_MINUTES) || SESSION_MINUTES;
+
+function createBuyerSession(userId) {
+  const token = `buy_${crypto.randomBytes(24).toString('hex')}`;
+  const expiresAt = new Date(Date.now() + BUYER_SESSION_MINUTES * 60 * 1000);
+  return { token, expiresAt };
+}
+
 // POST /auth/signup — create organizer account in DB and start a timed session (see SESSION_MINUTES)
 app.post('/auth/signup', authCredLimiter, async (req, res) => {
   try {
@@ -294,6 +337,82 @@ app.post('/auth/login', authCredLimiter, async (req, res) => {
     });
   } catch (err) {
     console.error('POST /auth/login error:', err);
+    res.status(500).json({ message: err.message || 'Login failed' });
+  }
+});
+
+// POST /auth/buyer/signup — create buyer account in DB and start a timed buyer session
+app.post('/auth/buyer/signup', authCredLimiter, async (req, res) => {
+  try {
+    const { email, password, firstName, lastName, phone, phoneCountry } = req.body || {};
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
+    const given = String(firstName || '').trim();
+    const family = String(lastName || '').trim();
+    if (!given || !family) {
+      return res.status(400).json({ message: 'First name and last name are required' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters' });
+    }
+    const id = crypto.randomUUID();
+    const password_hash = await bcrypt.hash(String(password), 10);
+    await query(
+      `INSERT INTO buyer_users (id, email, password_hash, first_name, last_name, phone, phone_country)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [id, String(email).trim().toLowerCase(), password_hash, given, family, phone || null, phoneCountry || null]
+    );
+    const { token, expiresAt } = createBuyerSession(id);
+    await query(
+      'INSERT INTO buyer_sessions (token, buyer_user_id, expires_at) VALUES (?, ?, ?)',
+      [token, id, expiresAt]
+    );
+    res.status(201).json({
+      token,
+      email: String(email).trim().toLowerCase(),
+      expiresAt: expiresAt.toISOString(),
+    });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY' || err.message?.includes('Duplicate')) {
+      return res.status(409).json({ message: 'An account with this email already exists' });
+    }
+    console.error('POST /auth/buyer/signup error:', err);
+    res.status(500).json({ message: err.message || 'Signup failed' });
+  }
+});
+
+// POST /auth/buyer/login — only succeed if buyer exists; start a timed buyer session
+app.post('/auth/buyer/login', authCredLimiter, async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
+    const rows = await query(
+      'SELECT id, email, password_hash FROM buyer_users WHERE email = ?',
+      [String(email).trim().toLowerCase()]
+    );
+    if (!rows || rows.length === 0) {
+      return res.status(401).json({ message: 'No account found. Please sign up first.' });
+    }
+    const user = rows[0];
+    const match = await bcrypt.compare(String(password), user.password_hash);
+    if (!match) {
+      return res.status(401).json({ message: 'Invalid email or password.' });
+    }
+    const { token, expiresAt } = createBuyerSession(user.id);
+    await query(
+      'INSERT INTO buyer_sessions (token, buyer_user_id, expires_at) VALUES (?, ?, ?)',
+      [token, user.id, expiresAt]
+    );
+    res.json({
+      token,
+      email: user.email,
+      expiresAt: expiresAt.toISOString(),
+    });
+  } catch (err) {
+    console.error('POST /auth/buyer/login error:', err);
     res.status(500).json({ message: err.message || 'Login failed' });
   }
 });
@@ -634,6 +753,7 @@ app.get('*', (req, res) => {
 async function startServer() {
   await ensureOrganizerNameColumns();
   await ensureOAuthColumns();
+  await ensureBuyerTables();
   app.listen(PORT, () => {
     console.log(`Tazaker API running at http://localhost:${PORT}`);
     console.log(`Serve site + images from same server. Open http://YOUR_IP_OR_DOMAIN:${PORT}`);

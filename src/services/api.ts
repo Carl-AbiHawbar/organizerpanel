@@ -155,3 +155,83 @@ export async function loginOrganizer(payload: LoginPayload): Promise<AuthRespons
     data: { email: payload.email, password: payload.password },
   });
 }
+
+export interface BuyerSignupPayload {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  phone?: string;
+  phoneCountry?: string;
+}
+
+export async function signupBuyer(payload: BuyerSignupPayload): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/auth/buyer/signup', {
+    method: 'POST',
+    data: {
+      email: payload.email,
+      password: payload.password,
+      firstName: payload.firstName,
+      lastName: payload.lastName,
+      phone: payload.phone || undefined,
+      phoneCountry: payload.phoneCountry || undefined,
+    },
+  });
+}
+
+export async function loginBuyer(payload: LoginPayload): Promise<AuthResponse> {
+  return apiRequest<AuthResponse>('/auth/buyer/login', {
+    method: 'POST',
+    data: { email: payload.email, password: payload.password },
+  });
+}
+
+export const getBuyerToken = (): string | null => {
+  return localStorage.getItem('buyerToken');
+};
+
+export const setBuyerToken = (token: string): void => {
+  localStorage.setItem('buyerToken', token);
+};
+
+export const removeBuyerToken = (): void => {
+  localStorage.removeItem('buyerToken');
+};
+
+export const BUYER_SESSION_EXPIRED_EVENT = 'tazaker-buyer-session-expired';
+export const BUYER_SESSION_STARTED_EVENT = 'tazaker-buyer-session-started';
+
+const BUYER_SESSION_EXPIRY_KEY = 'buyerSessionExpiresAt';
+
+export function getBuyerSessionExpiresAt(): string | null {
+  return localStorage.getItem(BUYER_SESSION_EXPIRY_KEY);
+}
+
+export function setBuyerSessionExpiresAt(isoString: string): void {
+  localStorage.setItem(BUYER_SESSION_EXPIRY_KEY, isoString);
+}
+
+export function clearBuyerSessionExpiry(): void {
+  localStorage.removeItem(BUYER_SESSION_EXPIRY_KEY);
+}
+
+export function isBuyerSessionExpired(): boolean {
+  const expiresAt = getBuyerSessionExpiresAt();
+  if (!expiresAt) return true;
+  return new Date(expiresAt).getTime() <= Date.now();
+}
+
+export function getBuyerSessionValid(): boolean {
+  return !!getBuyerToken() && !isBuyerSessionExpired();
+}
+
+export function clearBuyerSession(): void {
+  removeBuyerToken();
+  clearBuyerSessionExpiry();
+  localStorage.removeItem('buyerEmail');
+  localStorage.removeItem('buyerName');
+  localStorage.removeItem('buyerFirstName');
+  localStorage.removeItem('buyerLastName');
+  localStorage.removeItem('buyerPhone');
+  localStorage.removeItem('buyerCountry');
+}

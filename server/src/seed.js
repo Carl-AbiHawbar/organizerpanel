@@ -57,6 +57,35 @@ CREATE TABLE IF NOT EXISTS organizer_sessions (
 )
 `;
 
+// --- Buyer users: accounts for ticket buyers (separate table from organizers) ---
+const CREATE_BUYER_USERS = `
+CREATE TABLE IF NOT EXISTS buyer_users (
+  id VARCHAR(36) PRIMARY KEY,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  first_name VARCHAR(255) NULL,
+  last_name VARCHAR(255) NULL,
+  phone VARCHAR(50) NULL,
+  phone_country VARCHAR(8) NULL,
+  google_sub VARCHAR(255) NULL,
+  apple_sub VARCHAR(255) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_buyer_google_sub (google_sub),
+  UNIQUE KEY uq_buyer_apple_sub (apple_sub)
+)
+`;
+
+// --- Buyer sessions: token + expiry, used to enforce buyer session lifetime ---
+const CREATE_BUYER_SESSIONS = `
+CREATE TABLE IF NOT EXISTS buyer_sessions (
+  token VARCHAR(64) PRIMARY KEY,
+  buyer_user_id VARCHAR(36) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (buyer_user_id) REFERENCES buyer_users(id) ON DELETE CASCADE
+)
+`;
+
 // --- Events: all event types (concerts, festivals, etc.) use this table; category = concerts|festivals|artists|organizers ---
 const CREATE_EVENTS = `
 CREATE TABLE IF NOT EXISTS events (
@@ -345,6 +374,10 @@ async function seed() {
     console.log('Organizer users table ready.');
     await query(CREATE_ORGANIZER_SESSIONS);
     console.log('Organizer sessions table ready.');
+    await query(CREATE_BUYER_USERS);
+    console.log('Buyer users table ready.');
+    await query(CREATE_BUYER_SESSIONS);
+    console.log('Buyer sessions table ready.');
     await query(CREATE_EVENTS);
     console.log('Events table ready.');
 

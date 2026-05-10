@@ -332,8 +332,8 @@ function PhoneMockup({ tilt = -8, screen = 0 }: { tilt?: number; screen?: number
   const screens = [<FeedScreen key="feed" />, <EventDetailScreen key="ev" />, <CRMScreen key="crm" />, <DashboardScreen key="dash" />];
   return (
     <div style={{
-      width: 260,
-      height: 540,
+      width: 218,
+      height: 454,
       transform: `rotateZ(${tilt}deg)`,
       transition: "transform 0.8s cubic-bezier(.22,1,.36,1)",
       filter: "drop-shadow(0 40px 60px rgba(0,0,0,0.55)) drop-shadow(0 10px 20px rgba(170,44,31,0.3))",
@@ -459,8 +459,8 @@ function LaptopScreenAnalytics() {
 function LaptopMockup({ tilt = -4, screen = 0 }: { tilt?: number; screen?: number }) {
   const screens = [<LaptopScreenOverview key="ov" />, <LaptopScreenTickets key="ti" />, <LaptopScreenCRM key="crm" />, <LaptopScreenAnalytics key="an" />];
   return (
-    <div style={{ width: 320, height: 218, transform: `rotateZ(${tilt}deg)`, transition: "transform 0.8s cubic-bezier(.22,1,.36,1)", filter: "drop-shadow(0 24px 34px rgba(0,0,0,0.52)) drop-shadow(0 8px 16px rgba(170,44,31,0.24))" }}>
-      <div style={{ width: "100%", height: 190, borderRadius: 12, background: "#100606", border: "1.5px solid rgba(229,212,204,0.18)", padding: 6, overflow: "hidden" }}>
+    <div style={{ width: 270, height: 184, transform: `rotateZ(${tilt}deg)`, transition: "transform 0.8s cubic-bezier(.22,1,.36,1)", filter: "drop-shadow(0 24px 34px rgba(0,0,0,0.52)) drop-shadow(0 8px 16px rgba(170,44,31,0.24))" }}>
+      <div style={{ width: "100%", height: 160, borderRadius: 12, background: "#100606", border: "1.5px solid rgba(229,212,204,0.18)", padding: 6, overflow: "hidden" }}>
         <div style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", position: "relative", background: "#0a0404" }}>
           {screens.map((s, i) => (
             <div key={i} style={{ position: "absolute", inset: 0, opacity: i === screen ? 1 : 0, transform: i === screen ? "translateY(0)" : (i < screen ? "translateY(-10px)" : "translateY(10px)"), transition: "opacity 0.6s cubic-bezier(.22,1,.36,1), transform 0.6s cubic-bezier(.22,1,.36,1)" }}>
@@ -837,12 +837,7 @@ function OrganizerMiniFooter({ visible, isRtl, t }: { visible: boolean; isRtl: b
       direction: isRtl ? "rtl" : "ltr",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-        <img
-          src="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png"
-          alt="tazaker"
-          style={{ width: 28, height: 28, objectFit: "contain", opacity: 0.95 }}
-        />
-        <span style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", color: SOFT, whiteSpace: "nowrap" }}>
+<span style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", color: SOFT, whiteSpace: "nowrap" }}>
           TAZAKER
         </span>
       </div>
@@ -854,12 +849,6 @@ function OrganizerMiniFooter({ visible, isRtl, t }: { visible: boolean; isRtl: b
         flexWrap: "wrap",
         justifyContent: isRtl ? "flex-start" : "flex-end",
       }}>
-        <Link
-          to="/help"
-          style={{ color: "rgba(229,212,204,0.78)", textDecoration: "none", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}
-        >
-          {t("footer.helpCenter")}
-        </Link>
         <Link
           to="/privacy"
           style={{ color: "rgba(229,212,204,0.78)", textDecoration: "none", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}
@@ -982,50 +971,29 @@ function IntroTicketScene({ sceneIdx, prog, isRtl }: { sceneIdx: number; prog: n
 
         <div style={{ position: "relative", display: "flex", justifyContent: "center", alignItems: "center", perspective: 1400 }}>
           <div style={{ width: "min(36vw, 560px)", aspectRatio: "16 / 9", position: "relative", filter: "drop-shadow(0 34px 44px rgba(0,0,0,0.52))" }}>
-            {/* back ticket (stacked) */}
+            {/* back ticket (stacked, peeking out) */}
             <div
               style={{
                 position: "absolute",
                 inset: "11% 1% -7% -5%",
-                borderRadius: 24,
-                background: "linear-gradient(136deg, #F64D36 0%, #D63D28 56%, #9A2A1D 100%)",
-                border: "1px solid rgba(255,188,170,0.38)",
-                boxShadow: "inset 0 0 0 1px rgba(255,220,207,0.15), inset 0 -18px 34px rgba(58,13,10,0.42)",
+                borderRadius: 5,
+                background: "linear-gradient(136deg, #E5D2AE 0%, #D2BB91 60%, #B8A076 100%)",
+                boxShadow: "inset 0 0 0 3px #E5D2AE, inset 0 0 0 4px #4A2614, inset 0 0 0 6px #E5D2AE, inset 0 0 0 7px rgba(74,38,20,0.4), inset 0 -10px 28px rgba(58,30,15,0.18)",
                 transform: "rotate(-7deg) translateZ(-24px)",
                 transformStyle: "preserve-3d",
                 overflow: "hidden",
               }}
             >
-              {Array.from({ length: 6 }, (_, notchIdx) => (
-                <div
-                  key={`back-left-${notchIdx}`}
-                  style={{
-                    position: "absolute",
-                    left: -10,
-                    top: `${14 + notchIdx * 15}%`,
-                    width: 20,
-                    height: 20,
-                    borderRadius: "50%",
-                    background: "#901f1a",
-                    opacity: 0.55,
-                  }}
-                />
-              ))}
-              {Array.from({ length: 6 }, (_, notchIdx) => (
-                <div
-                  key={`back-right-${notchIdx}`}
-                  style={{
-                    position: "absolute",
-                    right: -10,
-                    top: `${14 + notchIdx * 15}%`,
-                    width: 20,
-                    height: 20,
-                    borderRadius: "50%",
-                    background: "#901f1a",
-                    opacity: 0.55,
-                  }}
-                />
-              ))}
+              {/* perforated tear line */}
+              <div style={{ position: "absolute", top: "9%", bottom: "9%", left: "70%", borderLeft: "1.5px dashed rgba(74,38,20,0.5)" }} />
+              {/* faded TICKETS text */}
+              <div style={{ position: "absolute", left: "7%", top: "32%", fontFamily: DISPLAY, fontWeight: 900, fontSize: "clamp(28px, 4vw, 56px)", letterSpacing: "-0.02em", lineHeight: 0.95, color: "rgba(74,38,20,0.32)" }}>
+                TICKETS
+              </div>
+              {/* serial corner */}
+              <div style={{ position: "absolute", right: "8%", top: "10%", fontFamily: "monospace", fontSize: "clamp(7px, 0.6vw, 10px)", color: "rgba(74,38,20,0.5)", letterSpacing: "0.1em" }}>
+                N° 00270
+              </div>
             </div>
 
             {/* front ticket (animated) */}
@@ -1039,102 +1007,159 @@ function IntroTicketScene({ sceneIdx, prog, isRtl }: { sceneIdx: number; prog: n
                 transition: "transform 120ms linear",
               }}
             >
+              {/* FRONT FACE — vintage train ticket */}
               <div
                 style={{
                   position: "absolute",
                   inset: 0,
-                  borderRadius: 24,
-                  background: "linear-gradient(135deg, #FF5640 0%, #E0422A 48%, #AE2D1F 100%)",
-                  border: "1px solid rgba(255,190,171,0.46)",
-                  boxShadow: "inset 0 0 0 1px rgba(255,224,210,0.2), inset 0 -18px 40px rgba(58,13,10,0.48)",
+                  borderRadius: 5,
+                  background: "linear-gradient(135deg, #F4E7CC 0%, #ECDAB7 50%, #E0C99E 100%)",
+                  boxShadow: "inset 0 0 0 3px #F4E7CC, inset 0 0 0 4px #3D1F0F, inset 0 0 0 6px #F4E7CC, inset 0 0 0 7px rgba(61,31,15,0.55), inset 0 -10px 30px rgba(60,30,15,0.16), 0 1px 2px rgba(0,0,0,0.3)",
                   overflow: "hidden",
                   backfaceVisibility: "hidden",
                 }}
               >
-                <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 72% 14%, rgba(255,235,225,0.35), transparent 55%)" }} />
-                <div style={{ position: "absolute", left: "9%", right: "35%", top: "33.5%", borderTop: "2px dotted rgba(255,232,222,0.6)" }} />
-                <div style={{ position: "absolute", left: "8%", top: "14%", color: "#FFE6DB", fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(34px, 4.8vw, 74px)", letterSpacing: "-0.02em", lineHeight: 0.95 }}>TICKET</div>
-                <div style={{ position: "absolute", left: "8%", top: "56%", color: "rgba(255,236,227,0.94)", fontFamily: BODY, fontWeight: 700, fontSize: "clamp(12px, 1vw, 16px)", letterSpacing: "0.06em" }}>LOREM IPSUM EVENT</div>
-                <div style={{ position: "absolute", left: "8%", top: "67%", color: "rgba(255,236,227,0.78)", fontFamily: BODY, fontWeight: 600, fontSize: "clamp(8px, 0.72vw, 11px)", letterSpacing: "0.04em", textTransform: "uppercase" }}>27/09/22 · Admin One</div>
+                {/* paper texture / aged blotches */}
+                <div style={{ position: "absolute", inset: 0, backgroundImage: "radial-gradient(circle at 22% 28%, rgba(74,38,20,0.06), transparent 45%), radial-gradient(circle at 78% 72%, rgba(120,60,30,0.07), transparent 50%), radial-gradient(circle at 50% 90%, rgba(74,38,20,0.04), transparent 40%)", pointerEvents: "none" }} />
 
-                <div style={{ position: "absolute", right: "8%", top: "15%", bottom: "15%", width: "23%", borderLeft: "2px dotted rgba(255,229,219,0.62)", paddingLeft: 12, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                  <div style={{ color: "#1A0806", fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(11px, 0.92vw, 14px)", letterSpacing: "0.06em", writingMode: "vertical-rl", textOrientation: "mixed", alignSelf: "center" }}>
-                    LOREM IPSUM EVENT
+                {/* corner brackets */}
+                {[
+                  { top: "5%", left: "3%", borders: { borderTop: "1.5px solid #3D1F0F", borderLeft: "1.5px solid #3D1F0F" } },
+                  { top: "5%", right: "3%", borders: { borderTop: "1.5px solid #3D1F0F", borderRight: "1.5px solid #3D1F0F" } },
+                  { bottom: "5%", left: "3%", borders: { borderBottom: "1.5px solid #3D1F0F", borderLeft: "1.5px solid #3D1F0F" } },
+                  { bottom: "5%", right: "3%", borders: { borderBottom: "1.5px solid #3D1F0F", borderRight: "1.5px solid #3D1F0F" } },
+                ].map((c, i) => (
+                  <div key={`corner-${i}`} style={{ position: "absolute", width: 14, height: 14, ...c.borders, top: c.top, bottom: c.bottom, left: c.left, right: c.right }} />
+                ))}
+
+                {/* MAIN section (left ~68%) */}
+                <div style={{ position: "absolute", left: "6%", top: "9%", right: "34%", bottom: "9%", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                  {/* top row */}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(7px, 0.65vw, 10px)", letterSpacing: "0.28em", color: "#9A2A1D" }}>
+                      ★ TAZAKER · RAILWAY CO ★
+                    </div>
+                    <div style={{ fontFamily: "monospace", fontSize: "clamp(7px, 0.6vw, 10px)", color: "#3D1F0F", letterSpacing: "0.1em", fontWeight: 700 }}>
+                      N° 00271
+                    </div>
                   </div>
-                  <div style={{ background: "rgba(20,8,7,0.84)", color: "#FFF0E8", borderRadius: 6, fontFamily: BODY, fontWeight: 700, fontSize: "clamp(8px, 0.7vw, 11px)", padding: "4px 6px", textAlign: "center" }}>
-                    27/09/22
+
+                  {/* hairline rule */}
+                  <div style={{ height: 1, background: "linear-gradient(90deg, transparent, #3D1F0F 8%, #3D1F0F 92%, transparent)", marginTop: 4, marginBottom: 4 }} />
+
+                  {/* main block */}
+                  <div style={{ marginTop: -4 }}>
+                    <div style={{ fontFamily: DISPLAY, fontWeight: 900, fontSize: "clamp(34px, 4.8vw, 74px)", letterSpacing: "-0.025em", lineHeight: 0.92, color: "#3D1F0F" }}>
+                      TICKET
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
+                      <div style={{ flex: 1, height: 2, background: "#9A2A1D" }} />
+                      <div style={{ width: 5, height: 5, borderRadius: "50%", background: "#9A2A1D" }} />
+                      <div style={{ flex: 1, height: 2, background: "#9A2A1D" }} />
+                    </div>
+                    <div style={{ fontFamily: BODY, fontWeight: 700, fontSize: "clamp(11px, 0.95vw, 15px)", letterSpacing: "0.08em", color: "#3D1F0F", marginTop: 7 }}>
+                      LOREM IPSUM EVENT
+                    </div>
+                    <div style={{ fontFamily: BODY, fontWeight: 600, fontSize: "clamp(8px, 0.72vw, 11px)", letterSpacing: "0.06em", textTransform: "uppercase", color: "#6B3A1F", marginTop: 3 }}>
+                      27/09/22 · GATE A · ADMIT ONE
+                    </div>
+                  </div>
+
+                  {/* bottom row */}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+                    <div style={{ fontFamily: "monospace", fontSize: "clamp(7px, 0.6vw, 10px)", color: "#6B3A1F", letterSpacing: "0.12em", fontWeight: 700 }}>
+                      T-2792-LOREM
+                    </div>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} style={{ width: 9, height: 9, borderRadius: "50%", border: "1.5px solid #9A2A1D", background: i === 0 ? "#9A2A1D" : "transparent" }} />
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {Array.from({ length: 6 }, (_, notchIdx) => (
-                  <div
-                    key={`front-left-${notchIdx}`}
-                    style={{
-                      position: "absolute",
-                      left: -11,
-                      top: `${13 + notchIdx * 15}%`,
-                      width: 22,
-                      height: 22,
-                      borderRadius: "50%",
-                      background: "#7e1611",
-                      opacity: 0.66,
-                    }}
-                  />
-                ))}
-                {Array.from({ length: 6 }, (_, notchIdx) => (
-                  <div
-                    key={`front-right-${notchIdx}`}
-                    style={{
-                      position: "absolute",
-                      right: -11,
-                      top: `${13 + notchIdx * 15}%`,
-                      width: 22,
-                      height: 22,
-                      borderRadius: "50%",
-                      background: "#7e1611",
-                      opacity: 0.66,
-                    }}
-                  />
-                ))}
+                {/* perforated tear line */}
+                <div style={{ position: "absolute", top: "5%", bottom: "5%", left: "67%", borderLeft: "1.8px dashed #8B5A3C", opacity: 0.85 }} />
+                {/* perforation end-circles (paper holes) */}
+                <div style={{ position: "absolute", left: "calc(67% - 5px)", top: -5, width: 10, height: 10, borderRadius: "50%", background: "#0a0202" }} />
+                <div style={{ position: "absolute", left: "calc(67% - 5px)", bottom: -5, width: 10, height: 10, borderRadius: "50%", background: "#0a0202" }} />
+
+                {/* STUB section (right ~30%) */}
+                <div style={{ position: "absolute", left: "70%", right: "6%", top: "9%", bottom: "9%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between" }}>
+                  <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(8px, 0.7vw, 11px)", letterSpacing: "0.28em", color: "#9A2A1D", textAlign: "center" }}>
+                    STUB
+                  </div>
+                  <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(11px, 0.95vw, 14px)", letterSpacing: "0.1em", color: "#3D1F0F", writingMode: "vertical-rl", textOrientation: "mixed" }}>
+                    LOREM IPSUM
+                  </div>
+                  <div style={{ background: "#9A2A1D", color: "#F4E7CC", fontFamily: BODY, fontWeight: 700, fontSize: "clamp(8px, 0.7vw, 11px)", padding: "3px 10px", letterSpacing: "0.1em", borderRadius: 1, boxShadow: "0 1px 0 rgba(0,0,0,0.3)", border: "1px solid #6B1A11" }}>
+                    27.09.22
+                  </div>
+                </div>
               </div>
 
+              {/* BACK FACE — sepia reverse with wordmark */}
               <div
                 style={{
                   position: "absolute",
                   inset: 0,
-                  borderRadius: 24,
-                  background: "linear-gradient(140deg, #BE3423 0%, #861E15 100%)",
-                  border: "1px solid rgba(255,168,145,0.26)",
-                  boxShadow: "inset 0 0 0 1px rgba(255,220,205,0.12)",
+                  borderRadius: 5,
+                  background: "linear-gradient(140deg, #5A2D17 0%, #3D1F0F 100%)",
+                  boxShadow: "inset 0 0 0 3px #5A2D17, inset 0 0 0 4px #2A1208, inset 0 0 0 6px #5A2D17, inset 0 0 0 7px rgba(42,18,8,0.6), inset 0 0 30px rgba(0,0,0,0.4)",
                   transform: "rotateY(180deg)",
                   backfaceVisibility: "hidden",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  overflow: "hidden",
                 }}
-              />
+              >
+                {/* repeating diagonal pattern */}
+                <div style={{ position: "absolute", inset: 0, background: "repeating-linear-gradient(45deg, transparent 0 8px, rgba(244,231,204,0.04) 8px 9px)", pointerEvents: "none" }} />
+                <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(26px, 3.6vw, 54px)", letterSpacing: "0.18em", color: "rgba(244,231,204,0.92)", textShadow: "0 1px 0 rgba(0,0,0,0.5)" }}>
+                  TAZAKER
+                </div>
+                <div style={{ position: "absolute", bottom: "10%", left: 0, right: 0, textAlign: "center", fontFamily: DISPLAY, fontWeight: 600, fontSize: "clamp(7px, 0.6vw, 10px)", letterSpacing: "0.3em", color: "rgba(244,231,204,0.55)" }}>
+                  ★ RAILWAY CO ★
+                </div>
+              </div>
 
+              {/* CUT CORNER — conductor's punch */}
               <div
                 style={{
                   position: "absolute",
                   right: "-1.8%",
                   top: "-2%",
-                  width: "28%",
-                  height: "30%",
-                  borderRadius: 14,
-                  background: "linear-gradient(135deg, #F85A42 0%, #C83724 100%)",
-                  border: "1px solid rgba(255,214,198,0.42)",
-                  boxShadow: "inset 0 -8px 14px rgba(58,13,10,0.32)",
-                  clipPath: "polygon(0 0, 100% 0, 100% 100%, 30% 100%, 0 72%)",
-                  transform: `translate(${cutProgress * 136}px, ${-cutProgress * 94}px) rotate(${cutProgress * 24}deg)`,
+                  width: "26%",
+                  height: "32%",
+                  borderRadius: "0 5px 0 0",
+                  background: "linear-gradient(135deg, #F4E7CC 0%, #E5D2AE 100%)",
+                  boxShadow: "inset 0 0 0 3px #F4E7CC, inset 0 0 0 4px #3D1F0F, 0 4px 10px rgba(0,0,0,0.35)",
+                  clipPath: "polygon(0 0, 100% 0, 100% 100%, 38% 100%, 0 62%)",
+                  transform: `translate(${cutProgress * 140}px, ${-cutProgress * 96}px) rotate(${cutProgress * 28}deg)`,
                   opacity: 1 - cutProgress * 0.94,
                   transition: "transform 120ms linear, opacity 120ms linear",
+                  overflow: "hidden",
                 }}
-              />
+              >
+                {/* tiny stub fragment text */}
+                <div style={{ position: "absolute", top: "18%", right: "16%", fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(7px, 0.6vw, 10px)", letterSpacing: "0.2em", color: "#9A2A1D" }}>
+                  STUB
+                </div>
+                <div style={{ position: "absolute", top: "44%", right: "20%", fontFamily: "monospace", fontSize: "clamp(6px, 0.55vw, 9px)", color: "#6B3A1F", fontWeight: 700, letterSpacing: "0.1em" }}>
+                  N° 00271
+                </div>
+                {/* punch hole */}
+                <div style={{ position: "absolute", top: "32%", right: "44%", width: 8, height: 8, borderRadius: "50%", background: "#0a0202", boxShadow: "inset 0 1px 2px rgba(0,0,0,0.6)" }} />
+              </div>
 
+              {/* outer highlight border */}
               <div
                 style={{
                   position: "absolute",
                   inset: 0,
-                  borderRadius: 24,
-                  border: "1px solid rgba(255,235,226,0.18)",
+                  borderRadius: 5,
+                  border: "1px solid rgba(255,235,200,0.12)",
                   transform: "translateZ(7px)",
                   pointerEvents: "none",
                 }}
@@ -1723,7 +1748,7 @@ export default function IAmOrganizer() {
         {/* laptop + phone mockups — right column cluster, hidden on scene 4 */}
         <div style={{
           position: "absolute",
-          right: "5vw",
+          right: "11vw",
           top: "50%",
           transform: "translateY(-50%)",
           zIndex: 25,
@@ -1732,7 +1757,7 @@ export default function IAmOrganizer() {
           transition: "opacity 0.6s ease, transform 0.8s cubic-bezier(.22,1,.36,1)",
           ...(idx >= 4 ? { transform: "translateY(-50%) scale(1.4)" } : {}),
         }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <LaptopMockup tilt={-4 + idx * 0.35} screen={Math.min(Math.max(idx - 1, 0), 3)} />
             <PhoneMockup tilt={-8 + idx * 0.5} screen={Math.min(Math.max(idx - 1, 0), 3)} />
           </div>

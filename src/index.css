@@ -188,7 +188,9 @@
     align-self: stretch;
     min-height: 2.5rem; /* h-10; row stays even when city Select opens on desktop */
   }
-  .explore-search-field-wrap::after {
+  /* Soft white wash: only on non-search wraps (city Select dropdowns).
+     Search wraps use ::after for the red bloom (see desktop block below). */
+  .explore-search-field-wrap:not(:has(input))::after {
     content: "";
     position: absolute;
     top: 0;
@@ -217,7 +219,299 @@
     z-index: 1;
   }
   .explore-search-field-wrap > svg {
-    z-index: 3;
+    z-index: 4;
+  }
+
+  /* Small left-padding bump on the Explore search input so the placeholder/text
+     doesn't sit flush against the white vertical line. 2.75rem (44px) sits
+     between the original pl-10 (40px) and the prior 3rem bump — gives ~5–6px
+     gap from the line on both desktop (line @ 2.4rem) and mobile (line @ 2.35rem)
+     without changing any layout, size, or icon position. */
+  .explore-search-field-wrap:has(input) input {
+    padding-left: 2.75rem;
+  }
+
+  /* Focus ring for the Explore search input: swap the brand primary (354 85% 55%)
+     for the navbar left-glow's MID-DARK stop (hue 6, 68%, 31% — from
+     .home-nav-neon-sun, line ~777) so the focused border reads as a deep "bloody"
+     red instead of the bright brand pink-red. Same palette as the beam. */
+  .explore-search-field-wrap:has(input) {
+    --ring: 6 68% 31%;
+  }
+
+  /* Explore search bar — desktop-only premium internal red beam.
+     ::before = pure WHITE-HOT vertical slit (the source). No red on the line itself.
+     ::after  = red WEDGE that originates at the line's middle and widens rightward
+                via clip-path, so the bloom comes from a point on the line, not from
+                the line's full height.
+     Both scoped to the search-input wrap via :has(input); city Select wraps unaffected.
+     No overflow:hidden on the wrapper — preserves Input's ring-offset focus ring. */
+  @media (min-width: 768px) {
+    /* The line — pure white-hot slit, no red halo on the line layer */
+    .explore-search-field-wrap:has(input)::before {
+      content: "";
+      position: absolute;
+      left: 2.4rem;
+      top: 18%;
+      bottom: 18%;
+      width: 2px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 3;
+      border-radius: 999px;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        hsla(0, 0%, 100%, 0.4) 18%,
+        hsla(0, 0%, 100%, 0.95) 42%,
+        rgba(255, 255, 255, 1) 50%,
+        hsla(0, 0%, 100%, 0.95) 58%,
+        hsla(0, 0%, 100%, 0.4) 82%,
+        transparent 100%
+      );
+      /* tiny right-only red glint — no all-around aura */
+      box-shadow:
+        0 0 2px rgba(255, 255, 255, 0.35),
+        1px 0 3px hsla(355, 100%, 65%, 0.32);
+      /* smooth fade when the input gains/loses focus */
+      transition: opacity 220ms ease;
+    }
+    /* Hide ONLY the white line while the user is typing in the search input.
+       The red beam/glow (::after) is intentionally not affected. */
+    .explore-search-field-wrap:has(input:focus)::before,
+    .explore-search-field-wrap:focus-within:has(input)::before {
+      opacity: 0;
+    }
+    /* The beam — soft cone, narrow at the line, widening rightward.
+       Color matches the Home navbar's left-side neon (.home-nav-neon-sun): hue 6,
+       reusing the same H/S/L stops (78/60, 72/44, 68/31, 62/24) so the beam
+       shares the navbar's exact red. Alphas remain the beam's own for feathering. */
+    .explore-search-field-wrap:has(input)::after {
+      content: "";
+      position: absolute;
+      left: 2.4rem;
+      top: 50%;
+      width: 60%;
+      height: 235%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      z-index: 2;
+      border-radius: inherit;
+      /* two stacked radial glows: tight hot near the tip + shorter soft plume */
+      background:
+        /* tiny white ignition spark at the line apex — sits ON TOP of the red layers
+           (first listed = topmost), clipped by the same conic+right-fade masks so it
+           reads as the beam being born from the white slit. Very small, very subtle. */
+        radial-gradient(
+          ellipse 1.4rem 0.55rem at 0% 50%,
+          rgba(255, 255, 255, 0.16) 0%,
+          rgba(255, 245, 245, 0.075) 28%,
+          rgba(255, 235, 235, 0.025) 48%,
+          transparent 68%
+        ),
+        radial-gradient(
+          ellipse 7rem 3.1rem at 3% 50%,
+          hsla(6, 78%, 60%, 0.30) 0%,
+          hsla(6, 72%, 44%, 0.18) 22%,
+          hsla(6, 68%, 31%, 0.08) 46%,
+          transparent 72%
+        ),
+        radial-gradient(
+          ellipse 15rem 5.2rem at 0% 50%,
+          hsla(6, 78%, 60%, 0.16) 0%,
+          hsla(6, 72%, 44%, 0.09) 22%,
+          hsla(6, 62%, 24%, 0.04) 44%,
+          transparent 72%
+        );
+      filter: blur(18px);
+      opacity: 0.76;
+      /* two intersecting masks:
+         (1) conic cone  — same total span (~82°), but with more intermediate
+             feather stops (transparent → 0.06 → 0.20 → 0.50 → black) so the
+             top/bottom edges ramp in smoothly instead of stepping
+         (2) right-fade  — same start/end (black 0% → transparent 82%) but
+             with extra stops for an S-curve falloff that reads as fog */
+      mask-image:
+        conic-gradient(
+          from 43deg at -0.75rem 50%,
+          transparent 0deg,
+          rgba(0, 0, 0, 0.06) 8deg,
+          rgba(0, 0, 0, 0.22) 16deg,
+          rgba(0, 0, 0, 0.55) 26deg,
+          black 35deg,
+          black 55deg,
+          rgba(0, 0, 0, 0.55) 64deg,
+          rgba(0, 0, 0, 0.22) 74deg,
+          rgba(0, 0, 0, 0.06) 82deg,
+          transparent 92deg
+        ),
+        linear-gradient(
+          to right,
+          black 0%,
+          black 10%,
+          rgba(0, 0, 0, 0.85) 22%,
+          rgba(0, 0, 0, 0.60) 36%,
+          rgba(0, 0, 0, 0.32) 52%,
+          rgba(0, 0, 0, 0.10) 70%,
+          transparent 82%
+        );
+      -webkit-mask-image:
+        conic-gradient(
+          from 43deg at -0.75rem 50%,
+          transparent 0deg,
+          rgba(0, 0, 0, 0.06) 8deg,
+          rgba(0, 0, 0, 0.22) 16deg,
+          rgba(0, 0, 0, 0.55) 26deg,
+          black 35deg,
+          black 55deg,
+          rgba(0, 0, 0, 0.55) 64deg,
+          rgba(0, 0, 0, 0.22) 74deg,
+          rgba(0, 0, 0, 0.06) 82deg,
+          transparent 92deg
+        ),
+        linear-gradient(
+          to right,
+          black 0%,
+          black 10%,
+          rgba(0, 0, 0, 0.85) 22%,
+          rgba(0, 0, 0, 0.60) 36%,
+          rgba(0, 0, 0, 0.32) 52%,
+          rgba(0, 0, 0, 0.10) 70%,
+          transparent 82%
+        );
+      mask-composite: intersect;
+      -webkit-mask-composite: source-in;
+      animation: explore-search-beam-pulse 4s ease-in-out infinite;
+    }
+  }
+  /* MOBILE — same effect as desktop, scaled down. White line + red cone beam,
+     same hue-6 navbar palette, same open-mouth conic mask, same focus-fade. */
+  @media (max-width: 767px) {
+    .explore-search-field-wrap:has(input)::before {
+      content: "";
+      position: absolute;
+      left: 2.35rem;
+      top: 20%;
+      bottom: 20%;
+      width: 2px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 3;
+      border-radius: 999px;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        hsla(0, 0%, 100%, 0.4) 18%,
+        hsla(0, 0%, 100%, 0.95) 42%,
+        rgba(255, 255, 255, 1) 50%,
+        hsla(0, 0%, 100%, 0.95) 58%,
+        hsla(0, 0%, 100%, 0.4) 82%,
+        transparent 100%
+      );
+      box-shadow:
+        0 0 2px rgba(255, 255, 255, 0.35),
+        1px 0 3px hsla(355, 100%, 65%, 0.32);
+      transition: opacity 160ms ease;
+    }
+    /* Hide ONLY the white line while typing — red beam (::after) untouched */
+    .explore-search-field-wrap:has(input:focus)::before,
+    .explore-search-field-wrap:focus-within:has(input)::before {
+      opacity: 0;
+    }
+    .explore-search-field-wrap:has(input)::after {
+      content: "";
+      position: absolute;
+      left: 2.35rem;
+      top: 50%;
+      width: 52%;
+      height: 210%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      z-index: 2;
+      border-radius: inherit;
+      background:
+        radial-gradient(
+          ellipse 1.2rem 0.5rem at 0% 50%,
+          rgba(255, 255, 255, 0.16) 0%,
+          rgba(255, 245, 245, 0.075) 28%,
+          rgba(255, 235, 235, 0.025) 48%,
+          transparent 68%
+        ),
+        radial-gradient(
+          ellipse 6rem 2.7rem at 3% 50%,
+          hsla(6, 78%, 60%, 0.30) 0%,
+          hsla(6, 72%, 44%, 0.18) 22%,
+          hsla(6, 68%, 31%, 0.08) 46%,
+          transparent 72%
+        ),
+        radial-gradient(
+          ellipse 12rem 4.4rem at 0% 50%,
+          hsla(6, 78%, 60%, 0.16) 0%,
+          hsla(6, 72%, 44%, 0.09) 22%,
+          hsla(6, 62%, 24%, 0.04) 44%,
+          transparent 72%
+        );
+      filter: blur(15px);
+      opacity: 0.76;
+      mask-image:
+        conic-gradient(
+          from 43deg at -0.6rem 50%,
+          transparent 0deg,
+          rgba(0, 0, 0, 0.06) 8deg,
+          rgba(0, 0, 0, 0.22) 16deg,
+          rgba(0, 0, 0, 0.55) 26deg,
+          black 35deg,
+          black 55deg,
+          rgba(0, 0, 0, 0.55) 64deg,
+          rgba(0, 0, 0, 0.22) 74deg,
+          rgba(0, 0, 0, 0.06) 82deg,
+          transparent 92deg
+        ),
+        linear-gradient(
+          to right,
+          black 0%,
+          black 10%,
+          rgba(0, 0, 0, 0.85) 22%,
+          rgba(0, 0, 0, 0.60) 36%,
+          rgba(0, 0, 0, 0.32) 52%,
+          rgba(0, 0, 0, 0.10) 70%,
+          transparent 82%
+        );
+      -webkit-mask-image:
+        conic-gradient(
+          from 43deg at -0.6rem 50%,
+          transparent 0deg,
+          rgba(0, 0, 0, 0.06) 8deg,
+          rgba(0, 0, 0, 0.22) 16deg,
+          rgba(0, 0, 0, 0.55) 26deg,
+          black 35deg,
+          black 55deg,
+          rgba(0, 0, 0, 0.55) 64deg,
+          rgba(0, 0, 0, 0.22) 74deg,
+          rgba(0, 0, 0, 0.06) 82deg,
+          transparent 92deg
+        ),
+        linear-gradient(
+          to right,
+          black 0%,
+          black 10%,
+          rgba(0, 0, 0, 0.85) 22%,
+          rgba(0, 0, 0, 0.60) 36%,
+          rgba(0, 0, 0, 0.32) 52%,
+          rgba(0, 0, 0, 0.10) 70%,
+          transparent 82%
+        );
+      mask-composite: intersect;
+      -webkit-mask-composite: source-in;
+      animation: explore-search-beam-pulse 4s ease-in-out infinite;
+    }
+  }
+  /* opacity-only pulse: avoids fighting with the static translateY(-50%) on ::after.
+     Range dimmed from 0.82–1.0 to 0.66–0.82 so the pulse never lights brighter than
+     the new static opacity, keeping the beam subtler. */
+  @keyframes explore-search-beam-pulse {
+    0%, 100% { opacity: 0.66; }
+    50%      { opacity: 0.82; }
   }
 
   /* Explore filter glass cards (Festivals / Concerts / Organizers / Artists): minimal white wash from physical right (desktop only) */
@@ -1292,11 +1586,166 @@ html[dir="rtl"] .home-nav-neon-sun::after {
   position: relative;
   z-index: 1;
 }
+
+/* Mobile Signup ONLY: First name + Last name inputs.
+   Match the dark style of email/phone/password and add a subtle white inset glow.
+   Scoped to .vendor-auth-mobile so it cannot leak to desktop or VendorAuth's desktop tree.
+   Focus state (red inset ring) is inherited from the .vendor-auth-mobile-input:focus
+   rule above — the inset white glow naturally clears on focus via that override. */
+.vendor-auth-mobile .vendor-auth-mobile-name-input {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: rgb(255, 255, 255);
+  box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.08);
+}
+.vendor-auth-mobile .vendor-auth-mobile-name-input::placeholder {
+  color: rgba(255, 255, 255, 0.38);
+}
 .vendor-auth-mobile-field:nth-child(1).visible { transition-delay: 0.05s; }
 .vendor-auth-mobile-field:nth-child(2).visible { transition-delay: 0.15s; }
 .vendor-auth-mobile-field:nth-child(3).visible { transition-delay: 0.25s; }
 .vendor-auth-mobile-field:nth-child(4).visible { transition-delay: 0.35s; }
 .vendor-auth-mobile-field:not(.visible) { transition-delay: 0s; }
+
+/* Signup-only email verification AREA (mobile + desktop).
+   Two-layer animation:
+     1) Outer area expands/collapses VERTICALLY (max-height + opacity + margin-top)
+        when the user has typed an email — pushes adjacent fields down/up.
+     2) Inner slider switches HORIZONTALLY (translateX + opacity) between two
+        absolutely-positioned panels: "hint" (Verify! | send code) and "otp"
+        (input + confirm). Mode is driven by a class: .mode-hint / .mode-otp.
+   Class scoped to JSX-rendered tree only — won't affect any unrelated form. */
+
+/* Outer area — vertical expand/collapse */
+.vendor-auth-email-verify-area {
+  max-height: 0;
+  opacity: 0;
+  margin-top: 0;
+  overflow: hidden;
+  transition: max-height 0.32s ease, opacity 0.32s ease, margin-top 0.32s ease;
+}
+.vendor-auth-email-verify-area.visible {
+  max-height: 36px;
+  opacity: 1;
+  margin-top: 6px;
+}
+
+/* Inner slider viewport — clips off-screen panels */
+.vendor-auth-email-verify-slider {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  overflow: hidden;
+}
+
+/* Each panel is absolutely positioned; only one is on-screen at a time */
+.vendor-auth-email-verify-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #facc15; /* yellow-400 inherits to "Verify!" and separator */
+  letter-spacing: 0.01em;
+  transition: transform 0.42s ease, opacity 0.32s ease;
+  will-change: transform, opacity;
+}
+/* Default rest positions: hint visible, otp parked off to the right */
+.vendor-auth-email-verify-panel.hint {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.vendor-auth-email-verify-panel.otp {
+  transform: translateX(100%);
+  opacity: 0;
+  pointer-events: none;
+}
+/* Switched-state: hint slides off left, otp slides into view */
+.vendor-auth-email-verify-slider.mode-otp .vendor-auth-email-verify-panel.hint {
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+.vendor-auth-email-verify-slider.mode-otp .vendor-auth-email-verify-panel.otp {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Hint panel: muted pipe separator */
+.vendor-auth-email-verify-separator {
+  color: rgba(250, 204, 21, 0.55);
+  user-select: none;
+}
+
+/* Shared text-button look for "send code" and "confirm" — plain red text, no chrome */
+.vendor-auth-email-verify-action,
+.vendor-auth-email-verify-confirm {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 500;
+  color: hsl(var(--primary)); /* auth page's rusty brand red */
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 0.18s ease, opacity 0.18s ease;
+  flex-shrink: 0;
+}
+.vendor-auth-email-verify-action:hover,
+.vendor-auth-email-verify-confirm:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: 0.9;
+}
+.vendor-auth-email-verify-action:focus-visible,
+.vendor-auth-email-verify-confirm:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* OTP row: compact input + confirm button on the right */
+.vendor-auth-email-verify-otp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.vendor-auth-email-verify-otp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  transition: border-color 0.2s ease;
+}
+.vendor-auth-email-verify-otp-input::placeholder {
+  color: rgba(244, 244, 245, 0.4);
+}
+.vendor-auth-email-verify-otp-input:focus,
+.vendor-auth-email-verify-otp-input:focus-visible {
+  outline: none;
+  border-color: hsl(var(--primary) / 0.5);
+}
+
+/* When the verification area is visible on mobile, expand the email row's
+   max-height cap so the phone row below shifts down naturally. Uses :has()
+   so we don't have to add a positional class that would shift the nth-child
+   stagger sequence used by the mobile accordion. */
+.vendor-auth-mobile-field.visible:has(.vendor-auth-email-verify-area.visible) {
+  max-height: 150px;
+}
 
 /*
  * Mobile input zoom (iOS Safari, some Android): focused fields zoom if font-size < 16px.

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation, useNavigationType } from "react-router-dom";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { OrganizerSessionSync } from "@/components/OrganizerSessionSync";
+import { BuyerSessionSync } from "@/components/BuyerSessionSync";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 
 const Home = lazy(() => import("./pages/Home"));
@@ -18,6 +19,7 @@ const Festivals = lazy(() => import("./pages/Festivals"));
 const Concerts = lazy(() => import("./pages/Concerts"));
 const EventDetail = lazy(() => import("./pages/EventDetail"));
 const VendorAuth = lazy(() => import("./pages/vendor/VendorAuth"));
+const BuyerAuth = lazy(() => import("./pages/auth/BuyerAuth"));
 const VendorLayout = lazy(() => import("./components/vendor/VendorLayout"));
 const VendorDashboardContent = lazy(() => import("./pages/vendor/VendorDashboardContent"));
 const VendorEvents = lazy(() => import("./pages/vendor/VendorEvents"));
@@ -44,6 +46,12 @@ const ContactUs = lazy(() => import("./pages/ContactUs"));
 const ReportContent = lazy(() => import("./pages/ReportContent"));
 const Refunds = lazy(() => import("./pages/Refunds"));
 const OurStory = lazy(() => import("./pages/OurStory"));
+const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword"));
+const VerifyEmail = lazy(() => import("./pages/auth/VerifyEmail"));
+const Profile = lazy(() => import("./pages/Profile"));
+const MyTickets = lazy(() => import("./pages/MyTickets"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const OrderConfirmation = lazy(() => import("./pages/OrderConfirmation"));
 
 /** Scroll to top on route change (footer / nav). Skip /artists on POP so list scroll restore still works. */
 function ScrollToTop() {
@@ -83,6 +91,7 @@ const App = () => (
           <ScrollToTop />
           <AppErrorBoundary>
             <OrganizerSessionSync />
+            <BuyerSessionSync />
             <Suspense fallback={null}>
               <Routes>
                 <Route path="/" element={<Home />} />
@@ -95,6 +104,13 @@ const App = () => (
                 <Route path="/concerts" element={<Concerts />} />
                 <Route path="/events/:id" element={<EventDetail />} />
                 <Route path="/vendor/auth" element={<VendorAuth />} />
+                <Route path="/user/auth" element={<BuyerAuth />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/verify-email" element={<VerifyEmail />} />
+                <Route path="/profile" element={<Profile />} />
+                <Route path="/my-tickets" element={<MyTickets />} />
+                <Route path="/notifications" element={<Notifications />} />
+                <Route path="/orders/:orderId/confirmation" element={<OrderConfirmation />} />
                 <Route path="/iamorganizer" element={<IAmOrganizer />} />
 
                 <Route path="/vendor/*" element={<VendorLayout />}>

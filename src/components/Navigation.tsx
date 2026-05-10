@@ -15,6 +15,10 @@ import {
   getOrganizerSessionValid,
   ORGANIZER_SESSION_EXPIRED_EVENT,
   ORGANIZER_SESSION_STARTED_EVENT,
+  clearBuyerSession,
+  getBuyerSessionValid,
+  BUYER_SESSION_EXPIRED_EVENT,
+  BUYER_SESSION_STARTED_EVENT,
 } from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -74,11 +78,15 @@ export const Navigation = ({
   const exploreCloseTimeoutRef = useRef<number | null>(null);
   const [sessionEpoch, setSessionEpoch] = useState(0);
   const isOrganizerLoggedIn = useMemo(() => getOrganizerSessionValid(), [sessionEpoch, pathname]);
+  const isBuyerLoggedIn = useMemo(() => getBuyerSessionValid(), [sessionEpoch, pathname]);
   const organizerEmail = typeof window !== "undefined" ? localStorage.getItem("organizerEmail") : null;
   const organizerInitials = getInitialsFromEmail(organizerEmail);
+  const buyerEmail = typeof window !== "undefined" ? localStorage.getItem("buyerEmail") : null;
+  const buyerInitials = getInitialsFromEmail(buyerEmail);
 
   const handleSignOut = () => {
-    clearOrganizerSession();
+    if (isOrganizerLoggedIn) clearOrganizerSession();
+    if (isBuyerLoggedIn) clearBuyerSession();
     setAccountMenuOpen(false);
     toast({ title: "Signed out successfully" });
     navigate("/");
@@ -88,9 +96,13 @@ export const Navigation = ({
     const bump = () => setSessionEpoch((n) => n + 1);
     window.addEventListener(ORGANIZER_SESSION_EXPIRED_EVENT, bump);
     window.addEventListener(ORGANIZER_SESSION_STARTED_EVENT, bump);
+    window.addEventListener(BUYER_SESSION_EXPIRED_EVENT, bump);
+    window.addEventListener(BUYER_SESSION_STARTED_EVENT, bump);
     return () => {
       window.removeEventListener(ORGANIZER_SESSION_EXPIRED_EVENT, bump);
       window.removeEventListener(ORGANIZER_SESSION_STARTED_EVENT, bump);
+      window.removeEventListener(BUYER_SESSION_EXPIRED_EVENT, bump);
+      window.removeEventListener(BUYER_SESSION_STARTED_EVENT, bump);
     };
   }, []);
 
@@ -252,8 +264,17 @@ export const Navigation = ({
                 >
                   {organizerInitials}
                 </button>
+              ) : isBuyerLoggedIn ? (
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen(true)}
+                  className="flex items-center justify-center w-9 h-9 rounded-full bg-black text-white text-[13px] font-medium shrink-0 hover:opacity-90 hover:border-primary transition-opacity transition-colors outline-none border-2 border-white cursor-pointer"
+                  aria-label="Account menu"
+                >
+                  {buyerInitials}
+                </button>
               ) : (
-                <Link to="/vendor/auth">
+                <Link to="/user/auth">
                   <Button
                     size="sm"
                     variant="outline"
@@ -316,6 +337,15 @@ export const Navigation = ({
                 >
                   <span className="text-[13px] font-medium" aria-hidden>{organizerInitials}</span>
                 </button>
+              ) : isBuyerLoggedIn ? (
+                <button
+                  type="button"
+                  className="relative rounded-full w-10 h-10 flex items-center justify-center shrink-0 bg-black text-white hover:opacity-90 hover:border-primary transition-opacity transition-colors outline-none border-2 border-white cursor-pointer"
+                  onClick={() => setAccountMenuOpen(!accountMenuOpen)}
+                  aria-label="Account menu"
+                >
+                  <span className="text-[13px] font-medium" aria-hidden>{buyerInitials}</span>
+                </button>
               ) : (
                 <button
                   className="relative p-2.5 rounded-full text-white/80 hover:bg-white/10 transition-colors w-10 h-10 flex items-center justify-center"
@@ -346,6 +376,7 @@ export const Navigation = ({
         isOpen={accountMenuOpen}
         onClose={() => setAccountMenuOpen(false)}
         isOrganizerLoggedIn={isOrganizerLoggedIn}
+        isBuyerLoggedIn={isBuyerLoggedIn}
         onSignOut={handleSignOut}
         onSearchClick={() => setSearchOpen(true)}
         lightBackdropForMenu={lightBackdropForMenu}

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { Button } from "@/components/ui/button";
@@ -304,6 +304,11 @@ export default function VendorAuth() {
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  <div className={cn("mt-1.5 flex", dir === "rtl" ? "justify-start" : "justify-end")}>
+                    <Link to="/forgot-password" className="text-[11px] font-light text-zinc-500 hover:text-zinc-300 transition-colors">
+                      Forgot password?
+                    </Link>
+                  </div>
                 </div>
                 <Button
                   type="submit"
@@ -599,6 +604,13 @@ export default function VendorAuth() {
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  {!rightPanelActive && (
+                    <div className={cn("mt-1.5 flex", dir === "rtl" ? "justify-start" : "justify-end")}>
+                      <Link to="/forgot-password" className="text-[11px] font-light text-zinc-500 hover:text-zinc-300 transition-colors">
+                        Forgot password?
+                      </Link>
+                    </div>
+                  )}
                 </div>
               </div>
               <Button

@@ -54,10 +54,19 @@ const ORGANIZER_MENU_LINKS: { to: string; labelKey: string; icon: LucideIcon }[]
   { to: "/help", labelKey: "accountMenu.helpSupport", icon: HelpCircle },
 ];
 
+const BUYER_MENU_LINKS: { to: string; labelKey: string; icon: LucideIcon }[] = [
+  { to: "/events", labelKey: "accountMenu.exploreEvents", icon: Home },
+  { to: "/my-tickets", labelKey: "accountMenu.myTickets", icon: Ticket },
+  { to: "/notifications", labelKey: "accountMenu.notifications", icon: Bell },
+  { to: "/profile", labelKey: "accountMenu.profile", icon: User },
+  { to: "/help", labelKey: "accountMenu.helpSupport", icon: HelpCircle },
+];
+
 export interface AccountMenuOverlayProps {
   isOpen: boolean;
   onClose: () => void;
   isOrganizerLoggedIn?: boolean;
+  isBuyerLoggedIn?: boolean;
   onSignOut?: () => void;
   onSearchClick?: () => void;
   lightBackdropForMenu?: boolean;
@@ -67,6 +76,7 @@ export const AccountMenuOverlay = ({
   isOpen,
   onClose,
   isOrganizerLoggedIn = false,
+  isBuyerLoggedIn = false,
   onSignOut,
   onSearchClick,
   lightBackdropForMenu = false,
@@ -195,10 +205,57 @@ export const AccountMenuOverlay = ({
                 <span className="text-[15px] font-medium">{t("nav.signOut").toUpperCase()}</span>
               </button>
             </div>
+          ) : isBuyerLoggedIn ? (
+            <div className="flex flex-col items-center gap-4 w-full pointer-events-none">
+              {BUYER_MENU_LINKS.map((row, index) => {
+                const Icon = row.icon;
+                return (
+                  <Link
+                    key={row.labelKey}
+                    to={row.to}
+                    onClick={onClose}
+                    className={cn(ORGANIZER_MENU_ROW_SHELL, placeholderRedPanel, "transition-all duration-500 ease-out")}
+                    style={contentStyle(`${index * 45}ms`)}
+                  >
+                    <span
+                      className="pointer-events-none absolute left-5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center sm:left-6"
+                      aria-hidden
+                    >
+                      <Icon className="h-5 w-5 text-white drop-shadow-sm" />
+                    </span>
+                    <span className="w-full text-center text-[15px] font-medium leading-tight px-12 sm:px-14">
+                      {t(row.labelKey).toUpperCase()}
+                    </span>
+                  </Link>
+                );
+              })}
+              <Link
+                to="/iamorganizer"
+                onClick={onClose}
+                className={organizerDashboardRowCream}
+                style={contentStyle("230ms")}
+              >
+                <Ticket className="h-5 w-5 text-primary shrink-0" />
+                <span className="text-[15px] font-medium">{t("nav.imAnOrganizer").toUpperCase()}</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onSignOut?.();
+                  onClose();
+                }}
+                className={`${organizerMenuPlaceholderRow} transition-all duration-500 ease-out`}
+                style={contentStyle("300ms")}
+              >
+                <LogOut className="h-5 w-5 text-primary shrink-0" />
+                <span className="text-[15px] font-medium">{t("nav.signOut").toUpperCase()}</span>
+              </button>
+            </div>
           ) : (
             <>
               <Link
-                to="/vendor/auth"
+                to="/user/auth"
                 onClick={onClose}
                 className={guestLoginSignupButtonClass}
                 style={contentStyle("150ms")}

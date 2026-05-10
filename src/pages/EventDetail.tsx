@@ -85,6 +85,34 @@ function EventOrganizedBySection({
       ? `${listedEventCount.toLocaleString()} event${listedEventCount === 1 ? "" : "s"} on tazaker`
       : "Events on tazaker";
 
+  const [isFollowing, setIsFollowing] = useState(false);
+
+  useEffect(() => {
+    if (!organizerMatch?.id) {
+      setIsFollowing(false);
+      return;
+    }
+    try {
+      const key = `tazaker_follow_organizer_${organizerMatch.id}`;
+      setIsFollowing(localStorage.getItem(key) === "1");
+    } catch {
+      setIsFollowing(false);
+    }
+  }, [organizerMatch?.id]);
+
+  const toggleFollow = () => {
+    if (!organizerMatch?.id) return;
+    const next = !isFollowing;
+    setIsFollowing(next);
+    try {
+      const key = `tazaker_follow_organizer_${organizerMatch.id}`;
+      if (next) localStorage.setItem(key, "1");
+      else localStorage.removeItem(key);
+    } catch {
+      void 0;
+    }
+  };
+
   return (
     <div className="relative mb-4 lg:mb-5">
       <section
@@ -129,7 +157,7 @@ function EventOrganizedBySection({
         <div className="relative z-[1] pl-3 pr-0.5 max-sm:pl-0 max-sm:pr-1 sm:pl-4 sm:pr-0">
           <h2
             id="event-organized-by-heading"
-            className="mb-1.5 font-sans text-base font-semibold leading-tight tracking-wide text-zinc-900 max-sm:mb-3 max-sm:text-[0.8125rem] max-sm:tracking-[0.12em] max-sm:text-zinc-600 sm:mb-2 sm:text-lg sm:tracking-wide sm:text-zinc-900 lg:mb-1.5 lg:text-[0.95rem]"
+            className="mb-1.5 font-sans text-base font-bold leading-tight tracking-wide text-zinc-900 max-sm:mb-3 max-sm:text-[0.8125rem] max-sm:tracking-[0.12em] max-sm:text-zinc-600 sm:mb-2 sm:text-lg sm:tracking-wide sm:text-zinc-900 lg:mb-1.5 lg:text-[0.95rem]"
           >
             Organized by
           </h2>
@@ -163,12 +191,12 @@ function EventOrganizedBySection({
                 {organizerMatch ? (
                   <Link
                     to={`/organizers/${organizerMatch.id}`}
-                    className="block truncate font-sans text-[1.0625rem] font-bold leading-snug text-zinc-900 hover:text-primary max-sm:leading-tight sm:text-lg"
+                    className="block truncate font-sans text-[1.0625rem] font-normal leading-snug text-zinc-900 hover:text-primary max-sm:leading-tight sm:text-lg"
                   >
                     {organizerName}
                   </Link>
                 ) : (
-                  <p className="truncate font-sans text-[1.0625rem] font-bold leading-snug text-zinc-900 max-sm:leading-tight sm:text-lg">{organizerName}</p>
+                  <p className="truncate font-sans text-[1.0625rem] font-normal leading-snug text-zinc-900 max-sm:leading-tight sm:text-lg">{organizerName}</p>
                 )}
                 <p className="mt-1 font-sans text-[13px] leading-relaxed text-zinc-500 max-sm:mt-1.5 max-sm:text-zinc-500/95 sm:mt-0.5 sm:text-sm sm:leading-snug">
                   {statsLine}
@@ -178,21 +206,22 @@ function EventOrganizedBySection({
 
             {organizerMatch ? (
               <Button
-                asChild
+                type="button"
                 variant="outline"
+                onClick={toggleFollow}
+                aria-pressed={isFollowing}
+                aria-label={isFollowing ? "Unfollow organizer" : "Follow organizer"}
                 className="relative h-9 w-full shrink-0 overflow-hidden rounded-full border-zinc-200 bg-zinc-50/80 px-5 text-sm font-medium text-zinc-900 shadow-sm hover:border-primary/35 hover:bg-white hover:text-zinc-900 max-sm:mt-0.5 sm:mt-0 sm:w-auto"
               >
-                <Link to={`/organizers/${organizerMatch.id}`} className="relative">
-                  <span
-                    className="pointer-events-none absolute inset-y-0 left-0 z-0 w-[48%] bg-[radial-gradient(ellipse_90%_120%_at_0%_50%,rgba(0,0,0,0.065)_0%,rgba(0,0,0,0.022)_42%,transparent_70%)]"
-                    aria-hidden
-                  />
-                  <span
-                    className="pointer-events-none absolute inset-y-0 right-0 z-0 w-[48%] bg-[radial-gradient(ellipse_90%_120%_at_100%_50%,rgba(0,0,0,0.065)_0%,rgba(0,0,0,0.022)_42%,transparent_70%)]"
-                    aria-hidden
-                  />
-                  <span className="relative z-[1]">Follow</span>
-                </Link>
+                <span
+                  className="pointer-events-none absolute inset-y-0 left-0 z-0 w-[48%] bg-[radial-gradient(ellipse_90%_120%_at_0%_50%,rgba(0,0,0,0.065)_0%,rgba(0,0,0,0.022)_42%,transparent_70%)]"
+                  aria-hidden
+                />
+                <span
+                  className="pointer-events-none absolute inset-y-0 right-0 z-0 w-[48%] bg-[radial-gradient(ellipse_90%_120%_at_100%_50%,rgba(0,0,0,0.065)_0%,rgba(0,0,0,0.022)_42%,transparent_70%)]"
+                  aria-hidden
+                />
+                <span className="relative z-[1]">{isFollowing ? "Following" : "Follow"}</span>
               </Button>
             ) : (
               <Button
