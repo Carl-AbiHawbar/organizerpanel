@@ -13,13 +13,37 @@ const BODY = "'Inter', sans-serif";
 const SCENE_COUNT = 5;
 const SCENE_VH = 1.4;
 
-// scene background gradients (darkens + reddens as we dive deeper)
-const SCENE_GRADIENTS = [
-  "radial-gradient(ellipse at 50% 30%, #2a0a08 0%, #0a0202 70%, #000 100%)",
-  "radial-gradient(ellipse at 30% 60%, #4a1410 0%, #2a0a08 50%, #0a0202 100%)",
-  "radial-gradient(ellipse at 70% 40%, #6a1a14 0%, #3A0D0A 50%, #1a0604 100%)",
-  "radial-gradient(ellipse at 50% 50%, #8a2418 0%, #4a1410 40%, #1a0604 100%)",
-  "radial-gradient(ellipse at 50% 60%, #AA2C1F 0%, #6a1a14 35%, #1a0604 80%, #000 100%)",
+const HERO_TICKET_SRC = "/im-org/first-scene-ticket-finalV1.png";
+const FIRST_SCENE_BG_SRC = "/im-org/IO-first-scene.png";
+const LAST_SCENE_BG_SRC = "/im-org/last-scene.webp";
+
+// Kick off image fetches the moment this module evaluates (before React renders),
+// so network requests overlap chunk parse + first paint.
+if (typeof document !== "undefined") {
+  for (const [href, key, priority] of [
+    [HERO_TICKET_SRC, "iamorganizer", "high"],
+    [FIRST_SCENE_BG_SRC, "iamorganizer-first", "high"],
+    [LAST_SCENE_BG_SRC, "iamorganizer-last", "low"],
+  ] as const) {
+    if (!document.querySelector(`link[data-hero-preload="${key}"]`)) {
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.href = href;
+      link.setAttribute("fetchpriority", priority);
+      link.setAttribute("data-hero-preload", key);
+      document.head.appendChild(link);
+    }
+  }
+}
+
+// Scene backgrounds: shared image for scenes 0–3, dedicated image for the final scene.
+const SCENE_BACKGROUNDS = [
+  `url("${FIRST_SCENE_BG_SRC}") center / cover no-repeat`,
+  `url("${FIRST_SCENE_BG_SRC}") center / cover no-repeat`,
+  `url("${FIRST_SCENE_BG_SRC}") center / cover no-repeat`,
+  `url("${FIRST_SCENE_BG_SRC}") center / cover no-repeat`,
+  `url("${LAST_SCENE_BG_SRC}") center / cover no-repeat`,
 ];
 
 // ── scroll hook ───────────────────────────────────────────────────────────────
@@ -476,231 +500,44 @@ function LaptopMockup({ tilt = -4, screen = 0 }: { tilt?: number; screen?: numbe
 
 // ── neon final scene ──────────────────────────────────────────────────────────
 function NeonScene({ active }: { active: boolean }) {
-  const WALKERS = [0, -1.1, -2.2, -3.3, -4.4, -5.5, -6.6, -7.7];
+  // Minimal final scene: just the becomeOrganizer.webp button centered on top of the
+  // last-scene.webp background (which is provided by SCENE_BACKGROUNDS[4]).
   return (
     <div style={{
       position: "absolute",
       inset: 0,
       overflow: "hidden",
       opacity: active ? 1 : 0,
-      transition: "opacity 0.8s ease",
       zIndex: 20,
       pointerEvents: active ? "auto" : "none",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
     }}>
-      {/* dark wall */}
-      <div style={{
-        position: "absolute",
-        inset: 0,
-        background: "radial-gradient(ellipse 60% 50% at 50% 40%, rgba(255,80,160,0.18) 0%, transparent 60%), radial-gradient(ellipse 80% 60% at 50% 80%, rgba(170,44,31,0.15) 0%, transparent 70%), linear-gradient(180deg, #050102 0%, #0a0202 60%, #1a0604 100%)",
-      }} />
-
-      {/* neon door */}
-      <div style={{
-        position: "absolute",
-        left: "50%",
-        top: "18%",
-        transform: "translateX(-50%)",
-        width: "clamp(200px, 16vw, 300px)",
-        height: "clamp(340px, 34vw, 490px)",
-        zIndex: 4,
-      }}>
-        {/* halo behind door */}
-        <div style={{
-          position: "absolute",
-          inset: "-40% -50% -10% -50%",
-          background: "radial-gradient(ellipse at 50% 60%, rgba(255,45,138,0.35) 0%, rgba(255,80,160,0.15) 30%, transparent 65%)",
-          filter: "blur(8px)",
-          zIndex: -1,
-        }} />
-        {/* marquee sign */}
-        <div style={{
-          position: "absolute",
-          top: -30,
-          left: "50%",
-          transform: "translateX(-50%)",
-          background: "#0a0202",
-          border: "2px solid #ff2d8a",
-          borderRadius: 6,
-          padding: "5px 18px",
-          color: "#ff2d8a",
-          fontFamily: DISPLAY,
-          fontWeight: 700,
-          fontSize: "clamp(10px, 0.9vw, 14px)",
-          letterSpacing: "0.3em",
-          boxShadow: "0 0 14px #ff2d8a, 0 0 32px rgba(255,45,138,0.6), inset 0 0 8px rgba(255,45,138,0.4)",
-          textShadow: "0 0 8px #ff2d8a",
-          whiteSpace: "nowrap",
-          animation: "tzNeonFlicker 4s ease-in-out infinite",
-        }}>
-          TAZAKER · TONIGHT
-        </div>
-        {/* frame arch */}
-        <div style={{
-          position: "absolute",
-          inset: 0,
-          borderRadius: "50% 50% 0 0 / 18% 18% 0 0",
-          background: "#000",
-          boxShadow: "inset 0 0 0 3px #ff2d8a, inset 0 0 18px rgba(255,45,138,0.7), 0 0 30px rgba(255,45,138,0.45), 0 0 80px rgba(255,45,138,0.35), 0 0 140px rgba(255,80,160,0.3)",
-          animation: "tzNeonFlicker 4s ease-in-out infinite",
-        }} />
-        {/* hot glow inside */}
-        <div style={{
-          position: "absolute",
-          inset: "8% 14% 0 14%",
-          borderRadius: "50% 50% 0 0 / 22% 22% 0 0",
-          background: "radial-gradient(ellipse at 50% 100%, #fff 0%, #FFD8A8 12%, #ff8a4f 28%, #ff2d8a 55%, transparent 80%)",
-          filter: "blur(2px)",
-          animation: "tzGlowPulse 3.2s ease-in-out infinite",
-        }} />
-        {/* horizontal bar lines */}
-        <div style={{
-          position: "absolute",
-          inset: "12% 22% 8% 22%",
-          background: "repeating-linear-gradient(180deg, transparent 0, transparent 22px, rgba(255,45,138,0.35) 23px, transparent 28px)",
-          mixBlendMode: "screen",
-          pointerEvents: "none",
-        }} />
-      </div>
-
-      {/* floor with perspective grid */}
-      <div style={{
-        position: "absolute",
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: "50%",
-        zIndex: 2,
-        background: "linear-gradient(180deg, transparent 0%, rgba(255,45,138,0.08) 40%, rgba(170,44,31,0.18) 100%), linear-gradient(180deg, #0a0202 0%, #1a0604 100%)",
-      }}>
-        <div style={{
-          position: "absolute",
-          inset: 0,
-          background: "linear-gradient(180deg, transparent 0%, transparent 30%, rgba(255,45,138,0.12) 100%), repeating-linear-gradient(180deg, transparent 0, transparent 60px, rgba(255,200,220,0.05) 61px, transparent 64px)",
-          transform: "perspective(600px) rotateX(72deg)",
-          transformOrigin: "top center",
-          opacity: 0.5,
-        }} />
-        {/* reflected glow */}
-        <div style={{
-          position: "absolute",
-          bottom: 0,
-          left: "50%",
-          transform: "translateX(-50%)",
-          width: "60%",
-          height: "80%",
-          background: "radial-gradient(ellipse at 50% 0%, rgba(255,45,138,0.4) 0%, transparent 60%)",
-          filter: "blur(12px)",
-          pointerEvents: "none",
-        }} />
-      </div>
-
-      {/* velvet ropes */}
-      {([-180, 180] as const).map((offset, side) => (
-        <div key={side} style={{
-          position: "absolute",
-          bottom: 0,
-          left: "50%",
-          marginLeft: offset,
-          width: 1,
-          height: "60%",
-          background: "linear-gradient(180deg, transparent 0%, rgba(255,45,138,0.5) 50%, rgba(255,200,220,0.3) 100%)",
-          zIndex: 3,
-          transform: `skewX(${side > 0 ? -8 : 8}deg)`,
-          boxShadow: "0 0 6px rgba(255,45,138,0.4)",
-        }} />
-      ))}
-
-      {/* walkers */}
-      <div style={{ position: "absolute", inset: 0, zIndex: 5, pointerEvents: "none" }}>
-        {WALKERS.map((delay, i) => (
-          <div key={i} style={{
-            position: "absolute",
-            left: "50%",
-            bottom: 0,
-            width: 60,
-            height: 170,
-            marginLeft: -30,
-            background: "#000",
-            clipPath: "path('M 30 0 Q 22 0 22 12 Q 22 22 30 26 Q 38 22 38 14 Q 38 0 30 0 Z M 10 30 Q 10 26 16 26 L 44 26 Q 50 26 50 30 L 50 100 L 42 100 L 42 170 L 35 170 L 35 100 L 25 100 L 25 170 L 18 170 L 18 100 L 10 100 Z')",
-            transformOrigin: "bottom center",
-            animation: `tzWalkUp 9s linear ${delay}s infinite`,
-            filter: "drop-shadow(0 0 8px rgba(255,45,138,0.4))",
-          }} />
-        ))}
-      </div>
-
-      {/* headline overlay */}
-      <div style={{ position: "absolute", top: "6%", left: 0, right: 0, textAlign: "center", zIndex: 10, padding: "0 6vw", pointerEvents: "none" }}>
-        <div style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 8,
-          background: "rgba(245,237,231,0.08)",
-          backdropFilter: "blur(10px)",
-          border: "1px solid rgba(255,45,138,0.35)",
-          padding: "7px 14px",
-          borderRadius: 999,
-          fontSize: 11,
-          letterSpacing: "0.15em",
-          textTransform: "uppercase" as const,
-          color: SOFT,
-          fontWeight: 500,
-          marginBottom: 16,
-        }}>
-          <span style={{
-            width: 7,
-            height: 7,
-            borderRadius: "50%",
-            background: "#ff2d8a",
-            boxShadow: "0 0 8px #ff2d8a",
-            animation: "tzPulseRing 1.6s infinite",
-          }} />
-          Doors open
-        </div>
-        <h2 style={{
-          fontFamily: DISPLAY,
-          fontWeight: 700,
-          fontSize: "clamp(32px, 4.2vw, 66px)",
-          color: SOFT,
-          lineHeight: 1,
-          letterSpacing: "-0.025em",
-          maxWidth: "18ch",
-          margin: "0 auto 12px",
-        }}>
-          The line's{" "}
-          <span style={{ color: "#ff2d8a", textShadow: "0 0 18px rgba(255,45,138,0.5)" }}>already forming.</span>
-        </h2>
-        <p style={{
-          fontSize: "clamp(13px, 1vw, 16px)",
-          color: "rgba(229,212,204,0.75)",
-          maxWidth: 460,
-          margin: "0 auto 20px",
-          lineHeight: 1.55,
-        }}>
-          From the queue outside to the last call at close — TAZAKER powers every step of the night. Be the organizer they came to see.
-        </p>
-        <Link
-          to="/vendor/auth"
+      <Link
+        to="/vendor/auth"
+        aria-label="Become an organizer"
+        style={{
+          display: "inline-block",
+          lineHeight: 0,
+          pointerEvents: "auto",
+        }}
+      >
+        <img
+          src="/im-org/becomeOrganizer.webp"
+          alt="Become an organizer"
+          draggable={false}
+          loading="lazy"
+          decoding="async"
           style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 12,
-            padding: "14px 28px",
-            borderRadius: 999,
-            background: SOFT,
-            color: DEEP,
-            textDecoration: "none",
-            fontWeight: 700,
-            fontSize: 13,
-            letterSpacing: "0.02em",
-            pointerEvents: "auto",
-            boxShadow: "0 0 30px rgba(255,45,138,0.25)",
-            fontFamily: BODY,
+            width: 280,
+            height: "auto",
+            display: "block",
+            userSelect: "none",
+            filter: "drop-shadow(0 14px 32px rgba(0,0,0,0.55))",
           }}
-        >
-          Become an organizer →
-        </Link>
-      </div>
+        />
+      </Link>
     </div>
   );
 }
@@ -970,33 +807,24 @@ function IntroTicketScene({ sceneIdx, prog, isRtl }: { sceneIdx: number; prog: n
         </div>
 
         <div style={{ position: "relative", display: "flex", justifyContent: "center", alignItems: "center", perspective: 1400 }}>
-          <div style={{ width: "min(36vw, 560px)", aspectRatio: "16 / 9", position: "relative", filter: "drop-shadow(0 34px 44px rgba(0,0,0,0.52))" }}>
-            {/* back ticket (stacked, peeking out) */}
+          <div style={{ width: "min(40vw, 620px)", aspectRatio: "3 / 2", position: "relative" }}>
             <div
+              aria-hidden
               style={{
                 position: "absolute",
-                inset: "11% 1% -7% -5%",
-                borderRadius: 5,
-                background: "linear-gradient(136deg, #E5D2AE 0%, #D2BB91 60%, #B8A076 100%)",
-                boxShadow: "inset 0 0 0 3px #E5D2AE, inset 0 0 0 4px #4A2614, inset 0 0 0 6px #E5D2AE, inset 0 0 0 7px rgba(74,38,20,0.4), inset 0 -10px 28px rgba(58,30,15,0.18)",
-                transform: "rotate(-7deg) translateZ(-24px)",
-                transformStyle: "preserve-3d",
-                overflow: "hidden",
+                left: "10%",
+                right: "10%",
+                bottom: "-9%",
+                height: "16%",
+                borderRadius: "50%",
+                background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.38) 32%, rgba(0,0,0,0.15) 58%, rgba(0,0,0,0) 78%)",
+                filter: "blur(18px)",
+                transform: `scaleX(${1 - flipProgress * 0.18}) scaleY(${1 - flipProgress * 0.25}) translateY(${flipProgress * 8}px)`,
+                opacity: 0.9 - flipProgress * 0.25,
+                pointerEvents: "none",
+                zIndex: 0,
               }}
-            >
-              {/* perforated tear line */}
-              <div style={{ position: "absolute", top: "9%", bottom: "9%", left: "70%", borderLeft: "1.5px dashed rgba(74,38,20,0.5)" }} />
-              {/* faded TICKETS text */}
-              <div style={{ position: "absolute", left: "7%", top: "32%", fontFamily: DISPLAY, fontWeight: 900, fontSize: "clamp(28px, 4vw, 56px)", letterSpacing: "-0.02em", lineHeight: 0.95, color: "rgba(74,38,20,0.32)" }}>
-                TICKETS
-              </div>
-              {/* serial corner */}
-              <div style={{ position: "absolute", right: "8%", top: "10%", fontFamily: "monospace", fontSize: "clamp(7px, 0.6vw, 10px)", color: "rgba(74,38,20,0.5)", letterSpacing: "0.1em" }}>
-                N° 00270
-              </div>
-            </div>
-
-            {/* front ticket (animated) */}
+            />
             <div
               style={{
                 width: "100%",
@@ -1007,160 +835,20 @@ function IntroTicketScene({ sceneIdx, prog, isRtl }: { sceneIdx: number; prog: n
                 transition: "transform 120ms linear",
               }}
             >
-              {/* FRONT FACE — vintage train ticket */}
-              <div
+              <img
+                src={HERO_TICKET_SRC}
+                alt="Tazaker ticket"
+                draggable={false}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
                 style={{
-                  position: "absolute",
-                  inset: 0,
-                  borderRadius: 5,
-                  background: "linear-gradient(135deg, #F4E7CC 0%, #ECDAB7 50%, #E0C99E 100%)",
-                  boxShadow: "inset 0 0 0 3px #F4E7CC, inset 0 0 0 4px #3D1F0F, inset 0 0 0 6px #F4E7CC, inset 0 0 0 7px rgba(61,31,15,0.55), inset 0 -10px 30px rgba(60,30,15,0.16), 0 1px 2px rgba(0,0,0,0.3)",
-                  overflow: "hidden",
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  display: "block",
                   backfaceVisibility: "hidden",
-                }}
-              >
-                {/* paper texture / aged blotches */}
-                <div style={{ position: "absolute", inset: 0, backgroundImage: "radial-gradient(circle at 22% 28%, rgba(74,38,20,0.06), transparent 45%), radial-gradient(circle at 78% 72%, rgba(120,60,30,0.07), transparent 50%), radial-gradient(circle at 50% 90%, rgba(74,38,20,0.04), transparent 40%)", pointerEvents: "none" }} />
-
-                {/* corner brackets */}
-                {[
-                  { top: "5%", left: "3%", borders: { borderTop: "1.5px solid #3D1F0F", borderLeft: "1.5px solid #3D1F0F" } },
-                  { top: "5%", right: "3%", borders: { borderTop: "1.5px solid #3D1F0F", borderRight: "1.5px solid #3D1F0F" } },
-                  { bottom: "5%", left: "3%", borders: { borderBottom: "1.5px solid #3D1F0F", borderLeft: "1.5px solid #3D1F0F" } },
-                  { bottom: "5%", right: "3%", borders: { borderBottom: "1.5px solid #3D1F0F", borderRight: "1.5px solid #3D1F0F" } },
-                ].map((c, i) => (
-                  <div key={`corner-${i}`} style={{ position: "absolute", width: 14, height: 14, ...c.borders, top: c.top, bottom: c.bottom, left: c.left, right: c.right }} />
-                ))}
-
-                {/* MAIN section (left ~68%) */}
-                <div style={{ position: "absolute", left: "6%", top: "9%", right: "34%", bottom: "9%", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                  {/* top row */}
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(7px, 0.65vw, 10px)", letterSpacing: "0.28em", color: "#9A2A1D" }}>
-                      ★ TAZAKER · RAILWAY CO ★
-                    </div>
-                    <div style={{ fontFamily: "monospace", fontSize: "clamp(7px, 0.6vw, 10px)", color: "#3D1F0F", letterSpacing: "0.1em", fontWeight: 700 }}>
-                      N° 00271
-                    </div>
-                  </div>
-
-                  {/* hairline rule */}
-                  <div style={{ height: 1, background: "linear-gradient(90deg, transparent, #3D1F0F 8%, #3D1F0F 92%, transparent)", marginTop: 4, marginBottom: 4 }} />
-
-                  {/* main block */}
-                  <div style={{ marginTop: -4 }}>
-                    <div style={{ fontFamily: DISPLAY, fontWeight: 900, fontSize: "clamp(34px, 4.8vw, 74px)", letterSpacing: "-0.025em", lineHeight: 0.92, color: "#3D1F0F" }}>
-                      TICKET
-                    </div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
-                      <div style={{ flex: 1, height: 2, background: "#9A2A1D" }} />
-                      <div style={{ width: 5, height: 5, borderRadius: "50%", background: "#9A2A1D" }} />
-                      <div style={{ flex: 1, height: 2, background: "#9A2A1D" }} />
-                    </div>
-                    <div style={{ fontFamily: BODY, fontWeight: 700, fontSize: "clamp(11px, 0.95vw, 15px)", letterSpacing: "0.08em", color: "#3D1F0F", marginTop: 7 }}>
-                      LOREM IPSUM EVENT
-                    </div>
-                    <div style={{ fontFamily: BODY, fontWeight: 600, fontSize: "clamp(8px, 0.72vw, 11px)", letterSpacing: "0.06em", textTransform: "uppercase", color: "#6B3A1F", marginTop: 3 }}>
-                      27/09/22 · GATE A · ADMIT ONE
-                    </div>
-                  </div>
-
-                  {/* bottom row */}
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
-                    <div style={{ fontFamily: "monospace", fontSize: "clamp(7px, 0.6vw, 10px)", color: "#6B3A1F", letterSpacing: "0.12em", fontWeight: 700 }}>
-                      T-2792-LOREM
-                    </div>
-                    <div style={{ display: "flex", gap: 4 }}>
-                      {[0, 1, 2].map((i) => (
-                        <div key={i} style={{ width: 9, height: 9, borderRadius: "50%", border: "1.5px solid #9A2A1D", background: i === 0 ? "#9A2A1D" : "transparent" }} />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* perforated tear line */}
-                <div style={{ position: "absolute", top: "5%", bottom: "5%", left: "67%", borderLeft: "1.8px dashed #8B5A3C", opacity: 0.85 }} />
-                {/* perforation end-circles (paper holes) */}
-                <div style={{ position: "absolute", left: "calc(67% - 5px)", top: -5, width: 10, height: 10, borderRadius: "50%", background: "#0a0202" }} />
-                <div style={{ position: "absolute", left: "calc(67% - 5px)", bottom: -5, width: 10, height: 10, borderRadius: "50%", background: "#0a0202" }} />
-
-                {/* STUB section (right ~30%) */}
-                <div style={{ position: "absolute", left: "70%", right: "6%", top: "9%", bottom: "9%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between" }}>
-                  <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(8px, 0.7vw, 11px)", letterSpacing: "0.28em", color: "#9A2A1D", textAlign: "center" }}>
-                    STUB
-                  </div>
-                  <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(11px, 0.95vw, 14px)", letterSpacing: "0.1em", color: "#3D1F0F", writingMode: "vertical-rl", textOrientation: "mixed" }}>
-                    LOREM IPSUM
-                  </div>
-                  <div style={{ background: "#9A2A1D", color: "#F4E7CC", fontFamily: BODY, fontWeight: 700, fontSize: "clamp(8px, 0.7vw, 11px)", padding: "3px 10px", letterSpacing: "0.1em", borderRadius: 1, boxShadow: "0 1px 0 rgba(0,0,0,0.3)", border: "1px solid #6B1A11" }}>
-                    27.09.22
-                  </div>
-                </div>
-              </div>
-
-              {/* BACK FACE — sepia reverse with wordmark */}
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  borderRadius: 5,
-                  background: "linear-gradient(140deg, #5A2D17 0%, #3D1F0F 100%)",
-                  boxShadow: "inset 0 0 0 3px #5A2D17, inset 0 0 0 4px #2A1208, inset 0 0 0 6px #5A2D17, inset 0 0 0 7px rgba(42,18,8,0.6), inset 0 0 30px rgba(0,0,0,0.4)",
-                  transform: "rotateY(180deg)",
-                  backfaceVisibility: "hidden",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  overflow: "hidden",
-                }}
-              >
-                {/* repeating diagonal pattern */}
-                <div style={{ position: "absolute", inset: 0, background: "repeating-linear-gradient(45deg, transparent 0 8px, rgba(244,231,204,0.04) 8px 9px)", pointerEvents: "none" }} />
-                <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(26px, 3.6vw, 54px)", letterSpacing: "0.18em", color: "rgba(244,231,204,0.92)", textShadow: "0 1px 0 rgba(0,0,0,0.5)" }}>
-                  TAZAKER
-                </div>
-                <div style={{ position: "absolute", bottom: "10%", left: 0, right: 0, textAlign: "center", fontFamily: DISPLAY, fontWeight: 600, fontSize: "clamp(7px, 0.6vw, 10px)", letterSpacing: "0.3em", color: "rgba(244,231,204,0.55)" }}>
-                  ★ RAILWAY CO ★
-                </div>
-              </div>
-
-              {/* CUT CORNER — conductor's punch */}
-              <div
-                style={{
-                  position: "absolute",
-                  right: "-1.8%",
-                  top: "-2%",
-                  width: "26%",
-                  height: "32%",
-                  borderRadius: "0 5px 0 0",
-                  background: "linear-gradient(135deg, #F4E7CC 0%, #E5D2AE 100%)",
-                  boxShadow: "inset 0 0 0 3px #F4E7CC, inset 0 0 0 4px #3D1F0F, 0 4px 10px rgba(0,0,0,0.35)",
-                  clipPath: "polygon(0 0, 100% 0, 100% 100%, 38% 100%, 0 62%)",
-                  transform: `translate(${cutProgress * 140}px, ${-cutProgress * 96}px) rotate(${cutProgress * 28}deg)`,
-                  opacity: 1 - cutProgress * 0.94,
-                  transition: "transform 120ms linear, opacity 120ms linear",
-                  overflow: "hidden",
-                }}
-              >
-                {/* tiny stub fragment text */}
-                <div style={{ position: "absolute", top: "18%", right: "16%", fontFamily: DISPLAY, fontWeight: 800, fontSize: "clamp(7px, 0.6vw, 10px)", letterSpacing: "0.2em", color: "#9A2A1D" }}>
-                  STUB
-                </div>
-                <div style={{ position: "absolute", top: "44%", right: "20%", fontFamily: "monospace", fontSize: "clamp(6px, 0.55vw, 9px)", color: "#6B3A1F", fontWeight: 700, letterSpacing: "0.1em" }}>
-                  N° 00271
-                </div>
-                {/* punch hole */}
-                <div style={{ position: "absolute", top: "32%", right: "44%", width: 8, height: 8, borderRadius: "50%", background: "#0a0202", boxShadow: "inset 0 1px 2px rgba(0,0,0,0.6)" }} />
-              </div>
-
-              {/* outer highlight border */}
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  borderRadius: 5,
-                  border: "1px solid rgba(255,235,200,0.12)",
-                  transform: "translateZ(7px)",
+                  userSelect: "none",
                   pointerEvents: "none",
                 }}
               />
@@ -1171,6 +859,7 @@ function IntroTicketScene({ sceneIdx, prog, isRtl }: { sceneIdx: number; prog: n
     </div>
   );
 }
+
 
 // ── progress rail ─────────────────────────────────────────────────────────────
 function ProgressRail({ sceneIdx, sceneProg, isRtl }: { sceneIdx: number; sceneProg: number; isRtl: boolean }) {
@@ -1600,7 +1289,7 @@ export default function IAmOrganizer() {
   const { dir, t } = useLanguage();
   const isRtl = dir === "rtl";
   const scenes = isRtl ? SCENES_AR : SCENES_EN;
-  useDiscreteSceneWheel();
+  // Wheel-snap removed: scrolling through scenes 0–3 is continuous and natural.
   const { idx, prog } = useSceneScroll();
 
   useEffect(() => {
@@ -1618,19 +1307,14 @@ export default function IAmOrganizer() {
     };
   }, []);
 
-  // derived values for each bg layer
-  const getBgVals = (i: number) => {
-    if (i === idx) {
-      const zoom = 1 + prog * 0.35;
-      const veil = prog < 0.55 ? 0 : (prog - 0.55) / 0.45;
-      return { opacity: 1, zoom, veil };
-    }
-    if (i === idx + 1) {
-      const opacity = prog > 0.85 ? (prog - 0.85) / 0.15 : 0;
-      return { opacity, zoom: 1, veil: 0 };
-    }
-    return { opacity: 0, zoom: 1, veil: 0 };
-  };
+  // Hard cut between scenes (no zoom, veil, or crossfade). Only the active scene's
+  // bg is visible; everything else is off. The final scene appears as a static last
+  // background + becomeOrganizer button.
+  const getBgVals = (i: number) => ({
+    opacity: i === idx ? 1 : 0,
+    zoom: 1,
+    veil: 0,
+  });
 
   return (
     <>
@@ -1713,7 +1397,7 @@ export default function IAmOrganizer() {
               <div style={{
                 position: "absolute",
                 inset: "-10%",
-                background: SCENE_GRADIENTS[i],
+                background: SCENE_BACKGROUNDS[i],
                 transform: `scale(${zoom})`,
                 transformOrigin: "50% 60%",
               }}>

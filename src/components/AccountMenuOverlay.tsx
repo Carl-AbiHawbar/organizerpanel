@@ -231,6 +231,8 @@ export const AccountMenuOverlay = ({
               })}
               <Link
                 to="/iamorganizer"
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={onClose}
                 className={organizerDashboardRowCream}
                 style={contentStyle("230ms")}
@@ -265,6 +267,8 @@ export const AccountMenuOverlay = ({
 
               <Link
                 to="/iamorganizer"
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={onClose}
                 className={`pointer-events-auto flex items-center gap-3 py-4 px-6 rounded-full w-full max-w-xs justify-center ${FROSTED_PANEL}`}
                 style={contentStyle("300ms")}

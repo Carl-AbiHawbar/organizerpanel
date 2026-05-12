@@ -26,6 +26,7 @@ import { format } from "date-fns";
 import { getEventImage } from "@/config/media";
 import { TicketPurchaseWizard } from "@/components/TicketPurchaseWizard";
 import { OptimizedImg } from "@/components/OptimizedImg";
+import { MobileTicketScrollButton } from "@/components/MobileTicketScrollButton";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -1005,6 +1006,12 @@ export default function EventDetail() {
           >
             <Share2 className="h-5 w-5" />
           </button>
+          <MobileTicketScrollButton
+            onClick={() =>
+              ticketSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+            className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-[2px]"
+          />
         </div>
       </div>
 
@@ -1012,7 +1019,7 @@ export default function EventDetail() {
         <div className="container mx-auto px-4 pt-6 md:pt-1 lg:px-3">
           {/* Laptops (1024–1799px): centered column + light zoom; wide monitors unchanged */}
           <div className="origin-top [@media(min-width:1024px)_and_(max-width:1799px)]:mx-auto [@media(min-width:1024px)_and_(max-width:1799px)]:max-w-[min(76rem,93vw)] [@media(min-width:1024px)_and_(max-width:1799px)]:[zoom:0.92]">
-          {/* Hero: image clips inside inner box; below lg a black glow sits *behind* and spills outside bottom / sides */}
+          {/* Hero: image clips inside inner box; a black glow sits *behind* and spills outside the bottom-center */}
           <div className="relative mb-3 sm:mb-4 lg:mb-3 xl:mb-4 max-lg:pb-3">
             {/* Desktop (lg+): back above hero image — same idea as Artists list */}
             <div
@@ -1030,15 +1037,15 @@ export default function EventDetail() {
                 {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
               </button>
             </div>
-            {/* Inner box so mobile glow `top-full` anchors to the image, not the back row */}
+            {/* Inner box so the glow `top-full` anchors to the image, not the back row */}
             <div className="relative">
               <div
-                className="pointer-events-none absolute left-1/2 top-full z-0 hidden h-[5.5rem] w-[min(112%,32rem)] max-lg:block -translate-x-1/2 -translate-y-[38%]"
+                className="pointer-events-none absolute left-1/2 top-full z-0 h-[5.5rem] w-[min(112%,32rem)] lg:h-[7rem] lg:w-[min(96%,52rem)] -translate-x-1/2 -translate-y-[38%]"
                 aria-hidden
               >
                 <div className="relative h-full w-full">
-                  <div className="h-full w-full bg-[radial-gradient(ellipse_100%_88%_at_50%_0%,rgba(0,0,0,0.32)_0%,rgba(0,0,0,0.14)_40%,rgba(0,0,0,0.05)_58%,transparent_74%)] blur-[16px]" />
-                  <div className="pointer-events-none absolute inset-x-0 top-1/4 h-1/2 bg-[radial-gradient(ellipse_100%_100%_at_50%_0%,rgba(0,0,0,0.2)_0%,transparent_60%)] blur-[18px] opacity-50" aria-hidden />
+                  <div className="h-full w-full bg-[radial-gradient(ellipse_100%_88%_at_50%_0%,rgba(0,0,0,0.58)_0%,rgba(0,0,0,0.32)_40%,rgba(0,0,0,0.12)_58%,transparent_76%)] blur-[16px]" />
+                  <div className="pointer-events-none absolute inset-x-0 top-1/4 h-1/2 bg-[radial-gradient(ellipse_100%_100%_at_50%_0%,rgba(0,0,0,0.4)_0%,transparent_62%)] blur-[18px] opacity-90" aria-hidden />
                 </div>
               </div>
               <div className="relative z-[1] h-44 overflow-hidden rounded-2xl shadow-[0_24px_48px_-28px_rgba(0,0,0,0.18)] ring-1 ring-black/[0.06] sm:h-52 md:h-56 lg:h-52 lg:rounded-3xl xl:h-64 2xl:h-80">

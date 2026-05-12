@@ -71,7 +71,7 @@ export function FooterReplica() {
 
         {/* I'm an Organizer: top left of footer */}
         <div className="footer-replica-organizer-top">
-          <Link to="/iamorganizer" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
+          <Link to="/iamorganizer" target="_blank" rel="noopener noreferrer" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
         </div>
 
         <div className="footer-replica-inner">
@@ -79,7 +79,7 @@ export function FooterReplica() {
           <div className="footer-replica-bottom-row">
             {/* Mobile only: I'm an Organizer on the right side of footer (grid column 2, row 1) */}
             <div className="footer-replica-organizer-right">
-              <Link to="/iamorganizer" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
+              <Link to="/iamorganizer" target="_blank" rel="noopener noreferrer" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
             </div>
             <div className="footer-replica-columns">
               {/* Support */}

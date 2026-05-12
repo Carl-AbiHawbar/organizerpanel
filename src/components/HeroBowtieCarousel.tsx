@@ -860,8 +860,32 @@ export function HeroBowtieCarousel({
                 nudgeDesktopHeroStack1536x826Up && "lg:-mt-[2.35rem]"
               )}
             >
-          <div ref={bookNowRowAboveViewportRef} className="flex justify-center pb-[10px]">
+          <div ref={bookNowRowAboveViewportRef} className="flex flex-col items-center pb-[10px]">
             <HeroBookNowLink variant="desktop" tightDesktop={nudgeDesktopHeroStack1536x730} />
+            {n >= 2 && (
+              <div
+                className="mt-2 hidden lg:flex justify-center gap-2"
+                role="tablist"
+                aria-label="Featured events"
+              >
+                {slides.map((dotSlide, i) => (
+                  <button
+                    key={dotSlide.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === index}
+                    aria-label={`Show event ${i + 1}`}
+                    onClick={() => setSlide(i)}
+                    className={cn(
+                      "h-1.5 rounded-full transition-all duration-300",
+                      i === index
+                        ? "w-7 bg-[#AA2C1F] shadow-[0_0_14px_rgba(170,44,31,0.55)]"
+                        : "w-2 bg-white/25 hover:bg-white/40"
+                    )}
+                  />
+                ))}
+              </div>
+            )}
           </div>
           <div
             ref={viewportRef}
@@ -1242,7 +1266,7 @@ export function HeroBowtieCarousel({
                       className={cn(
                         "h-1.5 rounded-full transition-all duration-300",
                         i === index
-                          ? "w-7 bg-[hsl(22,72%,48%)] shadow-[0_0_14px_rgba(234,92,48,0.55)]"
+                          ? "w-7 bg-[#AA2C1F] shadow-[0_0_14px_rgba(170,44,31,0.55)]"
                           : "w-2 bg-white/25 hover:bg-white/40"
                       )}
                     />
