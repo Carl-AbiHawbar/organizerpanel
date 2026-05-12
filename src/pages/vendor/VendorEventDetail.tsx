@@ -1,9 +1,8 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -11,39 +10,107 @@ import {
   ArrowLeft, Calendar, MapPin, Users, Ticket, DollarSign, Edit, Share2, Download, Clock, CheckCircle, XCircle, ScanLine, Upload, Plus, Megaphone,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { fetchOrganizerEvent, fetchOrganizerOrders, organizerPublishFlow } from "@/services/organizerApi";
+import { useOrganizer } from "@/contexts/OrganizerContext";
 
-const mockEvent = {
-  id: "1", title: "Summer Music Fest", description: "The biggest outdoor music festival.", date: "2025-07-15", time: "18:00",
-  venue: "Central Park", address: "New York, NY", status: "live" as const,
-  ticketTypes: [
-    { id: "1", name: "General Admission", price: 75, sold: 280, capacity: 400, visibility: "public", holds: 10 },
-    { id: "2", name: "VIP", price: 150, sold: 45, capacity: 75, visibility: "public", holds: 5 },
-    { id: "3", name: "Backstage Pass", price: 300, sold: 15, capacity: 25, visibility: "hidden", holds: 0 },
-  ],
-  orders: [
-    { id: "ORD001", buyerName: "John Doe", email: "john@example.com", ticketType: "General Admission", quantity: 2, amount: 150, date: "2025-01-28", status: "confirmed" },
-    { id: "ORD002", buyerName: "Jane Smith", email: "jane@example.com", ticketType: "VIP", quantity: 1, amount: 150, date: "2025-01-27", status: "confirmed" },
-    { id: "ORD003", buyerName: "Mike Johnson", email: "mike@example.com", ticketType: "General Admission", quantity: 4, amount: 300, date: "2025-01-26", status: "pending" },
-  ],
-  attendees: [
-    { id: "1", name: "John Doe", email: "john@example.com", ticketType: "General Admission", checkedIn: true, source: "paid" },
-    { id: "2", name: "Jane Smith", email: "jane@example.com", ticketType: "VIP", checkedIn: true, source: "paid" },
-    { id: "3", name: "Mike Johnson", email: "mike@example.com", ticketType: "General Admission", checkedIn: false, source: "paid" },
-    { id: "4", name: "Guest A", email: "", ticketType: "Guestlist", checkedIn: false, source: "guestlist" },
-  ],
-  prLinks: [
-    { id: "1", name: "DJ Ahmed", ticketTypes: ["General Admission", "VIP"], quota: 50, sold: 22, commission: 10, expiry: "2025-07-10", active: true },
-    { id: "2", name: "Party Crew", ticketTypes: ["General Admission"], quota: 30, sold: 15, commission: 8, expiry: "2025-07-14", active: true },
-  ],
-  waitlist: [
-    { id: "1", name: "Alex Brown", email: "alex@example.com", date: "2025-01-29" },
-    { id: "2", name: "Sara Green", email: "sara@example.com", date: "2025-01-29" },
-  ],
-  scannerAccounts: [
-    { id: "1", name: "Gate Staff 1", tag: "gate:main", lastActive: "2025-01-28 18:15" },
-    { id: "2", name: "VIP Gate", tag: "gate:vip", lastActive: "2025-01-28 18:05" },
-  ],
+type TicketRow = { id: string; name: string; price: number; sold: number; capacity: number; visibility: string; holds: number };
+type OrderRow = { id: string; buyerName: string; email: string; ticketType: string; quantity: number; amount: number; date: string; status: string };
+type AttendeeRow = { id: string; name: string; email: string; ticketType: string; checkedIn: boolean; source: "paid" | "guestlist" };
+type PrRow = { id: string; name: string; ticketTypes: string[]; quota: number; sold: number; commission: number; expiry: string; active: boolean };
+type WaitRow = { id: string; name: string; email: string; date: string };
+type ScannerRow = { id: string; name: string; tag: string; lastActive: string };
+
+type UiEvent = {
+  id: string;
+  title: string;
+  description: string;
+  date: string;
+  time: string;
+  venue: string;
+  address: string;
+  status: string;
+  grossRevenue: number;
+  ticketsSold: number;
+  ticketTypes: TicketRow[];
+  orders: OrderRow[];
+  attendees: AttendeeRow[];
+  prLinks: PrRow[];
+  waitlist: WaitRow[];
+  scannerAccounts: ScannerRow[];
 };
+
+function buildUi(ev: Awaited<ReturnType<typeof fetchOrganizerEvent>>, orderRows: Awaited<ReturnType<typeof fetchOrganizerOrders>>): UiEvent {
+  const w = (ev.wizard || {}) as Record<string, unknown>;
+  const basics = (w.basics || {}) as { description?: string };
+  const tickets = (Array.isArray(w.tickets) ? w.tickets : []) as {
+    id: string;
+    name: string;
+    price: number;
+    capacity: number;
+    visibility?: string;
+  }[];
+  const ticketTypes: TicketRow[] = tickets.map((t) => ({
+    id: t.id,
+    name: t.name,
+    price: Number(t.price) || 0,
+    sold: 0,
+    capacity: Number(t.capacity) || 0,
+    visibility: t.visibility || "public",
+    holds: 0,
+  }));
+  const soldTotal = ev.ticketsSold ?? 0;
+  if (ticketTypes.length) {
+    ticketTypes[0] = { ...ticketTypes[0], sold: soldTotal };
+  }
+  const orders: OrderRow[] = orderRows.map((o) => ({
+    id: o.id,
+    buyerName: o.buyerName,
+    email: o.email || "",
+    ticketType: "—",
+    quantity: 1,
+    amount: o.amount,
+    date: o.date,
+    status: o.status,
+  }));
+  const attendees: AttendeeRow[] = orders.map((o, i) => ({
+    id: `a-${i}`,
+    name: o.buyerName,
+    email: o.email,
+    ticketType: o.ticketType,
+    checkedIn: false,
+    source: "paid",
+  }));
+  const rawPr = (Array.isArray(w.prLinks) ? w.prLinks : []) as { name?: string; commission?: number }[];
+  const names = ticketTypes.map((t) => t.name);
+  const prLinks: PrRow[] = rawPr.map((p, i) => ({
+    id: `pr-${i}`,
+    name: p.name || "PR Link",
+    ticketTypes: names.length ? names : ["General"],
+    quota: 0,
+    sold: 0,
+    commission: Number(p.commission) || 0,
+    expiry: "—",
+    active: true,
+  }));
+  return {
+    id: ev.id,
+    title: ev.title,
+    description: String(basics.description || ""),
+    date: ev.date || "",
+    time: ev.time || "",
+    venue: ev.venue || "",
+    address: ev.city || "",
+    status: ev.status,
+    grossRevenue: ev.grossRevenue ?? 0,
+    ticketsSold: ev.ticketsSold ?? 0,
+    ticketTypes,
+    orders,
+    attendees,
+    prLinks,
+    waitlist: [],
+    scannerAccounts: [],
+  };
+}
 
 const statusColors: Record<string, string> = {
   live: "bg-success/10 text-success",
@@ -51,27 +118,84 @@ const statusColors: Record<string, string> = {
   pending: "bg-amber-100 text-amber-700",
   rejected: "bg-destructive/10 text-destructive",
   unpublished: "bg-muted text-muted-foreground",
+  archived: "bg-muted text-muted-foreground",
 };
 
 const statusActions: Record<string, { label: string; available: boolean }> = {
   live: { label: "Unpublish", available: true },
   draft: { label: "Publish", available: true },
-  pending: { label: "Pending...", available: false },
+  pending: { label: "Pending…", available: false },
   rejected: { label: "Republish", available: true },
   unpublished: { label: "Republish", available: true },
+  archived: { label: "Archived", available: false },
 };
 
 export default function VendorEventDetail() {
   const { id } = useParams();
   const { toast } = useToast();
-  const [event] = useState(mockEvent);
+  const { can, me } = useOrganizer();
+  const [raw, setRaw] = useState<Awaited<ReturnType<typeof fetchOrganizerEvent>> | null>(null);
+  const [orderRows, setOrderRows] = useState<Awaited<ReturnType<typeof fetchOrganizerOrders>>>([]);
+  const [loading, setLoading] = useState(true);
 
-  const totalSold = event.ticketTypes.reduce((s, t) => s + t.sold, 0);
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const [ev, orders] = await Promise.all([fetchOrganizerEvent(id), fetchOrganizerOrders(id)]);
+        if (!cancelled) {
+          setRaw(ev);
+          setOrderRows(orders);
+        }
+      } catch (e) {
+        if (!cancelled) toast({ title: e instanceof Error ? e.message : "Failed to load event", variant: "destructive" });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, toast]);
+
+  const event = useMemo(() => (raw ? buildUi(raw, orderRows) : null), [raw, orderRows]);
+
+  const runPrimaryAction = async () => {
+    if (!id || !event) return;
+    const st = event.status;
+    try {
+      if (st === "live") {
+        await organizerPublishFlow(id, "unpublish");
+        toast({ title: "Event unpublished (sales paused)" });
+      } else if (st === "draft" || st === "rejected" || st === "unpublished") {
+        await organizerPublishFlow(id, "submit");
+        toast({ title: "Submitted for approval" });
+      }
+      const ev = await fetchOrganizerEvent(id);
+      const orders = await fetchOrganizerOrders(id);
+      setRaw(ev);
+      setOrderRows(orders);
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Action failed", variant: "destructive" });
+    }
+  };
+
+  if (loading || !event) {
+    return (
+      <div className="p-8 text-center text-muted-foreground text-sm">
+        {loading ? "Loading event…" : "Event not found."}
+      </div>
+    );
+  }
+
+  const totalSold = event.ticketsSold;
   const totalCapacity = event.ticketTypes.reduce((s, t) => s + t.capacity, 0);
-  const totalRevenue = event.ticketTypes.reduce((s, t) => s + t.sold * t.price, 0);
-  const checkedIn = event.attendees.filter(a => a.checkedIn).length;
+  const totalRevenue = event.grossRevenue;
+  const checkedIn = event.attendees.filter((a) => a.checkedIn).length;
 
-  const action = statusActions[event.status];
+  const action = statusActions[event.status] || { label: "—", available: false };
 
   return (
     <div className="p-6 space-y-6">
@@ -85,7 +209,7 @@ export default function VendorEventDetail() {
               <Badge variant="secondary" className={statusColors[event.status]}>{event.status}</Badge>
             </div>
             <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1 flex-wrap">
-              <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{new Date(event.date).toLocaleDateString()}</span>
+              <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{event.date ? new Date(event.date).toLocaleDateString() : "—"}</span>
               <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{event.time}</span>
               <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{event.venue}</span>
             </div>
@@ -93,15 +217,30 @@ export default function VendorEventDetail() {
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
           <Button variant="outline" size="sm"><Share2 className="h-4 w-4 mr-1" /> Share</Button>
-          <Link to={`/vendor/events/${id}/edit`}><Button variant="outline" size="sm"><Edit className="h-4 w-4 mr-1" /> Edit</Button></Link>
+          <Link to={`/vendor/events/create?edit=${encodeURIComponent(id || "")}`}>
+            <Button variant="outline" size="sm"><Edit className="h-4 w-4 mr-1" /> Edit</Button>
+          </Link>
+          {can("events", "edit") && (
           <Button
             size="sm"
             className={action.available ? "bg-amber-500 hover:bg-amber-600 text-white" : "bg-muted text-muted-foreground cursor-not-allowed"}
             disabled={!action.available}
-            onClick={() => toast({ title: `${action.label} requested` })}
+            onClick={() => void runPrimaryAction()}
           >
             {action.label}
           </Button>
+          )}
+          {me?.user.isRoot && id && (
+            <Button size="sm" variant="secondary" className="text-xs" onClick={async () => {
+              try {
+                await organizerPublishFlow(id, "approve_sim");
+                toast({ title: "Approved (dev)" });
+                setRaw(await fetchOrganizerEvent(id));
+              } catch (e) {
+                toast({ title: e instanceof Error ? e.message : "Failed", variant: "destructive" });
+              }
+            }}>Approve (dev)</Button>
+          )}
         </div>
       </div>
 
@@ -110,7 +249,7 @@ export default function VendorEventDetail() {
         <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><Ticket className="h-4 w-4 text-primary" /><span className="text-xs text-muted-foreground">Sold</span></div><p className="text-xl font-bold">{totalSold}/{totalCapacity}</p></div>
         <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><DollarSign className="h-4 w-4 text-success" /><span className="text-xs text-muted-foreground">Revenue</span></div><p className="text-xl font-bold">${totalRevenue.toLocaleString()}</p></div>
         <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><Users className="h-4 w-4 text-accent" /><span className="text-xs text-muted-foreground">Attendees</span></div><p className="text-xl font-bold">{event.attendees.length}</p></div>
-        <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><ScanLine className="h-4 w-4 text-success" /><span className="text-xs text-muted-foreground">Check-ins</span></div><p className="text-xl font-bold">{checkedIn}/{event.attendees.length}</p></div>
+        <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><ScanLine className="h-4 w-4 text-success" /><span className="text-xs text-muted-foreground">Check-ins</span></div><p className="text-xl font-bold">{checkedIn}/{Math.max(event.attendees.length, 1)}</p></div>
       </div>
 
       {/* Tabs */}
@@ -236,6 +375,9 @@ export default function VendorEventDetail() {
         <TabsContent value="waitlist" className="glass-card rounded-xl p-5 space-y-4">
           <h3 className="font-semibold">Waitlist</h3>
           <p className="text-xs text-muted-foreground">Shows when sold out. First come first served. System sends time-limited buy link.</p>
+          {event.waitlist.length === 0 && (
+            <p className="text-sm text-muted-foreground">No waitlist entries (shows when event is sold out).</p>
+          )}
           {event.waitlist.map(w => (
             <div key={w.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50">
               <div><p className="text-sm font-medium">{w.name}</p><p className="text-xs text-muted-foreground">{w.email}</p></div>
@@ -253,6 +395,9 @@ export default function VendorEventDetail() {
             <h3 className="font-semibold">Scanner Accounts</h3>
             <Button variant="outline" size="sm"><Plus className="h-3 w-3 mr-1" /> Add Scanner</Button>
           </div>
+          {event.scannerAccounts.length === 0 && (
+            <p className="text-sm text-muted-foreground">No scanner accounts yet. Add staff for gate:vip, gate:main, etc.</p>
+          )}
           {event.scannerAccounts.map(s => (
             <div key={s.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50">
               <div><p className="text-sm font-medium">{s.name}</p><Badge variant="outline" className="text-xs mt-1">{s.tag}</Badge></div>
@@ -286,7 +431,16 @@ export default function VendorEventDetail() {
               </div>
             ))}
           </div>
-          <Button className="bg-primary hover:bg-primary/90" onClick={() => toast({ title: "Submitted for approval" })}>Submit for Approval</Button>
+          <Button className="bg-primary hover:bg-primary/90" disabled={!can("events", "edit") || !id} onClick={async () => {
+            if (!id) return;
+            try {
+              await organizerPublishFlow(id, "submit");
+              toast({ title: "Submitted for approval" });
+              setRaw(await fetchOrganizerEvent(id));
+            } catch (e) {
+              toast({ title: e instanceof Error ? e.message : "Submit failed", variant: "destructive" });
+            }
+          }}>Submit for Approval</Button>
         </TabsContent>
       </Tabs>
     </div>

@@ -1,4 +1,7 @@
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { query, getPool } from './db.js';
+import { ensureOrganizerSchema } from './organizerSchema.js';
 
 // --- Organizers: entities who run events ---
 const CREATE_ORGANIZERS = `
@@ -275,6 +278,9 @@ async function seed() {
     await query(CREATE_EVENTS);
     console.log('Events table ready.');
 
+    await ensureOrganizerSchema();
+    console.log('Organizer schema (orgs, events, permissions, audit, wallet) ready.');
+
     for (const o of SEED_ORGANIZERS) {
       await query(
         `INSERT INTO organizers (id, name, slug, logo_url, bio, city)
@@ -316,6 +322,148 @@ async function seed() {
       );
     }
     console.log('Events seed inserted.');
+
+    const ORG_MODULES = [
+      'dashboard', 'events', 'orders', 'attendees', 'checkin', 'pr', 'analytics', 'finance', 'users', 'settings', 'audit',
+    ];
+    const DEMO_EMAIL = 'demo@tazaker.local';
+    const [demoUser] = await query('SELECT id, org_id FROM organizer_users WHERE email = ?', [DEMO_EMAIL]);
+    let demoOrgId = demoUser?.org_id;
+    if (!demoUser) {
+      const orgId = crypto.randomUUID();
+      const userId = crypto.randomUUID();
+      const hash = await bcrypt.hash('demo123', 10);
+      await query('INSERT INTO organizer_orgs (id, name) VALUES (?, ?)', [orgId, 'Demo Organization']);
+      await query(
+        `INSERT INTO organizer_users (id, email, password_hash, phone_number, country, org_id, is_root, display_name, role)
+         VALUES (?, ?, ?, '70000000', 'LB', ?, 1, 'Demo Organizer', 'organizer')`,
+        [userId, DEMO_EMAIL, hash, orgId]
+      );
+      await query('INSERT INTO organizer_wallet (org_id, balance_cents) VALUES (?, 250000) ON DUPLICATE KEY UPDATE org_id = org_id', [orgId]);
+      for (const mod of ORG_MODULES) {
+        await query(
+          `INSERT INTO organizer_permissions (organizer_user_id, module, level) VALUES (?, ?, 'edit')
+           ON DUPLICATE KEY UPDATE level = 'edit'`,
+          [userId, mod]
+        );
+      }
+      demoOrgId = orgId;
+      console.log('Demo organizer account created:', DEMO_EMAIL, '/ password: demo123');
+    } else if (!demoOrgId) {
+      const orgId = crypto.randomUUID();
+      await query('INSERT INTO organizer_orgs (id, name) VALUES (?, ?)', [orgId, 'Demo Organization']);
+      await query('UPDATE organizer_users SET org_id = ?, is_root = 1 WHERE id = ?', [orgId, demoUser.id]);
+      await query('INSERT INTO organizer_wallet (org_id, balance_cents) VALUES (?, 0) ON DUPLICATE KEY UPDATE org_id = org_id', [orgId]);
+      for (const mod of ORG_MODULES) {
+        await query(
+          `INSERT INTO organizer_permissions (organizer_user_id, module, level) VALUES (?, ?, 'edit')
+           ON DUPLICATE KEY UPDATE level = 'edit'`,
+          [demoUser.id, mod]
+        );
+      }
+      demoOrgId = orgId;
+      console.log('Linked existing demo user to new organization.');
+    }
+
+    const [{ c: eventCount }] = await query('SELECT COUNT(*) AS c FROM organizer_events WHERE org_id = ?', [demoOrgId]);
+    if (Number(eventCount) === 0) {
+        const mkWizard = (title, venue, city, mode) => {
+          const passMode = mode === 'pass';
+          const ticketingMode = mode === 'seat-map' ? 'seat-map' : 'normal';
+          const w = {
+            basics: { title, category: 'Music', description: 'Demo organizer event.', coverImage: '' },
+            dateVenue: {
+              startDate: '2026-08-15',
+              startTime: '20:00',
+              endDate: '2026-08-16',
+              endTime: '02:00',
+              venue,
+              address: city,
+              lat: '33.8938',
+              lng: '35.5018',
+            },
+            capacity: { overall: 500, maxPerOrder: 6, maxPerUser: 10, limitPerType: 0, salesWindowStart: '', salesWindowEnd: '' },
+            ticketingMode,
+            passMode,
+            tablesEnabled: false,
+            guestlistEnabled: true,
+            tickets: [
+              { id: 't1', name: 'General Admission', price: 45, capacity: 400, description: '', visibility: 'public', salesStart: '', salesEnd: '' },
+              { id: 't2', name: 'VIP', price: 120, capacity: 80, description: '', visibility: 'public', salesStart: '', salesEnd: '' },
+            ],
+          };
+          return JSON.stringify(w);
+        };
+        const demos = [
+          {
+            id: crypto.randomUUID(),
+            title: 'Demo Summer Night',
+            status: 'live',
+            mode: 'normal',
+            gross: 2550000,
+            net: 2295000,
+            sold: 340,
+            checkins: 120,
+          },
+          {
+            id: crypto.randomUUID(),
+            title: 'Demo Seat Map Gala',
+            status: 'pending',
+            mode: 'seat-map',
+            gross: 0,
+            net: 0,
+            sold: 0,
+            checkins: 0,
+          },
+          {
+            id: crypto.randomUUID(),
+            title: 'Demo Multi-Day Pass',
+            status: 'draft',
+            mode: 'pass',
+            gross: 0,
+            net: 0,
+            sold: 0,
+            checkins: 0,
+          },
+        ];
+        for (const d of demos) {
+          const tm = d.mode === 'seat-map' ? 'seat_map' : d.mode === 'pass' ? 'pass' : 'normal';
+          await query(
+            `INSERT INTO organizer_events (id, org_id, title, description, cover_image, category_type, start_at, end_at, venue_name, venue_city, status, ticketing_mode, capacity, tickets_sold, checkins, gross_revenue_cents, net_revenue_cents, wizard_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              d.id,
+              demoOrgId,
+              d.title,
+              'Seeded demo event for the organizer console.',
+              null,
+              'concerts',
+              '2026-08-15 20:00:00',
+              '2026-08-16 02:00:00',
+              'Waterfront Hall',
+              'Beirut',
+              d.status,
+              tm,
+              500,
+              d.sold,
+              d.checkins,
+              d.gross,
+              d.net,
+              mkWizard(d.title, 'Waterfront Hall', 'Beirut', d.mode),
+            ]
+          );
+        }
+        const o1 = demos[0].id;
+        const order1 = crypto.randomUUID();
+        const order2 = crypto.randomUUID();
+        await query(
+          `INSERT INTO organizer_orders (id, org_id, event_id, buyer_name, buyer_email, amount_cents, status, created_at) VALUES
+           (?, ?, ?, 'John Demo', 'john@example.com', 9000, 'confirmed', NOW()),
+           (?, ?, ?, 'Jane Demo', 'jane@example.com', 24000, 'confirmed', NOW())`,
+          [order1, demoOrgId, o1, order2, demoOrgId, o1]
+        );
+        console.log('Organizer demo events + orders inserted for demo organization.');
+    }
   } catch (err) {
     console.error('Seed failed:', err);
     process.exit(1);

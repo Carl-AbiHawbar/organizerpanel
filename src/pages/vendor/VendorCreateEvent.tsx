@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Plus, Trash2, ImagePlus, Check, MapPin, Upload, Download, Copy } from "lucide-react";
+import { createOrganizerEvent, fetchOrganizerEvent, updateOrganizerEvent } from "@/services/organizerApi";
 
 const STEPS = [
   "Basics",
@@ -36,6 +36,8 @@ interface TicketType {
 
 export default function VendorCreateEvent() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const editId = searchParams.get("edit");
   const { toast } = useToast();
   const [currentStep, setCurrentStep] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -77,16 +79,88 @@ export default function VendorCreateEvent() {
     setTickets(tickets.map(t => t.id === id ? { ...t, [field]: value } : t));
   };
 
-  const handleSubmit = async () => {
+  useEffect(() => {
+    if (!editId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const ev = await fetchOrganizerEvent(editId);
+        const w = (ev.wizard || {}) as Record<string, unknown>;
+        if (w.basics && typeof w.basics === "object") setBasics((prev) => ({ ...prev, ...(w.basics as typeof basics) }));
+        if (w.dateVenue && typeof w.dateVenue === "object") setDateVenue((prev) => ({ ...prev, ...(w.dateVenue as typeof dateVenue) }));
+        if (w.capacity && typeof w.capacity === "object") setCapacity((prev) => ({ ...prev, ...(w.capacity as typeof capacity) }));
+        if (w.ticketingMode === "seat-map" || w.ticketingMode === "normal") setTicketingMode(w.ticketingMode);
+        if (typeof w.passMode === "boolean") setPassMode(w.passMode);
+        if (typeof w.tablesEnabled === "boolean") setTablesEnabled(w.tablesEnabled);
+        if (typeof w.guestlistEnabled === "boolean") setGuestlistEnabled(w.guestlistEnabled);
+        if (Array.isArray(w.tickets)) setTickets(w.tickets as TicketType[]);
+        if (Array.isArray(w.guestlist)) setGuestlist(w.guestlist as { name: string; email: string }[]);
+        if (Array.isArray(w.prLinks)) setPrLinks(w.prLinks as { name: string; commission: number }[]);
+        if (typeof w.fullPassOnly === "boolean") setFullPassOnly(w.fullPassOnly);
+      } catch (e) {
+        if (!cancelled) toast({ title: e instanceof Error ? e.message : "Failed to load event", variant: "destructive" });
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [editId, toast]);
+
+  const buildWizard = () => ({
+    basics,
+    dateVenue,
+    capacity,
+    ticketingMode,
+    passMode,
+    tablesEnabled,
+    guestlistEnabled,
+    tickets,
+    guestlist,
+    prLinks,
+    fullPassOnly,
+  });
+
+  const persistEvent = async (): Promise<string> => {
     if (!basics.title) {
       toast({ title: "Event title is required", variant: "destructive" });
       setCurrentStep(0);
-      return;
+      throw new Error("missing title");
     }
+    const wizard = buildWizard();
+    if (editId) {
+      await updateOrganizerEvent(editId, { wizard, title: basics.title });
+      return editId;
+    }
+    const { id } = await createOrganizerEvent({ title: basics.title, wizard });
+    return id;
+  };
+
+  const saveDraft = async () => {
     setLoading(true);
-    await new Promise(r => setTimeout(r, 500));
-    toast({ title: "Event created!", description: "Your event is saved as draft." });
-    navigate("/vendor/events");
+    try {
+      const id = await persistEvent();
+      if (!editId) {
+        navigate(`/vendor/events/create?edit=${encodeURIComponent(id)}`, { replace: true });
+      }
+      toast({ title: "Draft saved", description: "Your changes are stored." });
+    } catch (e) {
+      if (e instanceof Error && e.message === "missing title") return;
+      toast({ title: e instanceof Error ? e.message : "Save failed", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const saveAndReturnToList = async () => {
+    setLoading(true);
+    try {
+      await persistEvent();
+      toast({ title: "Saved", description: "Returning to events." });
+      navigate("/vendor/events");
+    } catch (e) {
+      if (e instanceof Error && e.message === "missing title") return;
+      toast({ title: e instanceof Error ? e.message : "Save failed", variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const canPublish = tickets.some(t => t.capacity > 0);
@@ -434,8 +508,8 @@ export default function VendorCreateEvent() {
         <div className="flex gap-3">
           {currentStep === STEPS.length - 1 ? (
             <>
-              <Button variant="outline" onClick={handleSubmit} disabled={loading}>Save Draft</Button>
-              <Button className="bg-primary hover:bg-primary/90" onClick={handleSubmit} disabled={loading || !canPublish}>
+              <Button variant="outline" onClick={() => void saveDraft()} disabled={loading}>Save Draft</Button>
+              <Button className="bg-primary hover:bg-primary/90" onClick={() => void saveAndReturnToList()} disabled={loading || !canPublish}>
                 {loading ? "Submitting..." : "Submit for Approval"}
               </Button>
             </>

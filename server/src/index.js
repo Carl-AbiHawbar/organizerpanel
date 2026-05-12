@@ -2,9 +2,9 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import crypto from 'crypto';
-import bcrypt from 'bcryptjs';
 import { query } from './db.js';
+import { ensureOrganizerSchema } from './organizerSchema.js';
+import { registerOrganizerRoutes } from './organizerRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -18,93 +18,13 @@ const apiPathsToSpa = { '/artists': '/artists', '/events': '/events', '/organize
 app.get(['/artists', '/events', '/organizers'], (req, res, next) => {
   const accept = req.get('Accept') || '';
   if (accept.includes('text/html')) {
-    const path = apiPathsToSpa[req.path] || '/';
-    return res.redirect(302, path);
+    const pathTo = apiPathsToSpa[req.path] || '/';
+    return res.redirect(302, pathTo);
   }
   next();
 });
 
-const SESSION_MINUTES = 6;
-
-function createSession(userId) {
-  const token = `org_${crypto.randomBytes(24).toString('hex')}`;
-  const expiresAt = new Date(Date.now() + SESSION_MINUTES * 60 * 1000);
-  return { token, expiresAt };
-}
-
-// POST /auth/signup — create organizer account in DB and start a 6‑minute session
-app.post('/auth/signup', async (req, res) => {
-  try {
-    const { email, password, phoneNumber, country } = req.body || {};
-    if (!email || !password) {
-      return res.status(400).json({ message: 'Email and password are required' });
-    }
-    if (String(password).length < 6) {
-      return res.status(400).json({ message: 'Password must be at least 6 characters' });
-    }
-    const id = crypto.randomUUID();
-    const password_hash = await bcrypt.hash(String(password), 10);
-    await query(
-      `INSERT INTO organizer_users (id, email, password_hash, phone_number, country)
-       VALUES (?, ?, ?, ?, ?)`,
-      [id, String(email).trim().toLowerCase(), password_hash, phoneNumber || null, country || null]
-    );
-    const { token, expiresAt } = createSession(id);
-    await query(
-      'INSERT INTO organizer_sessions (token, organizer_user_id, expires_at) VALUES (?, ?, ?)',
-      [token, id, expiresAt]
-    );
-    res.status(201).json({
-      token,
-      email: String(email).trim().toLowerCase(),
-      expiresAt: expiresAt.toISOString(),
-    });
-  } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY' || err.message?.includes('Duplicate')) {
-      return res.status(409).json({ message: 'An account with this email already exists' });
-    }
-    console.error('POST /auth/signup error:', err);
-    res.status(500).json({ message: err.message || 'Signup failed' });
-  }
-});
-
-// POST /auth/login — only succeed if user exists; start a 6‑minute session
-app.post('/auth/login', async (req, res) => {
-  try {
-    const { email, password } = req.body || {};
-    if (!email || !password) {
-      return res.status(400).json({ message: 'Email and password are required' });
-    }
-    const rows = await query(
-      'SELECT id, email, password_hash FROM organizer_users WHERE email = ?',
-      [String(email).trim().toLowerCase()]
-    );
-    if (!rows || rows.length === 0) {
-      return res.status(401).json({ message: 'No account found. Please sign up first.' });
-    }
-    const user = rows[0];
-    const match = await bcrypt.compare(String(password), user.password_hash);
-    if (!match) {
-      return res.status(401).json({ message: 'Invalid email or password.' });
-    }
-    const { token, expiresAt } = createSession(user.id);
-    await query(
-      'INSERT INTO organizer_sessions (token, organizer_user_id, expires_at) VALUES (?, ?, ?)',
-      [token, user.id, expiresAt]
-    );
-    res.json({
-      token,
-      email: user.email,
-      expiresAt: expiresAt.toISOString(),
-    });
-  } catch (err) {
-    console.error('POST /auth/login error:', err);
-    res.status(500).json({ message: err.message || 'Login failed' });
-  }
-});
-
-// Dist folder (Tazaker-Elio/dist) when running from server/src
-const DIST = path.resolve(__dirname, '../../dist');
+registerOrganizerRoutes(app);
 
 // GET /organizers
 app.get('/organizers', async (req, res) => {
@@ -117,7 +37,12 @@ app.get('/organizers', async (req, res) => {
   }
 });
 
-// GET /artists — ordered by priority (lower = first), then name (genre = short music type for list)
+function parseInstagramHandle(url) {
+  if (!url || typeof url !== 'string') return null;
+  const m = url.match(/instagram\.com\/([^/?]+)/i);
+  return m ? m[1] : null;
+}
+
 app.get('/artists', async (req, res) => {
   try {
     const rows = await query(
@@ -130,14 +55,6 @@ app.get('/artists', async (req, res) => {
   }
 });
 
-// Parse Instagram handle from full URL for profile display (e.g. "https://www.instagram.com/andmeandyou/" -> "andmeandyou")
-function parseInstagramHandle(url) {
-  if (!url || typeof url !== 'string') return null;
-  const m = url.match(/instagram\.com\/([^/?]+)/i);
-  return m ? m[1] : null;
-}
-
-// GET /artists/:id — single artist (for profile page: name, bio, image path, instagram URL & handle)
 app.get('/artists/:id', async (req, res) => {
   try {
     const [row] = await query(
@@ -162,7 +79,6 @@ app.get('/artists/:id', async (req, res) => {
   }
 });
 
-// GET /events?category=...&city=...
 app.get('/events', async (req, res) => {
   try {
     const { category, city } = req.query;
@@ -201,7 +117,6 @@ app.get('/events', async (req, res) => {
   }
 });
 
-// GET /events/:id
 app.get('/events/:id', async (req, res) => {
   try {
     const { id } = req.params;
@@ -246,14 +161,23 @@ app.get('/events/:id', async (req, res) => {
   }
 });
 
-// Serve built frontend (HTML, JS, CSS, images from public/)
+const DIST = path.resolve(__dirname, '../../dist');
+
 app.use(express.static(DIST));
-// SPA: all other routes serve index.html
+
 app.get('*', (req, res) => {
   res.sendFile(path.join(DIST, 'index.html'));
 });
 
-app.listen(PORT, () => {
-  console.log(`Tazaker API running at http://localhost:${PORT}`);
-  console.log(`Serve site + images from same server. Open http://YOUR_IP_OR_DOMAIN:${PORT}`);
+async function start() {
+  await ensureOrganizerSchema();
+  app.listen(PORT, () => {
+    console.log(`Tazaker API running at http://localhost:${PORT}`);
+    console.log(`Serve site + images from same server. Open http://YOUR_IP_OR_DOMAIN:${PORT}`);
+  });
+}
+
+start().catch((err) => {
+  console.error('Server failed to start:', err);
+  process.exit(1);
 });

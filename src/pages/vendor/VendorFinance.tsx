@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Wallet, DollarSign, Download, Plus, CheckCircle, Clock, XCircle, AlertCircle } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { fetchOrganizerWallet } from "@/services/organizerApi";
 
 const payoutDestinations = [
   { id: "1", type: "Bank Transfer", details: "•••• 4567 - Chase Bank" },
@@ -34,7 +34,21 @@ const statusStyles: Record<string, { color: string; icon: typeof CheckCircle }> 
 
 export default function VendorFinance() {
   const { toast } = useToast();
-  const availableBalance = 8750;
+  const [availableBalance, setAvailableBalance] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const w = await fetchOrganizerWallet();
+        if (!cancelled) setAvailableBalance(w.balance);
+      } catch (e) {
+        if (!cancelled) toast({ title: e instanceof Error ? e.message : "Could not load wallet", variant: "destructive" });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [toast]);
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [selectedDest, setSelectedDest] = useState("");
   const [phone, setPhone] = useState("");

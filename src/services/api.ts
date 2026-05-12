@@ -1,4 +1,6 @@
 import { API_BASE_URL } from '@/config/api';
+import { isOrganizerDemoMode } from '@/config/organizerDemo';
+import { demoOrganizerLogin, demoOrganizerSignup } from '@/services/organizerDemoBackend';
 
 interface ApiRequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
@@ -86,7 +88,12 @@ export interface LoginPayload {
 export interface AuthResponse {
   token: string;
   email: string;
-  expiresAt: string; // ISO date string; session ends after this time
+  expiresAt: string;
+  userId?: string;
+  orgId?: string;
+  displayName?: string;
+  isRoot?: boolean;
+  existingAccount?: boolean;
 }
 
 const SESSION_EXPIRY_KEY = 'organizerSessionExpiresAt';
@@ -110,6 +117,7 @@ export function isSessionExpired(): boolean {
 }
 
 export async function signupOrganizer(payload: SignupPayload): Promise<AuthResponse> {
+  if (isOrganizerDemoMode()) return demoOrganizerSignup(payload);
   return apiRequest<AuthResponse>('/auth/signup', {
     method: 'POST',
     data: {
@@ -122,6 +130,7 @@ export async function signupOrganizer(payload: SignupPayload): Promise<AuthRespo
 }
 
 export async function loginOrganizer(payload: LoginPayload): Promise<AuthResponse> {
+  if (isOrganizerDemoMode()) return demoOrganizerLogin(payload);
   return apiRequest<AuthResponse>('/auth/login', {
     method: 'POST',
     data: { email: payload.email, password: payload.password },

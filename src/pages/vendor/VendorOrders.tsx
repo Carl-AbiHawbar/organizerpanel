@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { fetchOrganizerEvents, fetchOrganizerOrders } from "@/services/organizerApi";
 
 interface Order {
   id: string;
@@ -33,19 +34,6 @@ interface Order {
   status: "confirmed" | "pending" | "refunded";
 }
 
-const mockOrders: Order[] = [
-  { id: "ORD001", eventTitle: "Summer Music Fest", buyerName: "John Doe", email: "john@example.com", ticketType: "Early Bird", zone: "Zone A", quantity: 2, amount: 150, date: "2025-01-28", status: "confirmed" },
-  { id: "ORD002", eventTitle: "Tech Summit 2025", buyerName: "Jane Smith", email: "jane@example.com", ticketType: "VIP", zone: "Zone A", quantity: 1, amount: 299, date: "2025-01-27", status: "confirmed" },
-  { id: "ORD003", eventTitle: "Comedy Night Live", buyerName: "Mike Johnson", email: "mike@example.com", ticketType: "Wave 1", zone: "Zone B", quantity: 4, amount: 140, date: "2025-01-26", status: "pending" },
-  { id: "ORD004", eventTitle: "Summer Music Fest", buyerName: "Sarah Wilson", email: "sarah@example.com", ticketType: "Wave 2", zone: "Zone A", quantity: 2, amount: 600, date: "2025-01-25", status: "confirmed" },
-  { id: "ORD005", eventTitle: "Jazz Evening", buyerName: "Tom Brown", email: "tom@example.com", ticketType: "Early Bird", zone: "Zone C", quantity: 1, amount: 120, date: "2025-01-24", status: "refunded" },
-  { id: "ORD006", eventTitle: "Tech Summit 2025", buyerName: "Lisa Davis", email: "lisa@example.com", ticketType: "Wave 1", zone: "Zone B", quantity: 3, amount: 450, date: "2025-01-23", status: "confirmed" },
-  { id: "ORD007", eventTitle: "Summer Music Fest", buyerName: "Chris Lee", email: "chris@example.com", ticketType: "General", zone: "Standing", quantity: 2, amount: 80, date: "2025-01-22", status: "confirmed" },
-  { id: "ORD008", eventTitle: "Tech Summit 2025", buyerName: "Emma White", email: "emma@example.com", ticketType: "VIP", zone: "Zone A", quantity: 1, amount: 299, date: "2025-01-21", status: "confirmed" },
-  { id: "ORD009", eventTitle: "Comedy Night Live", buyerName: "David Kim", email: "david@example.com", ticketType: "Wave 2", zone: "Zone C", quantity: 2, amount: 180, date: "2025-01-20", status: "confirmed" },
-  { id: "ORD010", eventTitle: "Jazz Evening", buyerName: "Amy Chen", email: "amy@example.com", ticketType: "Early Bird", zone: "Standing", quantity: 4, amount: 200, date: "2025-01-19", status: "confirmed" },
-];
-
 const statusColors = {
   confirmed: "bg-success/10 text-success",
   pending: "bg-accent/10 text-accent",
@@ -59,10 +47,41 @@ const ZONES = ["Zone A", "Zone B", "Zone C", "Standing"];
 
 export default function VendorOrders() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [orders] = useState<Order[]>(mockOrders);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [filterType, setFilterType] = useState<FilterType>("all");
   const [selectedTier, setSelectedTier] = useState<string>("all");
   const [selectedZone, setSelectedZone] = useState<string>("all");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [o, ev] = await Promise.all([fetchOrganizerOrders(), fetchOrganizerEvents()]);
+        const titles: Record<string, string> = {};
+        ev.forEach((e) => {
+          titles[e.id] = e.title;
+        });
+        const mapped: Order[] = o.map((x) => ({
+          id: x.id,
+          eventTitle: titles[x.eventId] || "Event",
+          buyerName: x.buyerName,
+          email: x.email || "",
+          ticketType: "General",
+          zone: "—",
+          quantity: 1,
+          amount: x.amount,
+          date: typeof x.date === "string" ? x.date.slice(0, 10) : "",
+          status: x.status === "pending" ? "pending" : x.status === "refunded" ? "refunded" : "confirmed",
+        }));
+        if (!cancelled) setOrders(mapped);
+      } catch {
+        if (!cancelled) setOrders([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Apply all filters
   const filteredOrders = orders.filter(order => {

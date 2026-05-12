@@ -7,12 +7,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { ORGANIZER_DEMO_EMAIL } from "@/config/organizerDemo";
 import { setOrganizerToken, setSessionExpiresAt, signupOrganizer, loginOrganizer } from "@/services/api";
 import { ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const NAV_FOOTER_BG = "#232323";
+function isDemoOrganizerEmail(email: string) {
+  return email.trim().toLowerCase() === ORGANIZER_DEMO_EMAIL;
+}
 
 export default function VendorAuth() {
   const [loading, setLoading] = useState(false);
@@ -40,6 +44,7 @@ export default function VendorAuth() {
 
   const [loginData, setLoginData] = useState({ email: "", password: "" });
   const [signupData, setSignupData] = useState({ email: "", password: "", phoneNumber: "", country: "" });
+  const signupNeedsProfileFields = !isDemoOrganizerEmail(signupData.email);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,12 +55,13 @@ export default function VendorAuth() {
     setLoading(true);
     setScanning(true);
     try {
-      const { token, email, expiresAt } = await loginOrganizer({ email: loginData.email, password: loginData.password });
+      const { token, email, expiresAt, displayName } = await loginOrganizer({ email: loginData.email, password: loginData.password });
       setOrganizerToken(token);
       setSessionExpiresAt(expiresAt);
       localStorage.setItem('organizerEmail', email);
+      if (displayName) localStorage.setItem('organizerName', displayName);
       toast({ title: "Welcome back!" });
-      navigate("/");
+      navigate("/vendor/dashboard");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Login failed";
       toast({ title: message, variant: "destructive" });
@@ -67,7 +73,12 @@ export default function VendorAuth() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!signupData.email || !signupData.password || !signupData.phoneNumber || !signupData.country) {
+    const demo = isDemoOrganizerEmail(signupData.email);
+    if (!signupData.email || !signupData.password) {
+      toast({ title: "Missing fields", description: "Please enter email and password", variant: "destructive" });
+      return;
+    }
+    if (!demo && (!signupData.phoneNumber || !signupData.country)) {
       toast({ title: "Missing fields", description: "Please fill in all fields", variant: "destructive" });
       return;
     }
@@ -78,19 +89,23 @@ export default function VendorAuth() {
     setLoading(true);
     setScanning(true);
     try {
-      const { token, email, expiresAt } = await signupOrganizer({
+      const { token, email, expiresAt, displayName, existingAccount } = await signupOrganizer({
         email: signupData.email,
         password: signupData.password,
-        phoneNumber: signupData.phoneNumber,
-        country: signupData.country,
+        phoneNumber: demo ? signupData.phoneNumber || "70000000" : signupData.phoneNumber,
+        country: demo ? signupData.country || "LB" : signupData.country,
       });
       setOrganizerToken(token);
       setSessionExpiresAt(expiresAt);
-      localStorage.setItem('organizerEmail', email);
-      if (signupData.phoneNumber) localStorage.setItem('organizerPhone', signupData.phoneNumber);
-      if (signupData.country) localStorage.setItem('organizerCountry', signupData.country);
-      toast({ title: "Account created!" });
-      navigate("/");
+      localStorage.setItem("organizerEmail", email);
+      if (displayName) localStorage.setItem("organizerName", displayName);
+      if (signupData.phoneNumber) localStorage.setItem("organizerPhone", signupData.phoneNumber);
+      if (signupData.country) localStorage.setItem("organizerCountry", signupData.country);
+      toast({
+        title: existingAccount ? "Welcome back!" : "Account created!",
+        description: existingAccount ? "Signed in with your existing organizer account." : undefined,
+      });
+      navigate("/vendor/dashboard");
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Signup failed";
       toast({ title: message, variant: "destructive" });
@@ -160,7 +175,7 @@ export default function VendorAuth() {
                 <h2 className="text-xl font-heading text-white mb-4">{t("auth.loginTitle")}</h2>
                 <div className={cn("text-left", dir === "ar" && "text-right")}>
                   <Label className="text-zinc-400 font-light text-[13px]">{t("auth.emailLabel")}</Label>
-                  <Input name="email" type="email" placeholder="your@email.com" value={loginData.email}
+                  <Input name="email" type="email" placeholder={ORGANIZER_DEMO_EMAIL} value={loginData.email}
                     onChange={(e) => setLoginData({ ...loginData, email: e.target.value })}
                     className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-1" required />
                 </div>
@@ -188,7 +203,7 @@ export default function VendorAuth() {
                 <h2 className="text-lg font-heading text-white mb-2">{t("auth.signupTitle")}</h2>
                 <div className={cn("text-left", dir === "ar" && "text-right")}>
                   <Label className="text-zinc-400 font-light text-[12px]">{t("auth.emailLabel")}</Label>
-                  <Input name="email" type="email" placeholder="your@email.com" value={signupData.email}
+                  <Input name="email" type="email" placeholder={ORGANIZER_DEMO_EMAIL} value={signupData.email}
                     onChange={(e) => setSignupData({ ...signupData, email: e.target.value })}
                     className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required />
                 </div>
@@ -196,11 +211,11 @@ export default function VendorAuth() {
                   <Label className="text-zinc-400 font-light text-[12px]">{t("auth.phoneLabel")}</Label>
                   <Input name="phoneNumber" type="tel" placeholder="e.g. 70123456" value={signupData.phoneNumber}
                     onChange={(e) => setSignupData({ ...signupData, phoneNumber: e.target.value })}
-                    className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required />
+                    className="bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50 mt-0.5 h-9 text-sm" required={signupNeedsProfileFields} />
                 </div>
                 <div className={cn("text-left", dir === "ar" && "text-right")}>
                   <Label className="text-zinc-400 font-light text-[12px]">{t("auth.countryLabel")}</Label>
-                  <Select value={signupData.country} onValueChange={(v) => setSignupData({ ...signupData, country: v })} required>
+                  <Select value={signupData.country} onValueChange={(v) => setSignupData({ ...signupData, country: v })} required={signupNeedsProfileFields}>
                     <SelectTrigger className="bg-white/5 border-white/10 text-white h-9 text-sm mt-0.5 [&>span]:text-zinc-400">
                       <SelectValue placeholder="Select country" />
                     </SelectTrigger>
@@ -310,7 +325,7 @@ export default function VendorAuth() {
                   <Label className="text-zinc-400 font-light text-[13px]">{t("auth.emailLabel")}</Label>
                   <Input
                     type="email"
-                    placeholder="your@email.com"
+                    placeholder={ORGANIZER_DEMO_EMAIL}
                     value={rightPanelActive ? signupData.email : loginData.email}
                     onChange={(e) =>
                       rightPanelActive
@@ -329,7 +344,7 @@ export default function VendorAuth() {
                     value={signupData.phoneNumber}
                     onChange={(e) => setSignupData({ ...signupData, phoneNumber: e.target.value })}
                     className="vendor-auth-mobile-input bg-white/5 border-white/10 text-white placeholder:text-zinc-600 focus:border-primary/50"
-                    required={rightPanelActive}
+                    required={rightPanelActive && signupNeedsProfileFields}
                   />
                 </div>
                 <div className={cn("vendor-auth-mobile-field", rightPanelActive && "visible")}>
@@ -337,7 +352,7 @@ export default function VendorAuth() {
                   <Select
                     value={signupData.country}
                     onValueChange={(v) => setSignupData({ ...signupData, country: v })}
-                    required={rightPanelActive}
+                    required={rightPanelActive && signupNeedsProfileFields}
                   >
                     <SelectTrigger className="bg-white/5 border-white/10 text-white h-10 text-sm [&>span]:text-zinc-400">
                       <SelectValue placeholder="Select country" />
