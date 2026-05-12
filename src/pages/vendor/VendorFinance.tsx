@@ -10,6 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Wallet, DollarSign, Download, Plus, CheckCircle, Clock, XCircle, AlertCircle } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 import { fetchOrganizerWallet } from "@/services/organizerApi";
 
 const payoutDestinations = [
