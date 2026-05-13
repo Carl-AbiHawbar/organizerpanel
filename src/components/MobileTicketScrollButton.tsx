@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
  * Mobile-only pill button: tap → smooth-scroll to ticket selection.
  * Rotating `--book-angle` + conic-gradient sweep — same animation tech as the
  * homepage hero "Book now" — masked to the 2px outer border ring AND to the
- * stroke of a stretched ticket icon, so both glows play in sync.
+ * stroke of a bold down-arrow glyph, so both glows play in sync.
  */
 interface MobileTicketScrollButtonProps {
   onClick: () => void;
@@ -14,13 +14,11 @@ interface MobileTicketScrollButtonProps {
 
 const ACCENT_GLOW = "hsla(45, 95%, 72%, 0.95)";
 
-/** lucide `Ticket` paths, stroked black for use as a CSS mask. */
+/** Bold down-arrow paths, stroked black for use as a CSS mask. */
 const TICKET_STROKE_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
-  '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>' +
-  '<path d="M13 5v2"/>' +
-  '<path d="M13 17v2"/>' +
-  '<path d="M13 11v2"/>' +
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="3.25" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M12 5v14"/>' +
+  '<path d="M5 13l7 7 7-7"/>' +
   "</svg>";
 const TICKET_MASK_URL = `url("data:image/svg+xml;utf8,${encodeURIComponent(TICKET_STROKE_SVG)}")`;
 
@@ -77,13 +75,13 @@ export function MobileTicketScrollButton({ onClick, className }: MobileTicketScr
           maskComposite: "exclude",
         }}
       />
-      {/* Inner stretched ticket — light grey outline always visible, neon gold sweep moves through it */}
+      {/* Inner down arrow — light grey outline always visible, neon gold sweep moves through it */}
       <span
         aria-hidden
         className="relative inline-block"
         style={{
-          width: 48,
-          height: 22,
+          width: 20,
+          height: 20,
           background:
             "conic-gradient(from var(--book-angle, 0deg)," +
             "rgba(200,200,200,0.62) 0%," +

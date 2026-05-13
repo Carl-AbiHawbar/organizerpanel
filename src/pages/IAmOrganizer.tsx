@@ -10,26 +10,21 @@ const SOFT = "#E5D4CC";
 const DISPLAY = "'Bricolage Grotesque', 'Inter', serif";
 const BODY = "'Inter', sans-serif";
 
-const SCENE_COUNT = 5;
-const SCENE_VH = 1.4;
-
 const HERO_TICKET_SRC = "/im-org/first-scene-ticket-finalV1.png";
 const FIRST_SCENE_BG_SRC = "/im-org/IO-first-scene.png";
+const FIRST_SCENE_LOWER_BG_SRC = "/im-org/iamo-scene2.png";
 const LAST_SCENE_BG_SRC = "/im-org/last-scene.webp";
 
-// Kick off image fetches the moment this module evaluates (before React renders),
-// so network requests overlap chunk parse + first paint.
 if (typeof document !== "undefined") {
   for (const [href, key, priority] of [
     [HERO_TICKET_SRC, "iamorganizer", "high"],
     [FIRST_SCENE_BG_SRC, "iamorganizer-first", "high"],
+    [FIRST_SCENE_LOWER_BG_SRC, "iamorganizer-first-lower", "low"],
     [LAST_SCENE_BG_SRC, "iamorganizer-last", "low"],
   ] as const) {
     if (!document.querySelector(`link[data-hero-preload="${key}"]`)) {
       const link = document.createElement("link");
-      link.rel = "preload";
-      link.as = "image";
-      link.href = href;
+      link.rel = "preload"; link.as = "image"; link.href = href;
       link.setAttribute("fetchpriority", priority);
       link.setAttribute("data-hero-preload", key);
       document.head.appendChild(link);
@@ -37,168 +32,58 @@ if (typeof document !== "undefined") {
   }
 }
 
-// Scene backgrounds: shared image for scenes 0–3, dedicated image for the final scene.
-const SCENE_BACKGROUNDS = [
-  `url("${FIRST_SCENE_BG_SRC}") center / cover no-repeat`,
-  `url("${FIRST_SCENE_BG_SRC}") center / cover no-repeat`,
-  `url("${FIRST_SCENE_BG_SRC}") center / cover no-repeat`,
-  `url("${FIRST_SCENE_BG_SRC}") center / cover no-repeat`,
-  `url("${LAST_SCENE_BG_SRC}") center / cover no-repeat`,
+// Middle section CSS backgrounds: dark-red → warm-dark → near-cream
+const MIDDLE_BG = [
+  "linear-gradient(160deg, #1a0502 0%, #0d0303 60%, #080202 100%)",
+  "linear-gradient(160deg, #2a0804 0%, #1a0502 50%, #0a0202 100%)",
+  "linear-gradient(160deg, #f0e4dc 0%, #e8d4c8 50%, #ede0d8 100%)",
 ];
 
-// ── scroll hook ───────────────────────────────────────────────────────────────
-function useSceneScroll() {
-  const [s, setS] = useState({ idx: 0, prog: 0 });
+// ── cursor tilt hook: smooth lerp toward pointer position ─────────────────────
+function useCursorTilt(maxX = 12, maxY = 8) {
+  const tilt = useRef({ x: 0, y: 0 });
+  const target = useRef({ x: 0, y: 0 });
+  const raf = useRef(0);
+  const [val, setVal] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      target.current.x = ((e.clientX / window.innerWidth)  - 0.5) * 2;
+      target.current.y = ((e.clientY / window.innerHeight) - 0.5) * 2;
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+
+    const loop = () => {
+      const LERP = 0.07;
+      tilt.current.x += (target.current.x - tilt.current.x) * LERP;
+      tilt.current.y += (target.current.y - tilt.current.y) * LERP;
+      setVal({ x: tilt.current.x * maxX, y: tilt.current.y * maxY });
+      raf.current = requestAnimationFrame(loop);
+    };
+    raf.current = requestAnimationFrame(loop);
+
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      cancelAnimationFrame(raf.current);
+    };
+  }, [maxX, maxY]);
+
+  return val;
+}
+
+// ── simple scroll hook (no preventDefault, native scroll) ─────────────────────
+function useScrollY() {
+  const [y, setY] = useState(0);
   useEffect(() => {
     let raf = 0;
-    const tick = () => {
-      const raw = window.scrollY / (window.innerHeight * SCENE_VH);
-      const idx = Math.min(SCENE_COUNT - 1, Math.floor(raw));
-      const prog = Math.min(1, Math.max(0, raw - Math.floor(raw)));
-      setS({ idx, prog });
-    };
-    const onScroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
-    tick();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", tick);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", tick);
+    const h = () => {
       cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setY(window.scrollY));
     };
+    window.addEventListener("scroll", h, { passive: true });
+    return () => { window.removeEventListener("scroll", h); cancelAnimationFrame(raf); };
   }, []);
-  return s;
-}
-
-// ── wheel snap: one scroll = one full scene step ─────────────────────────────
-function useDiscreteSceneWheel() {
-  const stepRef = useRef(0);
-  const animatingRef = useRef(false);
-  const rafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const stepUnits = [0, 1, 2, 3, 4];
-    const maxStep = stepUnits.length - 1;
-
-    const getTargets = () => stepUnits.map((u) => u * window.innerHeight * SCENE_VH);
-
-    const nearestStepFromScroll = () => {
-      const y = window.scrollY;
-      const targets = getTargets();
-      let nearest = 0;
-      let best = Number.POSITIVE_INFINITY;
-      targets.forEach((t, i) => {
-        const d = Math.abs(t - y);
-        if (d < best) {
-          best = d;
-          nearest = i;
-        }
-      });
-      return nearest;
-    };
-
-    const animateTo = (targetY: number, durationMs: number) => {
-      const startY = window.scrollY;
-      const dist = targetY - startY;
-      const startTs = performance.now();
-      // immediate visual response on wheel input (prevents perceived lag)
-      window.scrollTo(0, startY + dist * 0.14);
-
-      const tick = (ts: number) => {
-        const p = Math.min(1, (ts - startTs) / durationMs);
-        // fast-start easing so transition reacts instantly to the scroll
-        const eased = 1 - Math.pow(1 - p, 4);
-        window.scrollTo(0, startY + dist * eased);
-        if (p < 1) {
-          rafRef.current = requestAnimationFrame(tick);
-          return;
-        }
-        animatingRef.current = false;
-        rafRef.current = null;
-      };
-
-      rafRef.current = requestAnimationFrame(tick);
-    };
-
-    const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) < 8) return;
-      e.preventDefault();
-      if (animatingRef.current) return;
-
-      stepRef.current = nearestStepFromScroll();
-      const dir = e.deltaY > 0 ? 1 : -1;
-      const nextStep = Math.max(0, Math.min(maxStep, stepRef.current + dir));
-      if (nextStep === stepRef.current) return;
-
-      stepRef.current = nextStep;
-      animatingRef.current = true;
-
-      const targets = getTargets();
-      animateTo(targets[nextStep], 460);
-    };
-
-    window.addEventListener("wheel", onWheel, { passive: false });
-    return () => {
-      window.removeEventListener("wheel", onWheel);
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
-}
-
-// ── crowd SVG (inline, adapts to scene) ──────────────────────────────────────
-function CrowdSVG({ zoom = 1, opacity = 0.6 }: { zoom?: number; opacity?: number }) {
-  return (
-    <svg
-      viewBox="0 0 1920 1080"
-      preserveAspectRatio="xMidYMid slice"
-      style={{
-        position: "absolute",
-        inset: 0,
-        width: "100%",
-        height: "100%",
-        opacity,
-        transform: `scale(${zoom})`,
-        transformOrigin: "50% 60%",
-      }}
-    >
-      <defs>
-        <radialGradient id="tzStage" cx="50%" cy="20%" r="60%">
-          <stop offset="0%" stopColor="#FF6B3D" stopOpacity="1" />
-          <stop offset="40%" stopColor={RED} stopOpacity="0.9" />
-          <stop offset="100%" stopColor="#1a0604" stopOpacity="1" />
-        </radialGradient>
-        <linearGradient id="tzFloor" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={DEEP} />
-          <stop offset="100%" stopColor="#0a0202" />
-        </linearGradient>
-        <filter id="tzGlow"><feGaussianBlur stdDeviation="8" /></filter>
-      </defs>
-      <rect width="1920" height="1080" fill="url(#tzStage)" />
-      <rect y="600" width="1920" height="480" fill="url(#tzFloor)" opacity="0.85" />
-      <g filter="url(#tzGlow)" opacity="0.7">
-        <circle cx="600" cy="180" r="40" fill="#FFD8A8" />
-        <circle cx="960" cy="140" r="55" fill="#FFE3C0" />
-        <circle cx="1320" cy="180" r="40" fill="#FFD8A8" />
-      </g>
-      {/* far crowd */}
-      <g fill="#0a0202" opacity="0.55">
-        {Array.from({ length: 23 }, (_, i) => <ellipse key={i} cx={100 + i * 80} cy={700} rx={35} ry={50} />)}
-      </g>
-      {/* mid crowd */}
-      <g fill="#0a0202" opacity="0.78">
-        {Array.from({ length: 16 }, (_, i) => <ellipse key={i} cx={60 + i * 120} cy={820} rx={55} ry={80} />)}
-      </g>
-      {/* near crowd + phones */}
-      <g fill="#0a0202">
-        {Array.from({ length: 11 }, (_, i) => <ellipse key={i} cx={100 + i * 180} cy={980} rx={80} ry={120} />)}
-        {[92, 452, 812, 1172, 1532].map((x, i) => (
-          <rect key={i} x={x} y={820} width={14} height={i % 2 ? 100 : 120} rx={6}
-            transform={i % 2 ? `rotate(-15 ${x + 7} 880)` : undefined} />
-        ))}
-      </g>
-      <rect width="1920" height="1080" fill="url(#tzStage)" opacity="0.12" />
-    </svg>
-  );
+  return y;
 }
 
 // ── phone screens ─────────────────────────────────────────────────────────────
@@ -219,7 +104,7 @@ function TabBar({ active = 0 }: { active?: number }) {
         <path key="t" d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v2z" />,
         <><path key="up" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle key="uc" cx="12" cy="7" r="4" /></>,
       ].map((icon, i) => (
-        <svg key={i} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={i === active ? SOFT : "rgba(229,212,204,0.35)"} strokeWidth="2" style={{ color: i === active ? SOFT : "rgba(229,212,204,0.35)" }}>{icon}</svg>
+        <svg key={i} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={i === active ? SOFT : "rgba(229,212,204,0.35)"} strokeWidth="2">{icon}</svg>
       ))}
     </div>
   );
@@ -272,7 +157,7 @@ function EventDetailScreen() {
       <div style={{ padding: 12, color: SOFT, flex: 1, display: "flex", flexDirection: "column" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
           <span style={{ fontSize: 9, fontWeight: 600, letterSpacing: "0.1em", opacity: 0.5 }}>TICKETS</span>
-          <span style={{ fontSize: 8, padding: "2px 7px", borderRadius: 999, background: `rgba(224,74,47,0.18)`, color: BRIGHT, fontWeight: 600 }}>92% SOLD</span>
+          <span style={{ fontSize: 8, padding: "2px 7px", borderRadius: 999, background: "rgba(224,74,47,0.18)", color: BRIGHT, fontWeight: 600 }}>92% SOLD</span>
         </div>
         {[{ t: "General Admission", p: "$45" }, { t: "VIP Table", p: "$180" }].map(({ t, p }) => (
           <div key={t} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid rgba(229,212,204,0.08)" }}>
@@ -283,9 +168,7 @@ function EventDetailScreen() {
             <div style={{ fontSize: 11, fontWeight: 700, color: BRIGHT }}>{p}</div>
           </div>
         ))}
-        <button style={{ marginTop: 12, width: "100%", padding: "10px 0", borderRadius: 999, background: BRIGHT, color: SOFT, border: "none", fontWeight: 700, fontSize: 10, cursor: "pointer", fontFamily: BODY }}>
-          Buy Tickets →
-        </button>
+        <button style={{ marginTop: 12, width: "100%", padding: "10px 0", borderRadius: 999, background: BRIGHT, color: SOFT, border: "none", fontWeight: 700, fontSize: 10, cursor: "pointer", fontFamily: BODY }}>Buy Tickets →</button>
       </div>
     </div>
   );
@@ -313,9 +196,7 @@ function CRMScreen() {
         ))}
       </div>
       <div style={{ padding: "0 10px 18px" }}>
-        <button style={{ width: "100%", padding: "9px 0", borderRadius: 999, background: "rgba(224,74,47,0.15)", color: BRIGHT, border: "1px solid rgba(224,74,47,0.3)", fontWeight: 600, fontSize: 10, cursor: "pointer", fontFamily: BODY }}>
-          + New Campaign
-        </button>
+        <button style={{ width: "100%", padding: "9px 0", borderRadius: 999, background: "rgba(224,74,47,0.15)", color: BRIGHT, border: "1px solid rgba(224,74,47,0.3)", fontWeight: 600, fontSize: 10, cursor: "pointer", fontFamily: BODY }}>+ New Campaign</button>
       </div>
     </div>
   );
@@ -351,44 +232,16 @@ function DashboardScreen() {
   );
 }
 
-// ── phone mockup shell ────────────────────────────────────────────────────────
 function PhoneMockup({ tilt = -8, screen = 0 }: { tilt?: number; screen?: number }) {
   const screens = [<FeedScreen key="feed" />, <EventDetailScreen key="ev" />, <CRMScreen key="crm" />, <DashboardScreen key="dash" />];
   return (
-    <div style={{
-      width: 218,
-      height: 454,
-      transform: `rotateZ(${tilt}deg)`,
-      transition: "transform 0.8s cubic-bezier(.22,1,.36,1)",
-      filter: "drop-shadow(0 40px 60px rgba(0,0,0,0.55)) drop-shadow(0 10px 20px rgba(170,44,31,0.3))",
-    }}>
-      <div style={{
-        width: "100%",
-        height: "100%",
-        background: "#0a0202",
-        borderRadius: 38,
-        padding: 5,
-        border: "1.5px solid rgba(229,212,204,0.15)",
-        position: "relative",
-        overflow: "hidden",
-      }}>
-        {/* side button */}
+    <div style={{ width: 218, height: 454, transform: `rotateZ(${tilt}deg)`, filter: "drop-shadow(0 40px 60px rgba(0,0,0,0.55)) drop-shadow(0 10px 20px rgba(170,44,31,0.3))" }}>
+      <div style={{ width: "100%", height: "100%", background: "#0a0202", borderRadius: 38, padding: 5, border: "1.5px solid rgba(229,212,204,0.15)", position: "relative", overflow: "hidden" }}>
         <div style={{ position: "absolute", right: -2, top: 100, width: 3, height: 50, background: "rgba(229,212,204,0.2)", borderRadius: "0 2px 2px 0" }} />
-        {/* notch */}
         <div style={{ position: "absolute", top: 12, left: "50%", transform: "translateX(-50%)", width: 70, height: 18, borderRadius: 999, background: "#000", zIndex: 10 }} />
-        {/* screen */}
         <div style={{ width: "100%", height: "100%", borderRadius: 33, overflow: "hidden", position: "relative", background: "#0a0606" }}>
           {screens.map((s, i) => (
-            <div key={i} style={{
-              position: "absolute",
-              inset: 0,
-              opacity: i === screen ? 1 : 0,
-              transform: i === screen ? "translateY(0)" : (i < screen ? "translateY(-14px)" : "translateY(14px)"),
-              transition: "opacity 0.6s cubic-bezier(.22,1,.36,1), transform 0.6s cubic-bezier(.22,1,.36,1)",
-              pointerEvents: i === screen ? "auto" : "none",
-            }}>
-              {s}
-            </div>
+            <div key={i} style={{ position: "absolute", inset: 0, opacity: i === screen ? 1 : 0, transform: i === screen ? "translateY(0)" : (i < screen ? "translateY(-14px)" : "translateY(14px)"), transition: "opacity 0.6s cubic-bezier(.22,1,.36,1), transform 0.6s cubic-bezier(.22,1,.36,1)", pointerEvents: i === screen ? "auto" : "none" }}>{s}</div>
           ))}
         </div>
       </div>
@@ -408,14 +261,12 @@ function LaptopScreenOverview() {
         </div>
       </div>
       <div style={{ display: "grid", gap: 8 }}>
-        <div style={{ borderRadius: 10, padding: 9, background: "rgba(229,212,204,0.08)", border: "1px solid rgba(229,212,204,0.14)" }}>
-          <div style={{ fontSize: 7, opacity: 0.6, marginBottom: 3 }}>Tickets sold</div>
-          <div style={{ fontFamily: DISPLAY, fontSize: 18, fontWeight: 700 }}>1,240</div>
-        </div>
-        <div style={{ borderRadius: 10, padding: 9, background: "rgba(229,212,204,0.08)", border: "1px solid rgba(229,212,204,0.14)" }}>
-          <div style={{ fontSize: 7, opacity: 0.6, marginBottom: 3 }}>Revenue</div>
-          <div style={{ fontFamily: DISPLAY, fontSize: 18, fontWeight: 700 }}>$56K</div>
-        </div>
+        {[{ l: "Tickets sold", v: "1,240" }, { l: "Revenue", v: "$56K" }].map(({ l, v }) => (
+          <div key={l} style={{ borderRadius: 10, padding: 9, background: "rgba(229,212,204,0.08)", border: "1px solid rgba(229,212,204,0.14)" }}>
+            <div style={{ fontSize: 7, opacity: 0.6, marginBottom: 3 }}>{l}</div>
+            <div style={{ fontFamily: DISPLAY, fontSize: 18, fontWeight: 700 }}>{v}</div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -425,11 +276,7 @@ function LaptopScreenTickets() {
   return (
     <div style={{ width: "100%", height: "100%", background: "#100404", padding: 12, color: SOFT }}>
       <div style={{ fontSize: 8, opacity: 0.55, letterSpacing: "0.1em", marginBottom: 8 }}>TICKET TIERS</div>
-      {[
-        { n: "General Admission", p: "$45", s: "742 left" },
-        { n: "VIP Standing", p: "$95", s: "130 left" },
-        { n: "Table Access", p: "$180", s: "44 left" },
-      ].map((r) => (
+      {[{ n: "General Admission", p: "$45", s: "742 left" }, { n: "VIP Standing", p: "$95", s: "130 left" }, { n: "Table Access", p: "$180", s: "44 left" }].map(r => (
         <div key={r.n} style={{ display: "grid", gridTemplateColumns: "1fr auto auto", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: "1px solid rgba(229,212,204,0.09)" }}>
           <div style={{ fontSize: 10, fontWeight: 600 }}>{r.n}</div>
           <div style={{ fontSize: 10, color: BRIGHT, fontWeight: 700 }}>{r.p}</div>
@@ -445,11 +292,7 @@ function LaptopScreenCRM() {
     <div style={{ width: "100%", height: "100%", background: "#0d0404", padding: 12, color: SOFT }}>
       <div style={{ fontSize: 8, opacity: 0.55, letterSpacing: "0.1em", marginBottom: 8 }}>CAMPAIGNS</div>
       <div style={{ display: "grid", gap: 7 }}>
-        {[
-          { n: "SMS Blast", s: "12,400", o: "68%" },
-          { n: "WhatsApp Drop", s: "8,200", o: "84%" },
-          { n: "Email Sequence", s: "22,000", o: "41%" },
-        ].map((r) => (
+        {[{ n: "SMS Blast", s: "12,400", o: "68%" }, { n: "WhatsApp Drop", s: "8,200", o: "84%" }, { n: "Email Sequence", s: "22,000", o: "41%" }].map(r => (
           <div key={r.n} style={{ borderRadius: 9, background: "rgba(170,44,31,0.12)", border: "1px solid rgba(170,44,31,0.22)", padding: "8px 10px", display: "grid", gridTemplateColumns: "1fr auto auto", gap: 10, alignItems: "center" }}>
             <div style={{ fontSize: 10, fontWeight: 600 }}>{r.n}</div>
             <div style={{ fontSize: 8, opacity: 0.6 }}>{r.s} sent</div>
@@ -483,13 +326,11 @@ function LaptopScreenAnalytics() {
 function LaptopMockup({ tilt = -4, screen = 0 }: { tilt?: number; screen?: number }) {
   const screens = [<LaptopScreenOverview key="ov" />, <LaptopScreenTickets key="ti" />, <LaptopScreenCRM key="crm" />, <LaptopScreenAnalytics key="an" />];
   return (
-    <div style={{ width: 270, height: 184, transform: `rotateZ(${tilt}deg)`, transition: "transform 0.8s cubic-bezier(.22,1,.36,1)", filter: "drop-shadow(0 24px 34px rgba(0,0,0,0.52)) drop-shadow(0 8px 16px rgba(170,44,31,0.24))" }}>
+    <div style={{ width: 270, height: 184, transform: `rotateZ(${tilt}deg)`, filter: "drop-shadow(0 24px 34px rgba(0,0,0,0.52)) drop-shadow(0 8px 16px rgba(170,44,31,0.24))" }}>
       <div style={{ width: "100%", height: 160, borderRadius: 12, background: "#100606", border: "1.5px solid rgba(229,212,204,0.18)", padding: 6, overflow: "hidden" }}>
         <div style={{ width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", position: "relative", background: "#0a0404" }}>
           {screens.map((s, i) => (
-            <div key={i} style={{ position: "absolute", inset: 0, opacity: i === screen ? 1 : 0, transform: i === screen ? "translateY(0)" : (i < screen ? "translateY(-10px)" : "translateY(10px)"), transition: "opacity 0.6s cubic-bezier(.22,1,.36,1), transform 0.6s cubic-bezier(.22,1,.36,1)" }}>
-              {s}
-            </div>
+            <div key={i} style={{ position: "absolute", inset: 0, opacity: i === screen ? 1 : 0, transform: i === screen ? "translateY(0)" : (i < screen ? "translateY(-10px)" : "translateY(10px)"), transition: "opacity 0.6s cubic-bezier(.22,1,.36,1), transform 0.6s cubic-bezier(.22,1,.36,1)" }}>{s}</div>
           ))}
         </div>
       </div>
@@ -498,44 +339,37 @@ function LaptopMockup({ tilt = -4, screen = 0 }: { tilt?: number; screen?: numbe
   );
 }
 
-// ── neon final scene ──────────────────────────────────────────────────────────
-function NeonScene({ active }: { active: boolean }) {
-  // Minimal final scene: just the becomeOrganizer.webp button centered on top of the
-  // last-scene.webp background (which is provided by SCENE_BACKGROUNDS[4]).
+// ── final scene ───────────────────────────────────────────────────────────────
+function NeonScene() {
   return (
-    <div style={{
-      position: "absolute",
-      inset: 0,
-      overflow: "hidden",
-      opacity: active ? 1 : 0,
-      zIndex: 20,
-      pointerEvents: active ? "auto" : "none",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-    }}>
-      <Link
-        to="/vendor/auth"
-        aria-label="Become an organizer"
-        style={{
-          display: "inline-block",
-          lineHeight: 0,
-          pointerEvents: "auto",
-        }}
-      >
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", paddingBottom: "clamp(48px, 8vh, 96px)", gap: 18 }}>
+      <h2 style={{
+        fontFamily: "'MonumentExtended', system-ui, sans-serif",
+        fontWeight: 800,
+        fontSize: "clamp(28px, 4vw, 60px)",
+        lineHeight: 1.02,
+        letterSpacing: "-0.02em",
+        textAlign: "center",
+        margin: 0,
+        padding: "0 6vw",
+        backgroundImage: "linear-gradient(to bottom, #FFF9E8, #E8D2C2)",
+        WebkitBackgroundClip: "text",
+        backgroundClip: "text",
+        color: "transparent",
+        WebkitTextFillColor: "transparent",
+        textTransform: "uppercase" as const,
+        filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.32)) drop-shadow(0 2px 4px rgba(0,0,0,0.26))",
+      }}>
+        The line's already forming.
+      </h2>
+      <Link to="/vendor/auth" aria-label="Become an organizer" style={{ display: "inline-block", lineHeight: 0 }}>
         <img
           src="/im-org/becomeOrganizer.webp"
           alt="Become an organizer"
           draggable={false}
           loading="lazy"
           decoding="async"
-          style={{
-            width: 280,
-            height: "auto",
-            display: "block",
-            userSelect: "none",
-            filter: "drop-shadow(0 14px 32px rgba(0,0,0,0.55))",
-          }}
+          style={{ width: 280, height: "auto", display: "block", userSelect: "none", filter: "drop-shadow(0 14px 32px rgba(0,0,0,0.55))" }}
         />
       </Link>
     </div>
@@ -554,728 +388,68 @@ interface SceneData {
   ctaGhost?: string;
 }
 
-const WAVEFORM_ICON = (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2">
-    <path d="M3 12h2l3-9 4 18 3-12 2 6h4" />
-  </svg>
-);
-const SEND_ICON = (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2">
-    <path d="M3 11l18-8-8 18-2-8-8-2z" />
-  </svg>
-);
-const USER_ICON = (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2">
-    <path d="M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0" />
-  </svg>
-);
-const CHART_ICON = (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2">
-    <path d="M3 3v18h18M7 14l4-4 4 4 5-7" />
-  </svg>
-);
+const WAVEFORM_ICON = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2"><path d="M3 12h2l3-9 4 18 3-12 2 6h4" /></svg>;
+const SEND_ICON    = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2"><path d="M3 11l18-8-8 18-2-8-8-2z" /></svg>;
+const USER_ICON    = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2"><path d="M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0" /></svg>;
+const CHART_ICON   = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2"><path d="M3 3v18h18M7 14l4-4 4 4 5-7" /></svg>;
 
 const SCENES_EN: SceneData[] = [
-  {
-    eyebrow: "For Organizers",
-    eyebrowIcon: WAVEFORM_ICON,
-    title: "Walk in.",
-    titleFade: "The crowd is",
-    titleAccent: "already yours.",
-    body: "TAZAKER is the ticketing platform powering MENA's biggest nights — concerts, festivals, club residencies, private tables. Built for organizers who want to fill the room and own the moment.",
-    ctaPrimary: "Start selling →",
-    ctaGhost: "Watch the demo",
-  },
-  {
-    eyebrow: "Exposure",
-    eyebrowIcon: SEND_ICON,
-    title: "Sell out.",
-    titleFade: "Reach a wider audience",
-    body: "Publish your event on our website and mobile app — instant exposure to hundreds of thousands of attendees across Beirut, Dubai, Riyadh, Cairo, Amman.",
-    ctaGhost: "See how listings work",
-  },
-  {
-    eyebrow: "CRM & Marketing",
-    eyebrowIcon: USER_ICON,
-    title: "Engage",
-    titleFade: "with your",
-    titleAccent: "audience.",
-    body: "Keep your customers aware of your next events and create your party community. Reach them via SMS, WhatsApp and email — segmented by behaviour, geography, and lifetime value.",
-    ctaGhost: "Marketing toolkit",
-  },
-  {
-    eyebrow: "Analytics & Funds",
-    eyebrowIcon: CHART_ICON,
-    title: "Plan, manage",
-    titleFade: "& sell your event",
-    titleAccent: "in no time.",
-    body: "Live revenue, attendee segmentation, entry tracking on a single dashboard. Daily payouts so cash flow lands while you're still selling — not weeks after the doors close.",
-    ctaGhost: "More features",
-  },
+  { eyebrow: "For Organizers", eyebrowIcon: WAVEFORM_ICON, title: "Walk in.", titleFade: "The crowd is", titleAccent: "already yours.", body: "TAZAKER is the ticketing platform powering MENA's biggest nights — concerts, festivals, club residencies, private tables. Built for organizers who want to fill the room and own the moment.", ctaPrimary: "Start selling →", ctaGhost: "Watch the demo" },
+  { eyebrow: "Exposure", eyebrowIcon: SEND_ICON, title: "Sell out.", titleFade: "Reach a wider audience", body: "Publish your event on our website and mobile app — instant exposure to hundreds of thousands of attendees across Beirut, Dubai, Riyadh, Cairo, Amman.", ctaGhost: "See how listings work" },
+  { eyebrow: "CRM & Marketing", eyebrowIcon: USER_ICON, title: "Engage", titleFade: "with your", titleAccent: "audience.", body: "Keep your customers aware of your next events and create your party community. Reach them via SMS, WhatsApp and email — segmented by behaviour, geography, and lifetime value.", ctaGhost: "Marketing toolkit" },
+  { eyebrow: "Analytics & Funds", eyebrowIcon: CHART_ICON, title: "Plan, manage", titleFade: "& sell your event", titleAccent: "in no time.", body: "Live revenue, attendee segmentation, entry tracking on a single dashboard. Daily payouts so cash flow lands while you're still selling — not weeks after the doors close.", ctaGhost: "More features" },
 ];
 
 const SCENES_AR: SceneData[] = [
-  {
-    eyebrow: "للمنظّمين",
-    eyebrowIcon: WAVEFORM_ICON,
-    title: "ادخل.",
-    titleFade: "الجمهور",
-    titleAccent: "موجود بالفعل.",
-    body: "تذاكر هي منصة التذاكر التي تُشغّل أكبر الليالي في منطقة الشرق الأوسط — حفلات موسيقية، مهرجانات، نوادٍ ليلية، وطاولات خاصة.",
-    ctaPrimary: "ابدأ البيع ←",
-    ctaGhost: "شاهد العرض التجريبي",
-  },
-  {
-    eyebrow: "الوصول",
-    eyebrowIcon: SEND_ICON,
-    title: "بِع حتى النهاية.",
-    titleFade: "وسّع نطاق وصولك",
-    body: "انشر فعاليتك على موقعنا وتطبيقنا — وصول فوري لمئات الآلاف من الحضور في بيروت ودبي والرياض والقاهرة وعمّان.",
-    ctaGhost: "كيف تعمل القوائم",
-  },
-  {
-    eyebrow: "التسويق وإدارة العملاء",
-    eyebrowIcon: USER_ICON,
-    title: "تواصل",
-    titleFade: "مع",
-    titleAccent: "جمهورك.",
-    body: "أبقِ عملاءك على اطلاع بفعالياتك القادمة. تواصل معهم عبر SMS وواتساب والبريد الإلكتروني — مقسّمين حسب السلوك والموقع والقيمة.",
-    ctaGhost: "أدوات التسويق",
-  },
-  {
-    eyebrow: "التحليلات والأرباح",
-    eyebrowIcon: CHART_ICON,
-    title: "خطّط وأدر",
-    titleFade: "وبِع فعاليتك",
-    titleAccent: "في وقت قياسي.",
-    body: "إيرادات مباشرة، تقسيم الحضور، تتبّع الدخول على لوحة واحدة. تحويلات يومية حتى يصلك المال وأنت لا تزال تبيع.",
-    ctaGhost: "المزيد من الميزات",
-  },
+  { eyebrow: "للمنظّمين", eyebrowIcon: WAVEFORM_ICON, title: "ادخل.", titleFade: "الجمهور", titleAccent: "موجود بالفعل.", body: "تذاكر هي منصة التذاكر التي تُشغّل أكبر الليالي في منطقة الشرق الأوسط — حفلات موسيقية، مهرجانات، نوادٍ ليلية، وطاولات خاصة.", ctaPrimary: "ابدأ البيع ←", ctaGhost: "شاهد العرض التجريبي" },
+  { eyebrow: "الوصول", eyebrowIcon: SEND_ICON, title: "بِع حتى النهاية.", titleFade: "وسّع نطاق وصولك", body: "انشر فعاليتك على موقعنا وتطبيقنا — وصول فوري لمئات الآلاف من الحضور في بيروت ودبي والرياض والقاهرة وعمّان.", ctaGhost: "كيف تعمل القوائم" },
+  { eyebrow: "التسويق وإدارة العملاء", eyebrowIcon: USER_ICON, title: "تواصل", titleFade: "مع", titleAccent: "جمهورك.", body: "أبقِ عملاءك على اطلاع بفعالياتك القادمة. تواصل معهم عبر SMS وواتساب والبريد الإلكتروني — مقسّمين حسب السلوك والموقع والقيمة.", ctaGhost: "أدوات التسويق" },
+  { eyebrow: "التحليلات والأرباح", eyebrowIcon: CHART_ICON, title: "خطّط وأدر", titleFade: "وبِع فعاليتك", titleAccent: "في وقت قياسي.", body: "إيرادات مباشرة، تقسيم الحضور، تتبّع الدخول على لوحة واحدة. تحويلات يومية حتى يصلك المال وأنت لا تزال تبيع.", ctaGhost: "المزيد من الميزات" },
 ];
 
-// ── compact footer strip (IAmOrganizer only) ─────────────────────────────────
+// ── compact footer strip ──────────────────────────────────────────────────────
 function OrganizerMiniFooter({ visible, isRtl, t }: { visible: boolean; isRtl: boolean; t: (k: string) => string }) {
   return (
     <div style={{
-      position: "absolute",
-      bottom: 0,
-      left: 0,
-      right: 0,
+      position: "fixed", bottom: 0, left: 0, right: 0,
       padding: "12px clamp(16px, 3vw, 32px)",
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      gap: 14,
+      display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14,
       background: "linear-gradient(to top, rgba(10,2,2,0.94), rgba(10,2,2,0.55) 65%, transparent)",
-      zIndex: 35,
-      pointerEvents: "auto",
+      zIndex: 35, pointerEvents: "auto",
       opacity: visible ? 1 : 0,
       transition: "opacity 0.5s ease",
       direction: isRtl ? "rtl" : "ltr",
     }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-<span style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", color: SOFT, whiteSpace: "nowrap" }}>
-          TAZAKER
-        </span>
-      </div>
-
-      <div style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        flexWrap: "wrap",
-        justifyContent: isRtl ? "flex-start" : "flex-end",
-      }}>
-        <Link
-          to="/privacy"
-          style={{ color: "rgba(229,212,204,0.78)", textDecoration: "none", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}
-        >
-          {t("footer.privacyPolicy")}
-        </Link>
-        <Link
-          to="/cookies"
-          style={{ color: "rgba(229,212,204,0.78)", textDecoration: "none", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}
-        >
-          {t("footer.cookiesPolicy")}
-        </Link>
+      <span style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", color: SOFT, whiteSpace: "nowrap" }}>TAZAKER</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: isRtl ? "flex-start" : "flex-end" }}>
+        <Link to="/privacy" style={{ color: "rgba(229,212,204,0.78)", textDecoration: "none", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}>{t("footer.privacyPolicy")}</Link>
+        <Link to="/cookies" style={{ color: "rgba(229,212,204,0.78)", textDecoration: "none", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}>{t("footer.cookiesPolicy")}</Link>
         <span style={{ color: "rgba(229,212,204,0.5)", fontSize: 10 }}>©{new Date().getFullYear()}</span>
       </div>
     </div>
   );
 }
 
-// ── first scene: intro + 3D ticket transition ────────────────────────────────
-function IntroTicketScene({ sceneIdx, prog, isRtl }: { sceneIdx: number; prog: number; isRtl: boolean }) {
-  const active = sceneIdx === 0;
-  const leave = active ? prog : sceneIdx > 0 ? 1 : 0;
-  const flipRaw = Math.min(1, leave / 0.62);
-  const flipProgress = 1 - Math.pow(1 - flipRaw, 3);
-  const cutRaw = Math.max(0, (leave - 0.62) / 0.38);
-  const cutProgress = cutRaw * cutRaw * (3 - 2 * cutRaw);
-  const ticketRotate = flipProgress < 1 ? 380 * flipProgress : 360;
-
-  return (
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        zIndex: 33,
-        pointerEvents: active ? "auto" : "none",
-        // keep first-story handoff as scroll movement (no fade-out transition)
-        opacity: sceneIdx === 0 ? 1 : 0,
-      }}
-    >
-      <div
-        style={{
-          height: "100%",
-          width: "100%",
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: "6vw",
-          alignItems: "center",
-          padding: "0 8vw",
-          transform: `translateY(${-leave * 68}px)`,
-          transition: "transform 120ms linear",
-          direction: isRtl ? "rtl" : "ltr",
-        }}
-      >
-        <div style={{ maxWidth: 560, textAlign: isRtl ? "right" : "left" }}>
-          <div
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              background: "rgba(245,237,231,0.08)",
-              border: "1px solid rgba(245,237,231,0.18)",
-              padding: "7px 14px",
-              borderRadius: 999,
-              fontSize: 11,
-              letterSpacing: "0.15em",
-              textTransform: "uppercase",
-              color: SOFT,
-              fontWeight: 500,
-              marginBottom: 24,
-            }}
-          >
-            {isRtl ? "للمنظّمين" : "For Organizers"}
-          </div>
-          <h2
-            style={{
-              fontFamily: DISPLAY,
-              fontWeight: 700,
-              fontSize: "clamp(38px, 5.2vw, 84px)",
-              lineHeight: 1.02,
-              letterSpacing: "-0.02em",
-              color: SOFT,
-              margin: "0 0 20px",
-            }}
-          >
-            {isRtl ? "ابدأ بقوة." : "Launch with impact."}
-          </h2>
-          <p
-            style={{
-              fontFamily: BODY,
-              fontSize: "clamp(14px, 1.1vw, 18px)",
-              lineHeight: 1.62,
-              color: "rgba(229,212,204,0.78)",
-              maxWidth: 480,
-              marginBottom: 28,
-            }}
-          >
-            {isRtl
-              ? "أنشئ صفحتك، أطلق مبيعاتك، واجعل جمهورك يدخل التجربة من أول ثانية."
-              : "Build your event page, open ticket sales, and bring your crowd in from the first second."}
-          </p>
-          <Link
-            to="/vendor/auth"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              padding: "14px 24px",
-              borderRadius: 999,
-              background: BRIGHT,
-              color: SOFT,
-              textDecoration: "none",
-              fontWeight: 600,
-              fontSize: 13,
-              fontFamily: BODY,
-              boxShadow: "0 12px 36px rgba(224,74,47,0.35)",
-            }}
-          >
-            {isRtl ? "ابدأ البيع ←" : "Start selling →"}
-          </Link>
-        </div>
-
-        <div style={{ position: "relative", display: "flex", justifyContent: "center", alignItems: "center", perspective: 1400 }}>
-          <div style={{ width: "min(40vw, 620px)", aspectRatio: "3 / 2", position: "relative" }}>
-            <div
-              aria-hidden
-              style={{
-                position: "absolute",
-                left: "10%",
-                right: "10%",
-                bottom: "-9%",
-                height: "16%",
-                borderRadius: "50%",
-                background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.38) 32%, rgba(0,0,0,0.15) 58%, rgba(0,0,0,0) 78%)",
-                filter: "blur(18px)",
-                transform: `scaleX(${1 - flipProgress * 0.18}) scaleY(${1 - flipProgress * 0.25}) translateY(${flipProgress * 8}px)`,
-                opacity: 0.9 - flipProgress * 0.25,
-                pointerEvents: "none",
-                zIndex: 0,
-              }}
-            />
-            <div
-              style={{
-                width: "100%",
-                height: "100%",
-                position: "relative",
-                transformStyle: "preserve-3d",
-                transform: `rotateY(${ticketRotate}deg) rotateX(${10 - flipProgress * 7}deg) rotate(-6deg)`,
-                transition: "transform 120ms linear",
-              }}
-            >
-              <img
-                src={HERO_TICKET_SRC}
-                alt="Tazaker ticket"
-                draggable={false}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "contain",
-                  display: "block",
-                  backfaceVisibility: "hidden",
-                  userSelect: "none",
-                  pointerEvents: "none",
-                }}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
-// ── progress rail ─────────────────────────────────────────────────────────────
-function ProgressRail({ sceneIdx, sceneProg, isRtl }: { sceneIdx: number; sceneProg: number; isRtl: boolean }) {
-  const normalized = Math.max(0, Math.min(1, (sceneIdx + sceneProg) / (SCENE_COUNT - 1)));
-  const tubeHeight = 360;
-  const laneTop = 12;
-  const laneBottom = 36;
-  const laneHeight = tubeHeight - laneTop - laneBottom;
-  const crowdStackHeight = 82;
-  const crowdCapsuleHeight = crowdStackHeight + 14;
-  const crowdTravel = Math.max(0, laneHeight - crowdCapsuleHeight);
-  // Ease movement to feel weighted and intentional instead of linear.
-  const eased = normalized * normalized * (3 - 2 * normalized);
-  const crowdOffset = eased * crowdTravel;
-  const lineInset = 6;
-  const lineGap = 4;
-  const topLineHeight = Math.max(0, crowdOffset - lineGap);
-  const bottomLineTop = crowdOffset + crowdCapsuleHeight + lineGap;
-  const bottomLineHeight = Math.max(0, laneHeight - lineInset - bottomLineTop);
-
-  const personIcon = (id: number, dim = false) => (
-    <svg
-      key={id}
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      aria-hidden
-      style={{ opacity: dim ? 0.52 : 0.88 }}
-    >
-      <circle cx="12" cy="6.5" r="3.2" fill={dim ? "rgba(229,212,204,0.6)" : SOFT} />
-      <path d="M6.2 20c0-3.2 2.6-5.8 5.8-5.8s5.8 2.6 5.8 5.8" fill="none" stroke={dim ? "rgba(229,212,204,0.6)" : SOFT} strokeWidth="2.1" strokeLinecap="round" />
-    </svg>
-  );
-
-  return (
-    <div style={{
-      position: "fixed",
-      [isRtl ? "left" : "right"]: 24,
-      top: "50%",
-      transform: "translateY(-50%)",
-      zIndex: 50,
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      gap: 10,
-    }}>
-      <div
-        style={{
-          width: 36,
-          height: tubeHeight,
-          borderRadius: 999,
-          border: "1px solid rgba(229,212,204,0.24)",
-          background: "linear-gradient(180deg, rgba(58,13,10,0.55), rgba(10,2,2,0.66))",
-          boxShadow: "inset 0 0 0 1px rgba(229,212,204,0.08), 0 10px 24px rgba(0,0,0,0.35)",
-          overflow: "hidden",
-          position: "relative",
-          pointerEvents: "none",
-        }}
-      >
-        <div
-          aria-hidden
-          style={{
-            position: "absolute",
-            left: "50%",
-            bottom: 5,
-            width: 24,
-            height: 30,
-            transform: "translateX(-50%)",
-            borderRadius: "50%",
-            background: "radial-gradient(ellipse 12px 18px at 50% 86%, rgba(255,253,240,0.72) 0%, rgba(255,225,168,0.42) 36%, rgba(255,182,104,0.25) 64%, rgba(255,142,88,0.1) 82%, transparent 100%)",
-            filter: "blur(1px)",
-            mixBlendMode: "screen",
-            pointerEvents: "none",
-            zIndex: 0,
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            inset: `${laneTop}px 8px ${laneBottom}px`,
-            borderRadius: "999px 999px 8px 8px",
-            background: "linear-gradient(180deg, rgba(229,212,204,0.14), rgba(229,212,204,0.04))",
-            border: "1px solid rgba(229,212,204,0.16)",
-            borderBottom: "none",
-            overflow: "hidden",
-            WebkitMaskImage: "linear-gradient(180deg, #000 0%, #000 82%, rgba(0,0,0,0.62) 92%, transparent 100%)",
-            maskImage: "linear-gradient(180deg, #000 0%, #000 82%, rgba(0,0,0,0.62) 92%, transparent 100%)",
-          }}
-        >
-          <div
-            style={{
-              position: "absolute",
-              left: "50%",
-              top: lineInset,
-              width: 4,
-              height: topLineHeight,
-              transform: "translateX(-50%)",
-              borderRadius: 999,
-              background: "linear-gradient(180deg, rgba(229,212,204,0.22), rgba(229,212,204,0.06))",
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              left: "50%",
-              top: bottomLineTop,
-              width: 4,
-              height: bottomLineHeight,
-              transform: "translateX(-50%)",
-              borderRadius: 999,
-              background: "linear-gradient(180deg, rgba(229,212,204,0.22), rgba(229,212,204,0.06))",
-            }}
-          />
-          <div
-            style={{
-              position: "absolute",
-              left: "50%",
-              top: 0,
-              transform: `translate(-50%, ${crowdOffset}px)`,
-              transition: "transform 520ms cubic-bezier(.22,1,.36,1)",
-              width: 18,
-              height: crowdCapsuleHeight,
-              borderRadius: 999,
-              border: "1px solid rgba(229,212,204,0.26)",
-              background: "linear-gradient(180deg, rgba(229,212,204,0.2), rgba(229,212,204,0.08))",
-              boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.05)",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 6,
-            }}
-          >
-            {[0, 1, 2, 3, 4].map((p) => personIcon(p, p > 2))}
-          </div>
-        </div>
-      </div>
-
-    </div>
-  );
-}
-
-// ── scroll hint ───────────────────────────────────────────────────────────────
-function ScrollHint({ visible, isRtl }: { visible: boolean; isRtl: boolean }) {
-  return (
-    <div style={{
-      position: "absolute",
-      bottom: 28,
-      left: "50%",
-      transform: `translateX(-50%) translateY(${visible ? 0 : 24}px)`,
-      opacity: visible ? 1 : 0,
-      transition: "all 320ms ease",
-      zIndex: 40,
-      color: "rgba(229,212,204,0.7)",
-      fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-      fontSize: 10,
-      letterSpacing: "0.22em",
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      gap: 10,
-      pointerEvents: "none",
-      textTransform: "uppercase" as const,
-    }}>
-      <span>{isRtl ? "مرّر للدخول" : "Scroll to enter"}</span>
-      <div style={{
-        width: 1,
-        height: 34,
-        background: "linear-gradient(180deg, rgba(229,212,204,0.7), transparent)",
-        animation: "tzScrollPulse 1.6s ease-in-out infinite",
-      }} />
-    </div>
-  );
-}
-
-// ── scene text overlay ────────────────────────────────────────────────────────
-function SceneText({ scene, sceneIdx, i, prog, isRtl }: { scene: SceneData; sceneIdx: number; i: number; prog: number; isRtl: boolean }) {
-  const isCurrentScene = i === sceneIdx;
-  const visible = isCurrentScene && i > 0 && prog < 0.82;
-  const align = isRtl ? "right" : "left";
-
-  return (
-    <div style={{
-      position: "absolute",
-      inset: 0,
-      display: "flex",
-      alignItems: "center",
-      pointerEvents: "none",
-      zIndex: 30,
-    }}>
-      <div style={{
-        width: "100%",
-        padding: "0 8vw",
-        display: "grid",
-        gridTemplateColumns: "1fr 1fr",
-        gap: "6vw",
-        alignItems: "center",
-      }}>
-        {/* text column */}
-        <div style={{
-          maxWidth: 560,
-          opacity: visible ? 1 : 0,
-          transform: `translateY(${visible ? -prog * 28 : 32}px)`,
-          transition: "opacity 0.7s cubic-bezier(.22,1,.36,1), transform 0.7s cubic-bezier(.22,1,.36,1)",
-          textAlign: align as "left" | "right",
-          order: isRtl ? 1 : 0,
-        }}>
-          {/* eyebrow */}
-          <div style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            background: "rgba(245,237,231,0.08)",
-            backdropFilter: "blur(10px)",
-            WebkitBackdropFilter: "blur(10px)",
-            border: "1px solid rgba(245,237,231,0.18)",
-            padding: "7px 14px",
-            borderRadius: 999,
-            fontSize: 11,
-            letterSpacing: "0.15em",
-            textTransform: "uppercase" as const,
-            color: SOFT,
-            fontWeight: 500,
-            marginBottom: 24,
-          }}>
-            {scene.eyebrowIcon}
-            {scene.eyebrow}
-          </div>
-
-          {/* headline */}
-          <h2 style={{
-            fontFamily: DISPLAY,
-            fontWeight: 700,
-            fontSize: "clamp(36px, 4.8vw, 78px)",
-            lineHeight: 1.02,
-            letterSpacing: "-0.02em",
-            color: SOFT,
-            margin: "0 0 20px",
-          }}>
-            {scene.title}{" "}
-            {scene.titleFade && <span style={{ color: "rgba(229,212,204,0.3)" }}>{scene.titleFade} </span>}
-            {scene.titleAccent && <span style={{ color: BRIGHT }}>{scene.titleAccent}</span>}
-          </h2>
-
-          {/* body */}
-          <p style={{
-            fontFamily: BODY,
-            fontSize: "clamp(14px, 1.1vw, 18px)",
-            lineHeight: 1.6,
-            color: "rgba(229,212,204,0.78)",
-            maxWidth: 480,
-            marginBottom: 28,
-          }}>
-            {scene.body}
-          </p>
-
-          {/* CTAs */}
-          <div style={{ display: "flex", gap: 12, pointerEvents: "auto", justifyContent: isRtl ? "flex-end" : "flex-start" }}>
-            {scene.ctaPrimary && (
-              <Link
-                to="/vendor/auth"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "14px 24px",
-                  borderRadius: 999,
-                  background: BRIGHT,
-                  color: SOFT,
-                  textDecoration: "none",
-                  fontWeight: 600,
-                  fontSize: 13,
-                  fontFamily: BODY,
-                  boxShadow: `0 12px 36px rgba(224,74,47,0.35)`,
-                }}
-              >
-                {scene.ctaPrimary}
-              </Link>
-            )}
-            {scene.ctaGhost && (
-              <button
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  padding: "14px 24px",
-                  borderRadius: 999,
-                  background: "rgba(245,237,231,0.08)",
-                  color: SOFT,
-                  border: "1px solid rgba(245,237,231,0.18)",
-                  backdropFilter: "blur(10px)",
-                  cursor: "pointer",
-                  fontWeight: 600,
-                  fontSize: 13,
-                  fontFamily: BODY,
-                }}
-              >
-                {scene.ctaGhost}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* phone slot (phone is positioned absolutely over the stage, this is just a spacer) */}
-        <div style={{ order: isRtl ? 0 : 1 }} />
-      </div>
-    </div>
-  );
-}
-
+// ── top bar ───────────────────────────────────────────────────────────────────
 function OrganizerTopBar({ isRtl }: { isRtl: boolean }) {
   return (
-    <header
-      style={{
-        position: "fixed",
-        top: 16,
-        left: 0,
-        right: 0,
-        zIndex: 90,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        pointerEvents: "none",
-        direction: isRtl ? "rtl" : "ltr",
-      }}
-    >
-      <div
-        style={{
-          width: "min(980px, calc(100% - 40px))",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          pointerEvents: "auto",
-        }}
-      >
-        <Link
-          to="/"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            textDecoration: "none",
-          }}
-          aria-label="Tazaker home"
-        >
-          <img
-            src="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png"
-            alt="tazaker"
-            style={{ width: 126, height: 38, objectFit: "contain", filter: "drop-shadow(0 6px 16px rgba(0,0,0,0.45))" }}
-          />
+    <header style={{ position: "fixed", top: 16, left: 0, right: 0, zIndex: 90, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", direction: isRtl ? "rtl" : "ltr" }}>
+      <div style={{ width: "100%", padding: "0 8vw 0 0", display: "flex", alignItems: "center", justifyContent: "space-between", pointerEvents: "auto" }}>
+        <Link to="/" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none", marginLeft: "-48px" }} aria-label="Tazaker home">
+          <img src="/im-org/IAMO-LOGO-Emblem-white.png" alt="tazaker" style={{ width: 400, height: 128, objectFit: "contain", filter: "drop-shadow(0 6px 16px rgba(0,0,0,0.45))" }} />
         </Link>
-
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Link
-            to="/help"
-            style={{
-              position: "relative",
-              display: "inline-flex",
-              alignItems: "center",
-              color: "rgba(229,212,204,0.9)",
-              textDecoration: "none",
-              fontFamily: BODY,
-              fontSize: 14,
-              fontWeight: 500,
-              letterSpacing: "0.02em",
-            }}
-            className="tz-help-link"
-          >
+          <Link to="/help" style={{ position: "relative", display: "inline-flex", alignItems: "center", color: "rgba(229,212,204,0.9)", textDecoration: "none", fontFamily: BODY, fontSize: 14, fontWeight: 500, letterSpacing: "0.02em" }} className="tz-help-link">
             <span className="tz-help-text">Help</span>
             <span className="tz-help-sparkle" style={{ left: -6, top: -5, animationDelay: "0s" }} />
             <span className="tz-help-sparkle" style={{ right: -7, top: 2, animationDelay: "0.8s" }} />
             <span className="tz-help-sparkle" style={{ left: "48%", bottom: -8, animationDelay: "1.45s" }} />
           </Link>
-
-          <Link
-            to="/get-the-app"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              padding: "11px 18px",
-              borderRadius: 999,
-              textDecoration: "none",
-              color: "#f8e7de",
-              background: "linear-gradient(180deg, rgba(255,255,255,0.1), rgba(229,212,204,0.05))",
-              border: "1px solid rgba(229,212,204,0.3)",
-              boxShadow: "0 10px 24px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(255,255,255,0.08)",
-              fontFamily: BODY,
-              fontSize: 14,
-              fontWeight: 600,
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M12 3v12" />
-              <path d="m7 10 5 5 5-5" />
-              <path d="M5 21h14" />
-            </svg>
+          <Link to="/get-the-app" style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "11px 18px", borderRadius: 999, textDecoration: "none", color: "#f8e7de", background: "linear-gradient(180deg, rgba(255,255,255,0.1), rgba(229,212,204,0.05))", border: "1px solid rgba(229,212,204,0.3)", boxShadow: "0 10px 24px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(255,255,255,0.08)", fontFamily: BODY, fontSize: 14, fontWeight: 600 }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>
             Get the App
           </Link>
-
-          <Link
-            to="/vendor/auth"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "11px 20px",
-              borderRadius: 999,
-              textDecoration: "none",
-              color: SOFT,
-              background: "linear-gradient(165deg, #1e1514 0%, #0f0a0a 100%)",
-              border: "1px solid rgba(255,255,255,0.16)",
-              boxShadow: "0 12px 30px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.05)",
-              fontFamily: BODY,
-              fontSize: 14,
-              fontWeight: 700,
-            }}
-          >
+          <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "11px 20px", borderRadius: 999, textDecoration: "none", color: SOFT, background: "linear-gradient(165deg, #1e1514 0%, #0f0a0a 100%)", border: "1px solid rgba(255,255,255,0.16)", boxShadow: "0 12px 30px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.05)", fontFamily: BODY, fontSize: 14, fontWeight: 700 }}>
             Login as organizer
           </Link>
         </div>
@@ -1284,55 +458,144 @@ function OrganizerTopBar({ isRtl }: { isRtl: boolean }) {
   );
 }
 
+// ── middle scene: visual LEFT, text RIGHT ─────────────────────────────────────
+function MiddleScene({ scene, screenIndex, isRtl }: { scene: SceneData; screenIndex: number; isRtl: boolean }) {
+  // last middle scene (index 2) sits on a light/cream background → dark text
+  const isLight = screenIndex === 2;
+  const fg = isLight ? DEEP : SOFT;
+  const fgMuted = isLight ? "rgba(58,13,10,0.72)" : "rgba(229,212,204,0.78)";
+  const pillBg = isLight ? "rgba(58,13,10,0.08)" : "rgba(245,237,231,0.08)";
+  const pillBorder = isLight ? "rgba(58,13,10,0.22)" : "rgba(245,237,231,0.18)";
+  const ghostBg = isLight ? "rgba(58,13,10,0.08)" : "rgba(245,237,231,0.08)";
+
+  return (
+    <div className="iam-middle-grid" style={{
+      minHeight: "100vh",
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr",
+      gap: "6vw",
+      alignItems: "center",
+      padding: "80px 8vw",
+      direction: isRtl ? "rtl" : "ltr",
+    }}>
+      {/* LEFT: phone + laptop cluster */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center" }}>
+        <LaptopMockup tilt={-4} screen={screenIndex} />
+        <PhoneMockup tilt={-8} screen={screenIndex} />
+      </div>
+
+      {/* RIGHT: text */}
+      <div style={{ maxWidth: 560 }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: pillBg, border: `1px solid ${pillBorder}`, padding: "7px 14px", borderRadius: 999, fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase" as const, color: fg, fontWeight: 500, marginBottom: 24 }}>
+          {scene.eyebrowIcon}
+          {scene.eyebrow}
+        </div>
+        <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(36px, 4.8vw, 78px)", lineHeight: 1.02, letterSpacing: "-0.02em", color: fg, margin: "0 0 20px" }}>
+          {scene.title}{" "}
+          {scene.titleFade && <span style={{ color: isLight ? "rgba(58,13,10,0.28)" : "rgba(229,212,204,0.3)" }}>{scene.titleFade} </span>}
+          {scene.titleAccent && <span style={{ color: BRIGHT }}>{scene.titleAccent}</span>}
+        </h2>
+        <p style={{ fontFamily: BODY, fontSize: "clamp(14px, 1.1vw, 18px)", lineHeight: 1.6, color: fgMuted, maxWidth: 480, marginBottom: 28 }}>
+          {scene.body}
+        </p>
+        <div style={{ display: "flex", gap: 12, justifyContent: isRtl ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
+          {scene.ctaPrimary && (
+            <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: BRIGHT, color: SOFT, textDecoration: "none", fontWeight: 600, fontSize: 13, fontFamily: BODY, boxShadow: "0 12px 36px rgba(224,74,47,0.35)" }}>
+              {scene.ctaPrimary}
+            </Link>
+          )}
+          {scene.ctaGhost && (
+            <button style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: ghostBg, color: fg, border: `1px solid ${pillBorder}`, cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: BODY }}>
+              {scene.ctaGhost}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── progress rail ─────────────────────────────────────────────────────────────
+function ProgressRail({ normalized, isRtl }: { normalized: number; isRtl: boolean }) {
+  const tubeHeight = 360;
+  const laneTop = 12; const laneBottom = 36;
+  const laneHeight = tubeHeight - laneTop - laneBottom;
+  const crowdStackHeight = 82; const crowdCapsuleHeight = crowdStackHeight + 14;
+  const crowdTravel = Math.max(0, laneHeight - crowdCapsuleHeight);
+  const eased = normalized * normalized * (3 - 2 * normalized);
+  const crowdOffset = eased * crowdTravel;
+  const lineInset = 6; const lineGap = 4;
+  const topLineHeight = Math.max(0, crowdOffset - lineGap);
+  const bottomLineTop = crowdOffset + crowdCapsuleHeight + lineGap;
+  const bottomLineHeight = Math.max(0, laneHeight - lineInset - bottomLineTop);
+
+  const personIcon = (id: number, dim = false) => (
+    <svg key={id} viewBox="0 0 24 24" width="14" height="14" aria-hidden style={{ opacity: dim ? 0.52 : 0.88 }}>
+      <circle cx="12" cy="6.5" r="3.2" fill={dim ? "rgba(229,212,204,0.6)" : SOFT} />
+      <path d="M6.2 20c0-3.2 2.6-5.8 5.8-5.8s5.8 2.6 5.8 5.8" fill="none" stroke={dim ? "rgba(229,212,204,0.6)" : SOFT} strokeWidth="2.1" strokeLinecap="round" />
+    </svg>
+  );
+
+  return (
+    <div style={{ position: "fixed", [isRtl ? "left" : "right"]: 24, top: "50%", transform: "translateY(-50%)", zIndex: 50, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+      <div style={{ width: 36, height: tubeHeight, borderRadius: 999, border: "1px solid rgba(229,212,204,0.24)", background: "linear-gradient(180deg, rgba(58,13,10,0.55), rgba(10,2,2,0.66))", boxShadow: "inset 0 0 0 1px rgba(229,212,204,0.08), 0 10px 24px rgba(0,0,0,0.35)", overflow: "hidden", position: "relative", pointerEvents: "none" }}>
+        <div aria-hidden style={{ position: "absolute", left: "50%", bottom: 5, width: 24, height: 30, transform: "translateX(-50%)", borderRadius: "50%", background: "radial-gradient(ellipse 12px 18px at 50% 86%, rgba(255,253,240,0.72) 0%, rgba(255,225,168,0.42) 36%, rgba(255,182,104,0.25) 64%, rgba(255,142,88,0.1) 82%, transparent 100%)", filter: "blur(1px)", mixBlendMode: "screen", pointerEvents: "none", zIndex: 0 }} />
+        <div style={{ position: "absolute", inset: `${laneTop}px 8px ${laneBottom}px`, borderRadius: "999px 999px 8px 8px", background: "linear-gradient(180deg, rgba(229,212,204,0.14), rgba(229,212,204,0.04))", border: "1px solid rgba(229,212,204,0.16)", borderBottom: "none", overflow: "hidden", WebkitMaskImage: "linear-gradient(180deg, #000 0%, #000 82%, rgba(0,0,0,0.62) 92%, transparent 100%)", maskImage: "linear-gradient(180deg, #000 0%, #000 82%, rgba(0,0,0,0.62) 92%, transparent 100%)" }}>
+          <div style={{ position: "absolute", left: "50%", top: lineInset, width: 4, height: topLineHeight, transform: "translateX(-50%)", borderRadius: 999, background: "linear-gradient(180deg, rgba(229,212,204,0.22), rgba(229,212,204,0.06))" }} />
+          <div style={{ position: "absolute", left: "50%", top: bottomLineTop, width: 4, height: bottomLineHeight, transform: "translateX(-50%)", borderRadius: 999, background: "linear-gradient(180deg, rgba(229,212,204,0.22), rgba(229,212,204,0.06))" }} />
+          <div style={{ position: "absolute", left: "50%", top: 0, transform: `translate(-50%, ${crowdOffset}px)`, transition: "transform 520ms cubic-bezier(.22,1,.36,1)", width: 18, height: crowdCapsuleHeight, borderRadius: 999, border: "1px solid rgba(229,212,204,0.26)", background: "linear-gradient(180deg, rgba(229,212,204,0.2), rgba(229,212,204,0.08))", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.05)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6 }}>
+            {[0, 1, 2, 3, 4].map(p => personIcon(p, p > 2))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── main page ─────────────────────────────────────────────────────────────────
 export default function IAmOrganizer() {
   const { dir, t } = useLanguage();
   const isRtl = dir === "rtl";
   const scenes = isRtl ? SCENES_AR : SCENES_EN;
-  // Wheel-snap removed: scrolling through scenes 0–3 is continuous and natural.
-  const { idx, prog } = useSceneScroll();
+  const scrollY = useScrollY();
+  const cursorTilt = useCursorTilt(12, 8);
 
   useEffect(() => {
-    const prev = document.body.style.background;
     const root = document.documentElement;
     root.classList.add("iam-organizer-no-native-scrollbar");
     document.body.classList.add("iam-organizer-no-native-scrollbar");
-    document.body.style.background = "#050102";
     document.body.style.overflowX = "hidden";
     return () => {
       root.classList.remove("iam-organizer-no-native-scrollbar");
       document.body.classList.remove("iam-organizer-no-native-scrollbar");
-      document.body.style.background = prev;
       document.body.style.overflowX = "";
     };
   }, []);
 
-  // Hard cut between scenes (no zoom, veil, or crossfade). Only the active scene's
-  // bg is visible; everything else is off. The final scene appears as a static last
-  // background + becomeOrganizer button.
-  const getBgVals = (i: number) => ({
-    opacity: i === idx ? 1 : 0,
-    zoom: 1,
-    veil: 0,
-  });
+  // The first section is 200vh tall with sticky content.
+  // Ticket flip: completes a full 360 within the first viewport-height of scroll.
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const flipRaw   = Math.min(1, Math.max(0, scrollY / (vh * 0.9)));
+  const flipEased = 1 - Math.pow(1 - Math.min(1, flipRaw / 0.62), 3);
+  const ticketRotate = flipEased < 1 ? 380 * flipEased : 360;
+
+  // Progress rail: normalized 0→1 across the whole page (200+100+100+100+100 = 600vh)
+  const totalScrollH = vh * 5; // last section end - first section start, rough
+  const normalized = Math.min(1, scrollY / totalScrollH);
+
+  // Footer visible while not at final scene
+  const footerVisible = scrollY < vh * 5;
 
   return (
     <>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700;800&display=swap');
         html.iam-organizer-no-native-scrollbar,
-        body.iam-organizer-no-native-scrollbar {
-          scrollbar-width: none;
-          -ms-overflow-style: none;
-        }
+        body.iam-organizer-no-native-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
         html.iam-organizer-no-native-scrollbar::-webkit-scrollbar,
-        body.iam-organizer-no-native-scrollbar::-webkit-scrollbar {
-          display: none;
-          width: 0;
-          height: 0;
-        }
+        body.iam-organizer-no-native-scrollbar::-webkit-scrollbar { display: none; width: 0; height: 0; }
         @keyframes tzHelpGlow {
-          0%, 100% { color: rgba(229,212,204,0.9); text-shadow: 0 0 0 rgba(255,255,255,0); }
+          0%, 100% { color: rgba(229,212,204,0.9); text-shadow: none; }
           50% { color: rgba(255,245,239,0.98); text-shadow: 0 0 8px rgba(255,255,255,0.55), 0 0 16px rgba(255,206,170,0.26); }
         }
         @keyframes tzHelpSparkleFloat {
@@ -1341,134 +604,144 @@ export default function IAmOrganizer() {
           64% { opacity: 0.45; transform: translateY(-6px) scale(0.82); }
           100% { opacity: 0; transform: translateY(-10px) scale(0.45); }
         }
-        .tz-help-link .tz-help-text {
-          animation: tzHelpGlow 2.6s ease-in-out infinite;
-        }
-        .tz-help-link .tz-help-sparkle {
-          position: absolute;
-          width: 3px;
-          height: 3px;
-          border-radius: 50%;
-          background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(255,208,171,0.7) 54%, rgba(255,208,171,0) 100%);
-          box-shadow: 0 0 6px rgba(255,255,255,0.5);
-          pointer-events: none;
-          animation: tzHelpSparkleFloat 2.3s ease-out infinite;
-        }
-        @keyframes tzNeonFlicker {
-          0%, 92%, 100% { opacity: 1; }
-          93% { opacity: 0.6; }
-          94% { opacity: 1; }
-          95% { opacity: 0.8; }
-          96% { opacity: 1; }
-        }
-        @keyframes tzGlowPulse {
-          0%, 100% { opacity: 1; transform: scaleY(1); }
-          50% { opacity: 0.85; transform: scaleY(1.04); }
-        }
-        @keyframes tzPulseRing {
-          0% { box-shadow: 0 0 0 0 rgba(255,45,138,0.6), 0 0 8px #ff2d8a; }
-          70% { box-shadow: 0 0 0 10px rgba(255,45,138,0), 0 0 8px #ff2d8a; }
-          100% { box-shadow: 0 0 0 0 rgba(255,45,138,0), 0 0 8px #ff2d8a; }
-        }
-        @keyframes tzWalkUp {
-          0%   { bottom: -8%; transform: scale(1.4); opacity: 0; }
-          8%   { opacity: 1; }
-          50%  { bottom: 38%; transform: scale(0.55); opacity: 1; }
-          88%  { bottom: 56%; transform: scale(0.18); opacity: 0.85; }
-          100% { bottom: 58%; transform: scale(0.12); opacity: 0; }
-        }
+        .tz-help-link .tz-help-text { animation: tzHelpGlow 2.6s ease-in-out infinite; }
+        .tz-help-link .tz-help-sparkle { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(255,208,171,0.7) 54%, rgba(255,208,171,0) 100%); box-shadow: 0 0 6px rgba(255,255,255,0.5); pointer-events: none; animation: tzHelpSparkleFloat 2.3s ease-out infinite; }
         @keyframes tzScrollPulse {
           0%, 100% { transform: scaleY(0.5); opacity: 0.3; }
           50% { transform: scaleY(1); opacity: 1; }
+        }
+        @keyframes tzTicketBob {
+          0%   { transform: translateY(0px)    rotate(0deg); }
+          25%  { transform: translateY(-10px)  rotate(0.4deg); }
+          50%  { transform: translateY(-18px)  rotate(-0.3deg); }
+          75%  { transform: translateY(-8px)   rotate(0.2deg); }
+          100% { transform: translateY(0px)    rotate(0deg); }
+        }
+        /* responsive: stack to single column on mobile */
+        @media (max-width: 900px) {
+          .iam-first-grid, .iam-middle-grid {
+            grid-template-columns: 1fr !important;
+            padding: 80px 6vw 60px !important;
+            gap: 40px !important;
+          }
         }
       `}</style>
 
       <OrganizerTopBar isRtl={isRtl} />
 
-      {/* fixed stage */}
-      <div style={{ position: "fixed", inset: 0, zIndex: 1, background: "#050102", overflow: "hidden" }}>
-
-        {/* bg layers */}
-        {Array.from({ length: SCENE_COUNT }, (_, i) => {
-          const { opacity, zoom, veil } = getBgVals(i);
-          return (
-            <div key={i} style={{ position: "absolute", inset: 0, opacity, transition: "opacity 0.5s ease" }}>
-              {/* zooming inner */}
-              <div style={{
-                position: "absolute",
-                inset: "-10%",
-                background: SCENE_BACKGROUNDS[i],
-                transform: `scale(${zoom})`,
-                transformOrigin: "50% 60%",
-              }}>
-                {i < 4 && <CrowdSVG zoom={1} opacity={0.5 + i * 0.12} />}
-              </div>
-              {/* ambient lights */}
-              <div style={{ position: "absolute", width: 600, height: 600, borderRadius: "50%", top: -200, left: -100, background: BRIGHT, filter: "blur(80px)", opacity: 0.5, mixBlendMode: "screen", pointerEvents: "none" }} />
-              <div style={{ position: "absolute", width: 600, height: 600, borderRadius: "50%", bottom: -200, right: -100, background: "#FF8A4F", filter: "blur(80px)", opacity: 0.35, mixBlendMode: "screen", pointerEvents: "none" }} />
-              {/* veil */}
-              <div style={{
-                position: "absolute",
-                inset: 0,
-                background: "radial-gradient(ellipse at center, rgba(10,2,2,0) 0%, rgba(10,2,2,0.85) 70%, rgba(0,0,0,1) 100%)",
-                opacity: veil,
-                pointerEvents: "none",
-              }} />
-            </div>
-          );
-        })}
-
-        {/* film grain */}
-        <div style={{
-          position: "absolute",
-          inset: 0,
-          pointerEvents: "none",
-          opacity: 0.18,
-          mixBlendMode: "overlay",
+      {/* ── SCENE 0: ticket + intro ────────────────────────────────────── */}
+      {/* height: 200vh — sticky div covers first 100vh; section bg fills the rest */}
+      <section style={{
+        height: "200vh", position: "relative",
+        /* continuation gradient: matches image's left-side orange → dark red → MIDDLE_BG[0] */
+        background: "linear-gradient(to bottom, #bf4018 0%, #8a1a0e 28%, #4a0e08 55%, #1a0502 80%, #0a0202 100%)",
+      }}>
+        {/* lower-half background: covers the second 100vh of this section (revealed after sticky exits) */}
+        <div aria-hidden style={{
+          position: "absolute", top: "100vh", left: 0, right: 0, height: "100vh",
+          backgroundImage: `url("${FIRST_SCENE_LOWER_BG_SRC}")`,
+          backgroundSize: "cover", backgroundPosition: "center",
+          backgroundRepeat: "no-repeat",
+          zIndex: 0, pointerEvents: "none",
+        }} />
+        {/* noise texture over the full section (visible in the lower 100vh after sticky exits) */}
+        <div aria-hidden style={{
+          position: "absolute", inset: 0, zIndex: 1, pointerEvents: "none",
+          opacity: 0.22, mixBlendMode: "overlay",
           backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.5 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")",
-          zIndex: 50,
-        }} aria-hidden />
-
-        {/* laptop + phone mockups — right column cluster, hidden on scene 4 */}
+        }} />
         <div style={{
-          position: "absolute",
-          right: "11vw",
-          top: "50%",
-          transform: "translateY(-50%)",
-          zIndex: 25,
-          pointerEvents: "none",
-          opacity: idx > 0 && idx < 4 ? 1 : 0,
-          transition: "opacity 0.6s ease, transform 0.8s cubic-bezier(.22,1,.36,1)",
-          ...(idx >= 4 ? { transform: "translateY(-50%) scale(1.4)" } : {}),
+          position: "sticky", top: 0, height: "100vh", overflow: "hidden", zIndex: 2,
+          backgroundImage: `url("${FIRST_SCENE_BG_SRC}")`,
+          backgroundSize: "cover", backgroundPosition: "center",
         }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <LaptopMockup tilt={-4 + idx * 0.35} screen={Math.min(Math.max(idx - 1, 0), 3)} />
-            <PhoneMockup tilt={-8 + idx * 0.5} screen={Math.min(Math.max(idx - 1, 0), 3)} />
+          {/* film grain overlay */}
+          <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.18, mixBlendMode: "overlay", zIndex: 5, backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.5 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")" }} />
+
+          <div className="iam-first-grid" style={{
+            position: "relative", zIndex: 10,
+            height: "100%", display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: "6vw", alignItems: "center", padding: "0 8vw",
+            direction: isRtl ? "rtl" : "ltr",
+          }}>
+            {/* LEFT: intro text */}
+            <div style={{ maxWidth: 560, textAlign: isRtl ? "right" : "left" }}>
+              <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(38px, 5.2vw, 84px)", lineHeight: 1.02, letterSpacing: "-0.02em", color: SOFT, margin: "0 0 20px" }}>
+                {isRtl ? "ابدأ بقوة." : "Launch with impact."}
+              </h2>
+              <p style={{ fontFamily: BODY, fontSize: "clamp(14px, 1.1vw, 18px)", lineHeight: 1.62, color: "rgba(229,212,204,0.78)", maxWidth: 480, marginBottom: 28 }}>
+                {isRtl
+                  ? "أنشئ صفحتك، أطلق مبيعاتك، واجعل جمهورك يدخل التجربة من أول ثانية."
+                  : "Build your event page, open ticket sales, and bring your crowd in from the first second."}
+              </p>
+              <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: BRIGHT, color: SOFT, textDecoration: "none", fontWeight: 600, fontSize: 13, fontFamily: BODY, boxShadow: "0 12px 36px rgba(224,74,47,0.35)" }}>
+                {isRtl ? "ابدأ البيع ←" : "Start selling →"}
+              </Link>
+            </div>
+
+            {/* RIGHT: ticket with flip */}
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", perspective: 1400 }}>
+              <div style={{ width: "min(40vw, 620px)", aspectRatio: "3 / 2", position: "relative" }}>
+                {/* floating ground shadow — shifts subtly with cursor */}
+                <div aria-hidden style={{
+                  position: "absolute", left: "10%", right: "10%", bottom: "-9%", height: "16%",
+                  borderRadius: "50%",
+                  background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0.6) 0%, rgba(0,0,0,0.38) 32%, rgba(0,0,0,0.15) 58%, rgba(0,0,0,0) 78%)",
+                  filter: "blur(18px)",
+                  transform: `translateX(${cursorTilt.x * 3}px) scaleX(${1 - flipEased * 0.18 + Math.abs(cursorTilt.x) * 0.008}) scaleY(${1 - flipEased * 0.25}) translateY(${flipEased * 8}px)`,
+                  opacity: 0.9 - flipEased * 0.25,
+                  pointerEvents: "none", zIndex: 0,
+                }} />
+                {/* bob wrapper — gentle float animation */}
+                <div style={{
+                  width: "100%", height: "100%",
+                  animation: "tzTicketBob 3.8s ease-in-out infinite",
+                }}>
+                  {/* flip + cursor-tilt wrapper */}
+                  <div style={{
+                    width: "100%", height: "100%", position: "relative",
+                    transformStyle: "preserve-3d",
+                    transform: `rotateY(${ticketRotate + cursorTilt.x}deg) rotateX(${10 - flipEased * 7 - cursorTilt.y}deg) rotate(-6deg)`,
+                    transition: "transform 60ms linear",
+                  }}>
+                    <img
+                      src={HERO_TICKET_SRC}
+                      alt="Tazaker ticket"
+                      draggable={false}
+                      loading="eager"
+                      fetchPriority="high"
+                      decoding="async"
+                      style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none" }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
+
         </div>
+      </section>
 
-        <IntroTicketScene sceneIdx={idx} prog={prog} isRtl={isRtl} />
+      {/* ── SCENES 1–3: middle sections ───────────────────────────────── */}
+      {[1, 2, 3].map((i) => (
+        <section key={i} style={{ background: MIDDLE_BG[i - 1], position: "relative" }}>
+          <MiddleScene scene={scenes[i]} screenIndex={i - 1} isRtl={isRtl} />
+        </section>
+      ))}
 
-        {/* scene text overlays (scenes 0–3) */}
-        {scenes.map((scene, i) => (
-          <SceneText key={i} scene={scene} sceneIdx={idx} i={i} prog={prog} isRtl={isRtl} />
-        ))}
+      {/* ── FINAL SCENE ───────────────────────────────────────────────── */}
+      <section style={{
+        backgroundImage: `url("${LAST_SCENE_BG_SRC}")`,
+        backgroundSize: "cover", backgroundPosition: "center",
+        position: "relative",
+      }}>
+        <NeonScene />
+      </section>
 
-        {/* neon venue entrance (scene 4) */}
-        <NeonScene active={idx >= 4} />
-
-        {/* compact footer strip */}
-        <OrganizerMiniFooter visible={idx >= 0 && idx <= 3} isRtl={isRtl} t={t} />
-
-        {/* scroll hint */}
-        <ScrollHint visible={idx === 0 && prog < 0.04} isRtl={isRtl} />
-      </div>
-
-      {/* progress rail */}
-      <ProgressRail sceneIdx={idx} sceneProg={prog} isRtl={isRtl} />
-
-      {/* scroll spacer — drives animation */}
-      <div style={{ height: `${SCENE_COUNT * SCENE_VH * 100}vh`, pointerEvents: "none" }} />
+      {/* fixed UI chrome */}
+      <ProgressRail normalized={normalized} isRtl={isRtl} />
+      <OrganizerMiniFooter visible={footerVisible} isRtl={isRtl} t={t} />
     </>
   );
 }

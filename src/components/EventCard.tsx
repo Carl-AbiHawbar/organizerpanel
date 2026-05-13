@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@/components/RouterLink";
-import { Heart, Ticket } from "lucide-react";
+import { Heart } from "lucide-react";
 import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
 import { OptimizedImg } from "@/components/OptimizedImg";
@@ -170,7 +170,7 @@ export const EventCard = ({
                 <button
                   type="button"
                   className={cn(
-                    "flex h-8 min-h-8 w-10 min-w-10 shrink-0 items-center justify-center overflow-visible rounded-full border font-medium",
+                    "flex h-8 min-h-8 w-auto shrink-0 items-center justify-center overflow-visible rounded-full border px-3.5 font-medium",
                     "border-[hsl(30_72%_66%)] text-[hsl(30_70%_46%)] bg-gradient-to-br from-[hsl(36_100%_98%)] via-[hsl(35_100%_97%)] to-[hsl(32_90%_94%)] shadow-[0_8px_18px_-10px_hsl(30_62%_50%/0.42),inset_0_1px_0_0_rgba(255,255,255,0.72)]",
                     "transform-gpu will-change-transform",
                     "transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
@@ -192,13 +192,8 @@ export const EventCard = ({
                     navigate(`/events/${id}?buy=1`);
                   }}
                 >
-                  {/* Scale first (origin-left), then translate so the painted ticket sits dead-center in the pill */}
-                  <span className="flex h-full w-full items-center justify-center leading-none">
-                    <Ticket
-                      className="block h-3.5 w-4 shrink-0 origin-left [transform:scaleX(1.48)_translate(-3px,0.5px)]"
-                      strokeWidth={2}
-                      aria-hidden
-                    />
+                  <span className="text-[11px] font-semibold uppercase tracking-wide leading-none">
+                    Tickets
                   </span>
                 </button>
               )}
