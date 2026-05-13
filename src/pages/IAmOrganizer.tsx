@@ -645,16 +645,12 @@ export default function IAmOrganizer() {
         background: "linear-gradient(to bottom, #bf4018 0%, #8a1a0e 28%, #4a0e08 55%, #1a0502 80%, #0a0202 100%)",
       }}>
         {/* lower-half background: covers the second 100vh of this section (revealed after sticky exits) */}
-        {/* extends up and sits ABOVE the sticky so its feathered top blends directly into the first image
-            (no exposed section gradient → no dark band). bg anchored bottom so content doesn't shift. */}
         <div aria-hidden style={{
-          position: "absolute", top: "calc(100vh - 80px)", left: 0, right: 0, height: "calc(100vh + 80px)",
+          position: "absolute", top: "100vh", left: 0, right: 0, height: "100vh",
           backgroundImage: `url("${FIRST_SCENE_LOWER_BG_SRC}")`,
-          backgroundSize: "cover", backgroundPosition: "center bottom",
+          backgroundSize: "cover", backgroundPosition: "center",
           backgroundRepeat: "no-repeat",
-          zIndex: 3, pointerEvents: "none",
-          WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
-          maskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+          zIndex: 0, pointerEvents: "none",
         }} />
         {/* noise texture over the full section (visible in the lower 100vh after sticky exits) */}
         <div aria-hidden style={{
