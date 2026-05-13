@@ -11,7 +11,7 @@ const DISPLAY = "'Bricolage Grotesque', 'Inter', serif";
 const BODY = "'Inter', sans-serif";
 
 const HERO_TICKET_SRC = "/im-org/first-scene-ticket-finalV1.png";
-const FIRST_SCENE_BG_SRC = "/im-org/IO-first-scene.png";
+const FIRST_SCENE_BG_SRC = "/im-org/first%20-scene-finalV1.png";
 const FIRST_SCENE_LOWER_BG_SRC = "/im-org/iamo-scene2.png";
 const LAST_SCENE_BG_SRC = "/im-org/last-scene.webp";
 
@@ -645,12 +645,16 @@ export default function IAmOrganizer() {
         background: "linear-gradient(to bottom, #bf4018 0%, #8a1a0e 28%, #4a0e08 55%, #1a0502 80%, #0a0202 100%)",
       }}>
         {/* lower-half background: covers the second 100vh of this section (revealed after sticky exits) */}
+        {/* extends up and sits ABOVE the sticky so its feathered top blends directly into the first image
+            (no exposed section gradient → no dark band). bg anchored bottom so content doesn't shift. */}
         <div aria-hidden style={{
-          position: "absolute", top: "100vh", left: 0, right: 0, height: "100vh",
+          position: "absolute", top: "calc(100vh - 80px)", left: 0, right: 0, height: "calc(100vh + 80px)",
           backgroundImage: `url("${FIRST_SCENE_LOWER_BG_SRC}")`,
-          backgroundSize: "cover", backgroundPosition: "center",
+          backgroundSize: "cover", backgroundPosition: "center bottom",
           backgroundRepeat: "no-repeat",
-          zIndex: 0, pointerEvents: "none",
+          zIndex: 3, pointerEvents: "none",
+          WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+          maskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
         }} />
         {/* noise texture over the full section (visible in the lower 100vh after sticky exits) */}
         <div aria-hidden style={{
