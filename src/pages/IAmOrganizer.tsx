@@ -645,16 +645,15 @@ export default function IAmOrganizer() {
         background: "linear-gradient(to bottom, #bf4018 0%, #8a1a0e 28%, #4a0e08 55%, #1a0502 80%, #0a0202 100%)",
       }}>
         {/* lower-half background: covers the second 100vh of this section (revealed after sticky exits) */}
-        {/* extends up and sits ABOVE the sticky so its feathered top blends directly into the first image
-            (no exposed section gradient → no dark band). bg anchored bottom so content doesn't shift. */}
+        {/* top edge feathered + slight overlap upward to kill any subpixel seam against the sticky above */}
         <div aria-hidden style={{
-          position: "absolute", top: "calc(100vh - 80px)", left: 0, right: 0, height: "calc(100vh + 80px)",
+          position: "absolute", top: "calc(100vh - 2px)", left: 0, right: 0, height: "calc(100vh + 2px)",
           backgroundImage: `url("${FIRST_SCENE_LOWER_BG_SRC}")`,
-          backgroundSize: "cover", backgroundPosition: "center bottom",
+          backgroundSize: "cover", backgroundPosition: "center",
           backgroundRepeat: "no-repeat",
-          zIndex: 3, pointerEvents: "none",
-          WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
-          maskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+          zIndex: 0, pointerEvents: "none",
+          WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, #000 48px)",
+          maskImage: "linear-gradient(to bottom, transparent 0px, #000 48px)",
         }} />
         {/* noise texture over the full section (visible in the lower 100vh after sticky exits) */}
         <div aria-hidden style={{
@@ -666,6 +665,8 @@ export default function IAmOrganizer() {
           position: "sticky", top: 0, height: "100vh", overflow: "hidden", zIndex: 2,
           backgroundImage: `url("${FIRST_SCENE_BG_SRC}")`,
           backgroundSize: "cover", backgroundPosition: "center",
+          WebkitMaskImage: "linear-gradient(to bottom, #000 0, #000 calc(100% - 48px), transparent 100%)",
+          maskImage: "linear-gradient(to bottom, #000 0, #000 calc(100% - 48px), transparent 100%)",
         }}>
           {/* film grain overlay */}
           <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.18, mixBlendMode: "overlay", zIndex: 5, backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.5 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")" }} />
