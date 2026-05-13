@@ -39,25 +39,28 @@ const MIDDLE_BG = [
   "linear-gradient(160deg, #f0e4dc 0%, #e8d4c8 50%, #ede0d8 100%)",
 ];
 
-// ── cursor tilt hook: smooth lerp toward pointer position ─────────────────────
-function useCursorTilt(maxX = 12, maxY = 8) {
-  const tilt = useRef({ x: 0, y: 0 });
-  const target = useRef({ x: 0, y: 0 });
-  const raf = useRef(0);
+// ── cursor tilt hook: ticket front face looks at the cursor ──────────────────
+function useCursorTilt(maxX = 35, maxY = 28) {
+  const smoothed = useRef({ x: 0, y: 0 });
+  const target   = useRef({ x: 0, y: 0 });
+  const raf      = useRef(0);
   const [val, setVal] = useState({ x: 0, y: 0 });
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
-      target.current.x = ((e.clientX / window.innerWidth)  - 0.5) * 2;
-      target.current.y = ((e.clientY / window.innerHeight) - 0.5) * 2;
+      // Angle relative to the ticket's own centre (right column, vertically centred).
+      const ticketCX = window.innerWidth  * 0.73;
+      const ticketCY = window.innerHeight * 0.50;
+      target.current.x =  ((e.clientX - ticketCX) / window.innerWidth)  * maxX;
+      target.current.y =  ((e.clientY - ticketCY) / window.innerHeight) * maxY;
     };
     window.addEventListener("mousemove", onMove, { passive: true });
 
     const loop = () => {
-      const LERP = 0.07;
-      tilt.current.x += (target.current.x - tilt.current.x) * LERP;
-      tilt.current.y += (target.current.y - tilt.current.y) * LERP;
-      setVal({ x: tilt.current.x * maxX, y: tilt.current.y * maxY });
+      const LERP = 0.12;
+      smoothed.current.x += (target.current.x - smoothed.current.x) * LERP;
+      smoothed.current.y += (target.current.y - smoothed.current.y) * LERP;
+      setVal({ x: smoothed.current.x, y: smoothed.current.y });
       raf.current = requestAnimationFrame(loop);
     };
     raf.current = requestAnimationFrame(loop);
@@ -342,11 +345,11 @@ function LaptopMockup({ tilt = -4, screen = 0 }: { tilt?: number; screen?: numbe
 // ── final scene ───────────────────────────────────────────────────────────────
 function NeonScene() {
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", paddingBottom: "clamp(48px, 8vh, 96px)", gap: 18 }}>
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", paddingTop: "clamp(20px, 4vh, 48px)", gap: "2.5cm" }}>
       <h2 style={{
         fontFamily: "'MonumentExtended', system-ui, sans-serif",
         fontWeight: 800,
-        fontSize: "clamp(28px, 4vw, 60px)",
+        fontSize: "clamp(11px, 1.5vw, 22px)",
         lineHeight: 1.02,
         letterSpacing: "-0.02em",
         textAlign: "center",
@@ -433,7 +436,7 @@ function OrganizerMiniFooter({ visible, isRtl, t }: { visible: boolean; isRtl: b
 // ── top bar ───────────────────────────────────────────────────────────────────
 function OrganizerTopBar({ isRtl }: { isRtl: boolean }) {
   return (
-    <header style={{ position: "fixed", top: 16, left: 0, right: 0, zIndex: 90, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", direction: isRtl ? "rtl" : "ltr" }}>
+    <header className="iam-topbar-fixed" style={{ position: "absolute", top: 0, left: 0, right: 0, width: "100%", zIndex: 90, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none", direction: isRtl ? "rtl" : "ltr" }}>
       <div style={{ width: "100%", padding: "0 8vw 0 0", display: "flex", alignItems: "center", justifyContent: "space-between", pointerEvents: "auto" }}>
         <Link to="/" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", textDecoration: "none", marginLeft: "-48px" }} aria-label="Tazaker home">
           <img src="/im-org/IAMO-LOGO-Emblem-white.png" alt="tazaker" style={{ width: 400, height: 128, objectFit: "contain", filter: "drop-shadow(0 6px 16px rgba(0,0,0,0.45))" }} />
@@ -558,7 +561,7 @@ export default function IAmOrganizer() {
   const isRtl = dir === "rtl";
   const scenes = isRtl ? SCENES_AR : SCENES_EN;
   const scrollY = useScrollY();
-  const cursorTilt = useCursorTilt(12, 8);
+  const cursorTilt = useCursorTilt(35, 28);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -594,6 +597,14 @@ export default function IAmOrganizer() {
         body.iam-organizer-no-native-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
         html.iam-organizer-no-native-scrollbar::-webkit-scrollbar,
         body.iam-organizer-no-native-scrollbar::-webkit-scrollbar { display: none; width: 0; height: 0; }
+        .iam-topbar-fixed {
+          position: absolute !important;
+          top: 0 !important;
+          left: 0 !important;
+          right: 0 !important;
+          width: 100% !important;
+          z-index: 90 !important;
+        }
         @keyframes tzHelpGlow {
           0%, 100% { color: rgba(229,212,204,0.9); text-shadow: none; }
           50% { color: rgba(255,245,239,0.98); text-shadow: 0 0 8px rgba(255,255,255,0.55), 0 0 16px rgba(255,206,170,0.26); }
@@ -611,11 +622,8 @@ export default function IAmOrganizer() {
           50% { transform: scaleY(1); opacity: 1; }
         }
         @keyframes tzTicketBob {
-          0%   { transform: translateY(0px)    rotate(0deg); }
-          25%  { transform: translateY(-10px)  rotate(0.4deg); }
-          50%  { transform: translateY(-18px)  rotate(-0.3deg); }
-          75%  { transform: translateY(-8px)   rotate(0.2deg); }
-          100% { transform: translateY(0px)    rotate(0deg); }
+          0%,100% { transform: translateY(0px)   rotate(0.3deg); }
+          50%     { transform: translateY(-18px)  rotate(-0.3deg); }
         }
         /* responsive: stack to single column on mobile */
         @media (max-width: 900px) {
@@ -637,12 +645,16 @@ export default function IAmOrganizer() {
         background: "linear-gradient(to bottom, #bf4018 0%, #8a1a0e 28%, #4a0e08 55%, #1a0502 80%, #0a0202 100%)",
       }}>
         {/* lower-half background: covers the second 100vh of this section (revealed after sticky exits) */}
+        {/* extends up and sits ABOVE the sticky so its feathered top blends directly into the first image
+            (no exposed section gradient → no dark band). bg anchored bottom so content doesn't shift. */}
         <div aria-hidden style={{
-          position: "absolute", top: "100vh", left: 0, right: 0, height: "100vh",
+          position: "absolute", top: "calc(100vh - 80px)", left: 0, right: 0, height: "calc(100vh + 80px)",
           backgroundImage: `url("${FIRST_SCENE_LOWER_BG_SRC}")`,
-          backgroundSize: "cover", backgroundPosition: "center",
+          backgroundSize: "cover", backgroundPosition: "center bottom",
           backgroundRepeat: "no-repeat",
-          zIndex: 0, pointerEvents: "none",
+          zIndex: 3, pointerEvents: "none",
+          WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+          maskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
         }} />
         {/* noise texture over the full section (visible in the lower 100vh after sticky exits) */}
         <div aria-hidden style={{
@@ -675,7 +687,7 @@ export default function IAmOrganizer() {
                   ? "أنشئ صفحتك، أطلق مبيعاتك، واجعل جمهورك يدخل التجربة من أول ثانية."
                   : "Build your event page, open ticket sales, and bring your crowd in from the first second."}
               </p>
-              <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: BRIGHT, color: SOFT, textDecoration: "none", fontWeight: 600, fontSize: 13, fontFamily: BODY, boxShadow: "0 12px 36px rgba(224,74,47,0.35)" }}>
+              <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: "linear-gradient(180deg, rgba(255,255,255,0.1), rgba(229,212,204,0.05))", color: "#f8e7de", textDecoration: "none", fontWeight: 600, fontSize: 13, fontFamily: BODY, border: "1px solid rgba(229,212,204,0.3)", boxShadow: "0 10px 24px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(255,255,255,0.08)" }}>
                 {isRtl ? "ابدأ البيع ←" : "Start selling →"}
               </Link>
             </div>
@@ -702,7 +714,7 @@ export default function IAmOrganizer() {
                   <div style={{
                     width: "100%", height: "100%", position: "relative",
                     transformStyle: "preserve-3d",
-                    transform: `rotateY(${ticketRotate + cursorTilt.x}deg) rotateX(${10 - flipEased * 7 - cursorTilt.y}deg) rotate(-6deg)`,
+                    transform: `rotateY(${ticketRotate + cursorTilt.x}deg) rotateX(${10 - flipEased * 7 + cursorTilt.y}deg) rotate(-6deg)`,
                     transition: "transform 60ms linear",
                   }}>
                     <img
