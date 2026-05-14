@@ -576,6 +576,13 @@ interface SceneData {
   body: string;
   ctaPrimary?: string;
   ctaGhost?: string;
+  // per-scene colour overrides (set via UI builder, hardcoded to survive re-renders)
+  h2Color?: string;
+  titleColor?: string;
+  titleFadeColor?: string;
+  eyebrowColor?: string;
+  bodyColor?: string;
+  ghostColor?: string;
 }
 
 const WAVEFORM_ICON = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={BRIGHT} strokeWidth="2.2"><path d="M3 12h2l3-9 4 18 3-12 2 6h4" /></svg>;
@@ -585,9 +592,17 @@ const CHART_ICON   = <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
 
 const SCENES_EN: SceneData[] = [
   { eyebrow: "For Organizers", eyebrowIcon: WAVEFORM_ICON, title: "Walk in.", titleFade: "The crowd is", titleAccent: "already yours.", body: "TAZAKER is the ticketing platform powering MENA's biggest nights — concerts, festivals, club residencies, private tables. Built for organizers who want to fill the room and own the moment.", ctaPrimary: "Start selling →", ctaGhost: "Watch the demo" },
-  { eyebrow: "Exposure", eyebrowIcon: SEND_ICON, title: "Sell out.", titleFade: "Reach a wider audience", body: "Publish your event on our website and mobile app — instant exposure to hundreds of thousands of attendees across Beirut, Dubai, Riyadh, Cairo, Amman.", ctaGhost: "See how listings work" },
-  { eyebrow: "CRM & Marketing", eyebrowIcon: USER_ICON, title: "Engage", titleFade: "with your", titleAccent: "audience.", body: "Keep your customers aware of your next events and create your party community. Reach them via SMS, WhatsApp and email — segmented by behaviour, geography, and lifetime value.", ctaGhost: "Marketing toolkit" },
-  { eyebrow: "Analytics & Funds", eyebrowIcon: CHART_ICON, title: "Plan, manage", titleFade: "& sell your event", titleAccent: "in no time.", body: "Live revenue, attendee segmentation, entry tracking on a single dashboard. Daily payouts so cash flow lands while you're still selling — not weeks after the doors close.", ctaGhost: "More features" },
+  // Exposure — near-white heading on dark iamo-scene2 bg
+  { eyebrow: "Exposure", eyebrowIcon: SEND_ICON, title: "Sell out.", titleFade: "Reach a wider audience", body: "Publish your event on our website and mobile app — instant exposure to hundreds of thousands of attendees across Beirut, Dubai, Riyadh, Cairo, Amman.", ctaGhost: "See how listings work",
+    h2Color: "rgb(254,254,254)", titleFadeColor: BRIGHT,
+    bodyColor: "rgb(0,0,0)", ghostColor: "rgb(0,0,0)" },
+  // CRM — dark red tones on dark-red third-four-scene bg
+  { eyebrow: "CRM & Marketing", eyebrowIcon: USER_ICON, title: "Engage", titleFade: "with your", titleAccent: "audience.", body: "Keep your customers aware of your next events and create your party community. Reach them via SMS, WhatsApp and email — segmented by behaviour, geography, and lifetime value.", ctaGhost: "Marketing toolkit",
+    h2Color: "rgb(117,45,45)", titleColor: "rgb(52,44,41)", titleFadeColor: "#752d2d",
+    eyebrowColor: "rgb(0,0,0)", bodyColor: "rgb(8,8,8)", ghostColor: "rgb(0,0,0)" },
+  // Analytics — orange/red heading on pre-last-scene bg
+  { eyebrow: "Analytics & Funds", eyebrowIcon: CHART_ICON, title: "Plan, manage", titleFade: "& sell your event", titleAccent: "in no time.", body: "Live revenue, attendee segmentation, entry tracking on a single dashboard. Daily payouts so cash flow lands while you're still selling — not weeks after the doors close.", ctaGhost: "More features",
+    h2Color: "rgb(238,15,15)", titleColor: "rgb(238,91,15)", titleFadeColor: "#ffffff", eyebrowColor: "rgb(0,0,0)" },
 ];
 
 const SCENES_AR: SceneData[] = [
@@ -750,16 +765,16 @@ function MiddleScene({ scene, screenIndex, isRtl, isLight: isLightProp }: { scen
 
       {/* RIGHT: text */}
       <div style={{ maxWidth: 560 }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: pillBg, border: `1px solid ${pillBorder}`, padding: "7px 14px", borderRadius: 999, fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase" as const, color: fg, fontWeight: 500, marginBottom: 24, ...reveal(delays.pill) }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: pillBg, border: `1px solid ${pillBorder}`, padding: "7px 14px", borderRadius: 999, fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase" as const, color: scene.eyebrowColor || fg, fontWeight: 500, marginBottom: 24, ...reveal(delays.pill) }}>
           {scene.eyebrowIcon}
           {scene.eyebrow}
         </div>
-        <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(36px, 4.8vw, 78px)", lineHeight: 1.02, letterSpacing: "-0.02em", color: fg, margin: "0 0 20px", ...reveal(delays.h2) }}>
-          {scene.title}{" "}
-          {scene.titleFade && <span style={{ color: isLight ? "rgba(58,13,10,0.28)" : "rgba(229,212,204,0.3)" }}>{scene.titleFade} </span>}
+        <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(36px, 4.8vw, 78px)", lineHeight: 1.02, letterSpacing: "-0.02em", color: scene.h2Color || fg, margin: "0 0 20px", ...reveal(delays.h2) }}>
+          {scene.titleColor ? <span style={{ color: scene.titleColor }}>{scene.title}</span> : scene.title}{" "}
+          {scene.titleFade && <span style={{ color: scene.titleFadeColor || (isLight ? "rgba(58,13,10,0.28)" : "rgba(229,212,204,0.3)") }}>{scene.titleFade} </span>}
           {scene.titleAccent && <span style={{ color: BRIGHT }}>{scene.titleAccent}</span>}
         </h2>
-        <p style={{ fontFamily: BODY, fontSize: "clamp(14px, 1.1vw, 18px)", lineHeight: 1.6, color: fgMuted, maxWidth: 480, marginBottom: 28, ...reveal(delays.p) }}>
+        <p style={{ fontFamily: BODY, fontSize: "clamp(14px, 1.1vw, 18px)", lineHeight: 1.6, color: scene.bodyColor || fgMuted, maxWidth: 480, marginBottom: 28, ...reveal(delays.p) }}>
           {scene.body}
         </p>
         <div style={{ display: "flex", gap: 12, justifyContent: isRtl ? "flex-end" : "flex-start", flexWrap: "wrap", ...reveal(delays.cta) }}>
@@ -769,7 +784,7 @@ function MiddleScene({ scene, screenIndex, isRtl, isLight: isLightProp }: { scen
             </Link>
           )}
           {scene.ctaGhost && (
-            <button style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: ghostBg, color: fg, border: `1px solid ${pillBorder}`, cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: BODY }}>
+            <button style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: ghostBg, color: scene.ghostColor || fg, border: `1px solid ${pillBorder}`, cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: BODY }}>
               {scene.ctaGhost}
             </button>
           )}
@@ -822,7 +837,10 @@ export default function IAmOrganizer() {
   const isRtl = dir === "rtl";
   const scenes = isRtl ? SCENES_AR : SCENES_EN;
   const scrollY = useScrollY();
-  const cursorTilt = useCursorTilt(35, 28);
+  // Ref-based cursor tilt: pivots around the ticket's real on-screen centre (read from
+  // getBoundingClientRect) so it stays accurate as the page scrolls — replaces the old
+  // hard-coded-coordinate useCursorTilt.
+  const { ref: ticketRef, tilt: cursorTilt } = useCursorTiltOnElement<HTMLDivElement>(35, 28);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1012,7 +1030,7 @@ export default function IAmOrganizer() {
 
             {/* RIGHT: ticket with flip */}
             <div style={{ display: "flex", justifyContent: "center", alignItems: "center", perspective: 1400 }}>
-              <div style={{ width: "min(40vw, 620px)", aspectRatio: "3 / 2", position: "relative" }}>
+              <div ref={ticketRef} style={{ width: "min(40vw, 620px)", aspectRatio: "3 / 2", position: "relative" }}>
                 {/* floating ground shadow — shifts subtly with cursor */}
                 <div aria-hidden style={{
                   position: "absolute", left: "10%", right: "10%", bottom: "-9%", height: "16%",
