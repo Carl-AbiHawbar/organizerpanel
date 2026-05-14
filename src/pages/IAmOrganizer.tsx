@@ -13,6 +13,8 @@ const BODY = "'Inter', sans-serif";
 const HERO_TICKET_SRC = "/im-org/first-scene-ticket-finalV1.png";
 const FIRST_SCENE_BG_SRC = "/im-org/first%20-scene-finalV1.png";
 const FIRST_SCENE_LOWER_BG_SRC = "/im-org/iamo-scene2.png";
+const THIRD_FOUR_SCENE_BG_SRC = "/im-org/third-four-scene.png";
+const PRE_LAST_SCENE_BG_SRC = "/im-org/pre-last-scene.png";
 const LAST_SCENE_BG_SRC = "/im-org/last-scene.webp";
 
 if (typeof document !== "undefined") {
@@ -20,6 +22,8 @@ if (typeof document !== "undefined") {
     [HERO_TICKET_SRC, "iamorganizer", "high"],
     [FIRST_SCENE_BG_SRC, "iamorganizer-first", "high"],
     [FIRST_SCENE_LOWER_BG_SRC, "iamorganizer-first-lower", "low"],
+    [THIRD_FOUR_SCENE_BG_SRC, "iamorganizer-third-four", "low"],
+    [PRE_LAST_SCENE_BG_SRC, "iamorganizer-pre-last", "low"],
     [LAST_SCENE_BG_SRC, "iamorganizer-last", "low"],
   ] as const) {
     if (!document.querySelector(`link[data-hero-preload="${key}"]`)) {
@@ -31,13 +35,6 @@ if (typeof document !== "undefined") {
     }
   }
 }
-
-// Middle section CSS backgrounds: dark-red → warm-dark → near-cream
-const MIDDLE_BG = [
-  "linear-gradient(160deg, #1a0502 0%, #0d0303 60%, #080202 100%)",
-  "linear-gradient(160deg, #2a0804 0%, #1a0502 50%, #0a0202 100%)",
-  "linear-gradient(160deg, #f0e4dc 0%, #e8d4c8 50%, #ede0d8 100%)",
-];
 
 // ── cursor tilt hook: ticket front face looks at the cursor ──────────────────
 function useCursorTilt(maxX = 35, maxY = 28) {
@@ -72,6 +69,82 @@ function useCursorTilt(maxX = 35, maxY = 28) {
   }, [maxX, maxY]);
 
   return val;
+}
+
+// ── cursor tilt scoped to an element's own centre (same mechanism as the hero ticket,
+//    but the pivot is read from getBoundingClientRect() instead of hard-coded coordinates). ──
+function useCursorTiltOnElement<T extends HTMLElement>(maxX = 20, maxY = 16) {
+  const targetRef = useRef<T | null>(null);
+  const smoothed = useRef({ x: 0, y: 0 });
+  const targetCoords = useRef({ x: 0, y: 0 });
+  const raf = useRef(0);
+  const [val, setVal] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      const el = targetRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      targetCoords.current.x = ((e.clientX - cx) / window.innerWidth) * maxX;
+      targetCoords.current.y = ((e.clientY - cy) / window.innerHeight) * maxY;
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    const loop = () => {
+      const LERP = 0.12;
+      smoothed.current.x += (targetCoords.current.x - smoothed.current.x) * LERP;
+      smoothed.current.y += (targetCoords.current.y - smoothed.current.y) * LERP;
+      setVal({ x: smoothed.current.x, y: smoothed.current.y });
+      raf.current = requestAnimationFrame(loop);
+    };
+    raf.current = requestAnimationFrame(loop);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      cancelAnimationFrame(raf.current);
+    };
+  }, [maxX, maxY]);
+  return { ref: targetRef, tilt: val };
+}
+
+// ── in-view + scroll-direction hook ──
+// Toggles `inView` whenever the element enters/leaves the viewport (so the reveal can replay
+// on scroll-up). Snapshots the scroll direction at the moment of each transition so the
+// stagger order can be reversed when the user is scrolling back up.
+function useInView<T extends Element>(threshold = 0.18) {
+  const ref = useRef<T | null>(null);
+  const dirRef = useRef<"down" | "up">("down");
+  const lastYRef = useRef(typeof window !== "undefined" ? window.scrollY : 0);
+  const [state, setState] = useState<{ inView: boolean; direction: "down" | "up" }>({ inView: false, direction: "down" });
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      const delta = y - lastYRef.current;
+      if (Math.abs(delta) > 2) {
+        dirRef.current = delta > 0 ? "down" : "up";
+        lastYRef.current = y;
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    const el = ref.current;
+    let obs: IntersectionObserver | null = null;
+    if (el && typeof IntersectionObserver !== "undefined") {
+      obs = new IntersectionObserver(([entry]) => {
+        setState({ inView: entry.isIntersecting, direction: dirRef.current });
+      }, { threshold, rootMargin: "0px 0px -10% 0px" });
+      obs.observe(el);
+    } else if (el) {
+      setState({ inView: true, direction: "down" });
+    }
+
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      obs?.disconnect();
+    };
+  }, [threshold]);
+
+  return { ref, inView: state.inView, direction: state.direction };
 }
 
 // ── simple scroll hook (no preventDefault, native scroll) ─────────────────────
@@ -344,16 +417,85 @@ function LaptopMockup({ tilt = -4, screen = 0 }: { tilt?: number; screen?: numbe
 
 // ── final scene ───────────────────────────────────────────────────────────────
 function NeonScene() {
+  // same directional reveal as MiddleScene — replays on scroll in/out, order flips with direction
+  const { ref, inView, direction } = useInView<HTMLDivElement>(0.18);
+  // cursor tilt for the IAMO logo — same mechanism as the hero ticket; no float/bob.
+  const { ref: logoRef, tilt: logoTilt } = useCursorTiltOnElement<HTMLDivElement>(20, 16);
+  const isReverse = direction === "up";
+  const delays = isReverse
+    ? { button: 0, line: 120, h2: 240, logo: 380 }
+    : { logo: 0, h2: 180, line: 320, button: 460 };
+  const reveal = (delay: number, baseTransform = "") => ({
+    opacity: inView ? 1 : 0,
+    transform: inView
+      ? `${baseTransform} translateY(0)`.trim()
+      : `${baseTransform} translateY(28px)`.trim(),
+    transition: `opacity 720ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms, transform 720ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms`,
+    willChange: "opacity, transform" as const,
+  });
+  // cinematic reveal for the logo: slower fade, subtle scale + slide, blur-clears-to-sharp
+  const cinematicReveal = (delay: number) => ({
+    opacity: inView ? 1 : 0,
+    transform: inView ? "translateY(0) scale(1)" : "translateY(24px) scale(0.94)",
+    filter: inView
+      ? "drop-shadow(0 6px 16px rgba(0,0,0,0.45)) blur(0px)"
+      : "drop-shadow(0 6px 16px rgba(0,0,0,0.45)) blur(8px)",
+    transition: `opacity 1400ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms, transform 1400ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms, filter 1400ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms`,
+    willChange: "opacity, transform, filter" as const,
+  });
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", paddingTop: "clamp(20px, 4vh, 48px)", gap: "2.5cm" }}>
+    <div ref={ref} style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", paddingTop: "clamp(20px, 4vh, 48px)", gap: "4px", position: "relative" }}>
+      {/* IAMO logo emblem — same dimensions as the topbar logo (400x128, objectFit:contain).
+          Three-layer setup mirrors the hero ticket:
+            • OUTER: perspective + ref for cursor-tilt centre (no own transform → bounding rect stable).
+            • INNER: cinematic reveal (slow). preserve-3d lets the inner rotation render with perspective.
+            • IMG:   3D cursor-tilt rotation, snappy transition. Same mechanism as the hero ticket. */}
+      <div
+        ref={logoRef}
+        style={{
+          width: 400,
+          height: 128,
+          margin: "0 0 2cm 0",
+          position: "relative",
+          top: "-12px",
+          perspective: 1200,
+        }}
+      >
+        <div style={{
+          width: "100%",
+          height: "100%",
+          transformStyle: "preserve-3d" as const,
+          ...cinematicReveal(delays.logo),
+        }}>
+          <img
+            src="/im-org/IAMO-LOGO-Emblem-white.png"
+            alt="Tazaker"
+            draggable={false}
+            loading="lazy"
+            decoding="async"
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "contain" as const,
+              display: "block",
+              userSelect: "none" as const,
+              transform: `rotateY(${logoTilt.x}deg) rotateX(${-logoTilt.y}deg)`,
+              transition: "transform 80ms linear",
+              backfaceVisibility: "hidden" as const,
+            }}
+          />
+        </div>
+      </div>
       <h2 style={{
         fontFamily: "'MonumentExtended', system-ui, sans-serif",
         fontWeight: 800,
-        fontSize: "clamp(11px, 1.5vw, 22px)",
+        fontSize: "clamp(6px, 0.75vw, 11px)",
         lineHeight: 1.02,
         letterSpacing: "-0.02em",
         textAlign: "center",
-        margin: 0,
+        margin: "0 0 0 0",
+        position: "relative",
+        top: "40px",
         padding: "0 6vw",
         backgroundImage: "linear-gradient(to bottom, #FFF9E8, #E8D2C2)",
         WebkitBackgroundClip: "text",
@@ -362,18 +504,44 @@ function NeonScene() {
         WebkitTextFillColor: "transparent",
         textTransform: "uppercase" as const,
         filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.32)) drop-shadow(0 2px 4px rgba(0,0,0,0.26))",
+        ...reveal(delays.h2),
       }}>
         The line's already forming.
       </h2>
-      <Link to="/vendor/auth" aria-label="Become an organizer" style={{ display: "inline-block", lineHeight: 0 }}>
+      {/* Horizontal clone of the explore search field's vertical neon slit
+          (see .explore-search-field-wrap:has(input)::before in index.css).
+          Rotated 90°: gradient runs left→right; the red box-shadow glint moves to the bottom. */}
+      <div aria-hidden style={{
+        width: "clamp(100px, 14vw, 180px)",
+        height: 2,
+        margin: "0 0 0 0",
+        position: "relative",
+        top: "40px",
+        pointerEvents: "none",
+        borderRadius: 999,
+        background: "linear-gradient(to right, transparent 0%, hsla(0,0%,100%,0.4) 18%, hsla(0,0%,100%,0.95) 42%, rgba(255,255,255,1) 50%, hsla(0,0%,100%,0.95) 58%, hsla(0,0%,100%,0.4) 82%, transparent 100%)",
+        boxShadow: "0 0 2px rgba(255,255,255,0.35), 0 1px 3px hsla(355,100%,65%,0.32)",
+        ...reveal(delays.line),
+      }} />
+      {/* Button is absolutely positioned directly below the logo, so it sits between the
+          logo and the header without affecting the flex layout of the rest of the scene. */}
+      <Link to="/vendor/auth" aria-label="Become an organizer" style={{ display: "inline-block", lineHeight: 0, position: "absolute", top: "calc(clamp(20px, 4vh, 48px) + 56px)", left: "50%", ...reveal(delays.button, "translateX(-50%)") }}>
         <img
           src="/im-org/becomeOrganizer.webp"
           alt="Become an organizer"
           draggable={false}
           loading="lazy"
           decoding="async"
-          style={{ width: 280, height: "auto", display: "block", userSelect: "none", filter: "drop-shadow(0 14px 32px rgba(0,0,0,0.55))" }}
+          style={{ width: 180, height: "auto", display: "block", userSelect: "none", filter: "drop-shadow(0 14px 32px rgba(0,0,0,0.55))", position: "relative", zIndex: 1 }}
         />
+        {/* Sparkles emerge from BEHIND the button at its vertical center, drift upward,
+            and become visible only after clearing the top edge. */}
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "12%", animationDelay: "0s" }} />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "26%", animationDelay: "0.55s" }} />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "42%", animationDelay: "1.1s" }} />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "58%", animationDelay: "0.3s" }} />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "74%", animationDelay: "0.85s" }} />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "88%", animationDelay: "1.45s" }} />
       </Link>
     </div>
   );
@@ -409,6 +577,58 @@ const SCENES_AR: SceneData[] = [
   { eyebrow: "التسويق وإدارة العملاء", eyebrowIcon: USER_ICON, title: "تواصل", titleFade: "مع", titleAccent: "جمهورك.", body: "أبقِ عملاءك على اطلاع بفعالياتك القادمة. تواصل معهم عبر SMS وواتساب والبريد الإلكتروني — مقسّمين حسب السلوك والموقع والقيمة.", ctaGhost: "أدوات التسويق" },
   { eyebrow: "التحليلات والأرباح", eyebrowIcon: CHART_ICON, title: "خطّط وأدر", titleFade: "وبِع فعاليتك", titleAccent: "في وقت قياسي.", body: "إيرادات مباشرة، تقسيم الحضور، تتبّع الدخول على لوحة واحدة. تحويلات يومية حتى يصلك المال وأنت لا تزال تبيع.", ctaGhost: "المزيد من الميزات" },
 ];
+
+// ── contact-us widget: visible only on the final scene (above the scrollbar) ──────
+function ContactUsWidget({ visible, isRtl }: { visible: boolean; isRtl: boolean }) {
+  return (
+    <Link
+      to="/contact"
+      aria-label="Contact us"
+      style={{
+        position: "fixed",
+        // Sits ~20px above the ProgressRail (rail is centered at 50vh, height 360 → top at 50vh - 180).
+        bottom: "calc(50% + 200px)",
+        [isRtl ? "left" : "right"]: 28,
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 12,
+        zIndex: 38,
+        opacity: visible ? 1 : 0,
+        pointerEvents: visible ? "auto" : "none",
+        transition: "opacity 0.5s ease",
+        direction: isRtl ? "rtl" : "ltr",
+        textDecoration: "none",
+      }}
+    >
+      <span style={{
+        color: SOFT,
+        fontFamily: BODY,
+        fontSize: 14,
+        fontWeight: 500,
+        letterSpacing: "0.02em",
+        textShadow: "0 1px 4px rgba(0,0,0,0.6)",
+      }}>
+        Contact us
+      </span>
+      <span style={{
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: 46,
+        height: 46,
+        borderRadius: "50%",
+        border: "2px solid #000",
+        background: SOFT,
+        color: "#000",
+        boxShadow: "0 4px 14px rgba(0,0,0,0.45)",
+      }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+      </span>
+    </Link>
+  );
+}
 
 // ── compact footer strip ──────────────────────────────────────────────────────
 function OrganizerMiniFooter({ visible, isRtl, t }: { visible: boolean; isRtl: boolean; t: (k: string) => string }) {
@@ -462,17 +682,34 @@ function OrganizerTopBar({ isRtl }: { isRtl: boolean }) {
 }
 
 // ── middle scene: visual LEFT, text RIGHT ─────────────────────────────────────
-function MiddleScene({ scene, screenIndex, isRtl }: { scene: SceneData; screenIndex: number; isRtl: boolean }) {
-  // last middle scene (index 2) sits on a light/cream background → dark text
-  const isLight = screenIndex === 2;
+function MiddleScene({ scene, screenIndex, isRtl, isLight: isLightProp }: { scene: SceneData; screenIndex: number; isRtl: boolean; isLight?: boolean }) {
+  // default: last middle scene (index 2) sits on a light/cream background → dark text.
+  // explicit `isLight` prop overrides (e.g. when the cream gradient is replaced by a dark image).
+  const isLight = isLightProp ?? (screenIndex === 2);
   const fg = isLight ? DEEP : SOFT;
   const fgMuted = isLight ? "rgba(58,13,10,0.72)" : "rgba(229,212,204,0.78)";
   const pillBg = isLight ? "rgba(58,13,10,0.08)" : "rgba(245,237,231,0.08)";
   const pillBorder = isLight ? "rgba(58,13,10,0.22)" : "rgba(245,237,231,0.18)";
   const ghostBg = isLight ? "rgba(58,13,10,0.08)" : "rgba(245,237,231,0.08)";
 
+  // Replays every time the section enters the viewport. Stagger order is reversed when
+  // the user is scrolling UP so the bottom element appears first (since it's what they
+  // see first when approaching the scene from below).
+  const { ref, inView, direction } = useInView<HTMLDivElement>(0.18);
+  const isReverse = direction === "up";
+  const delays = isReverse
+    ? { visual: 0,   cta: 120, p: 240, h2: 360, pill: 450 }
+    : { pill: 0,     h2: 120,  p: 240, cta: 360, visual: 450 };
+  const reveal = (delay: number) => ({
+    opacity: inView ? 1 : 0,
+    transform: inView ? "translateY(0)" : "translateY(28px)",
+    // when hiding, drop the per-element delay so all elements fade out together quickly
+    transition: `opacity 720ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms, transform 720ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms`,
+    willChange: "opacity, transform" as const,
+  });
+
   return (
-    <div className="iam-middle-grid" style={{
+    <div ref={ref} className="iam-middle-grid" style={{
       minHeight: "100vh",
       display: "grid",
       gridTemplateColumns: "1fr 1fr",
@@ -482,26 +719,26 @@ function MiddleScene({ scene, screenIndex, isRtl }: { scene: SceneData; screenIn
       direction: isRtl ? "rtl" : "ltr",
     }}>
       {/* LEFT: phone + laptop cluster */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center", ...reveal(delays.visual) }}>
         <LaptopMockup tilt={-4} screen={screenIndex} />
         <PhoneMockup tilt={-8} screen={screenIndex} />
       </div>
 
       {/* RIGHT: text */}
       <div style={{ maxWidth: 560 }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: pillBg, border: `1px solid ${pillBorder}`, padding: "7px 14px", borderRadius: 999, fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase" as const, color: fg, fontWeight: 500, marginBottom: 24 }}>
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: pillBg, border: `1px solid ${pillBorder}`, padding: "7px 14px", borderRadius: 999, fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase" as const, color: fg, fontWeight: 500, marginBottom: 24, ...reveal(delays.pill) }}>
           {scene.eyebrowIcon}
           {scene.eyebrow}
         </div>
-        <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(36px, 4.8vw, 78px)", lineHeight: 1.02, letterSpacing: "-0.02em", color: fg, margin: "0 0 20px" }}>
+        <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(36px, 4.8vw, 78px)", lineHeight: 1.02, letterSpacing: "-0.02em", color: fg, margin: "0 0 20px", ...reveal(delays.h2) }}>
           {scene.title}{" "}
           {scene.titleFade && <span style={{ color: isLight ? "rgba(58,13,10,0.28)" : "rgba(229,212,204,0.3)" }}>{scene.titleFade} </span>}
           {scene.titleAccent && <span style={{ color: BRIGHT }}>{scene.titleAccent}</span>}
         </h2>
-        <p style={{ fontFamily: BODY, fontSize: "clamp(14px, 1.1vw, 18px)", lineHeight: 1.6, color: fgMuted, maxWidth: 480, marginBottom: 28 }}>
+        <p style={{ fontFamily: BODY, fontSize: "clamp(14px, 1.1vw, 18px)", lineHeight: 1.6, color: fgMuted, maxWidth: 480, marginBottom: 28, ...reveal(delays.p) }}>
           {scene.body}
         </p>
-        <div style={{ display: "flex", gap: 12, justifyContent: isRtl ? "flex-end" : "flex-start", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 12, justifyContent: isRtl ? "flex-end" : "flex-start", flexWrap: "wrap", ...reveal(delays.cta) }}>
           {scene.ctaPrimary && (
             <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: BRIGHT, color: SOFT, textDecoration: "none", fontWeight: 600, fontSize: 13, fontFamily: BODY, boxShadow: "0 12px 36px rgba(224,74,47,0.35)" }}>
               {scene.ctaPrimary}
@@ -586,8 +823,11 @@ export default function IAmOrganizer() {
   const totalScrollH = vh * 5; // last section end - first section start, rough
   const normalized = Math.min(1, scrollY / totalScrollH);
 
-  // Footer visible while not at final scene
-  const footerVisible = scrollY < vh * 5;
+  // Footer stays visible throughout the page. Contact widget only fades in at the bottom.
+  const footerVisible = true;
+  const docHeight = typeof document !== "undefined" ? document.documentElement.scrollHeight : 0;
+  const maxScroll = Math.max(0, docHeight - vh);
+  const contactVisible = maxScroll > 0 && scrollY >= maxScroll - 80;
 
   return (
     <>
@@ -617,6 +857,17 @@ export default function IAmOrganizer() {
         }
         .tz-help-link .tz-help-text { animation: tzHelpGlow 2.6s ease-in-out infinite; }
         .tz-help-link .tz-help-sparkle { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(255,208,171,0.7) 54%, rgba(255,208,171,0) 100%); box-shadow: 0 0 6px rgba(255,255,255,0.5); pointer-events: none; animation: tzHelpSparkleFloat 2.3s ease-out infinite; }
+        /* CTA button sparkles — same dot visuals as .tz-help-sparkle, but they originate
+           BEHIND the button image (z-index: 0 vs img's z-index: 1) at vertical center, then
+           travel upward and fade in only after clearing the button's top edge. */
+        .tz-cta-sparkle { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: radial-gradient(circle, rgba(255,50,60,1) 0%, rgba(190,18,28,0.75) 52%, rgba(140,10,20,0) 100%); box-shadow: 0 0 6px rgba(220,30,40,0.7); pointer-events: none; z-index: 0; animation: tzCtaSparkleEmerge 2.4s ease-out infinite; }
+        @keyframes tzCtaSparkleEmerge {
+          0%   { opacity: 0;    transform: translateY(0)     scale(0.55); }
+          25%  { opacity: 0;    transform: translateY(-14px) scale(0.7); }
+          45%  { opacity: 0.9;  transform: translateY(-28px) scale(1); }
+          70%  { opacity: 0.5;  transform: translateY(-44px) scale(0.85); }
+          100% { opacity: 0;    transform: translateY(-60px) scale(0.45); }
+        }
         @keyframes tzScrollPulse {
           0%, 100% { transform: scaleY(0.5); opacity: 0.3; }
           50% { transform: scaleY(1); opacity: 1; }
@@ -655,6 +906,35 @@ export default function IAmOrganizer() {
           zIndex: 3, pointerEvents: "none",
           WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
           maskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+        }} />
+        {/* Strong-but-short white glow hugging the BOTTOM border of iamo-scene2.png.
+            Full-width linear gradient; bright at the very bottom, fades quickly upward
+            into the image. Sits above the bg image (z=3), below scene-2 content (z=4). */}
+        <div aria-hidden style={{
+          position: "absolute", bottom: 0, left: 0, right: 0,
+          height: "min(12vh, 90px)",
+          background: "linear-gradient(to top, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.7) 12%, rgba(255,255,255,0.4) 30%, rgba(255,255,255,0.18) 55%, rgba(255,255,255,0.06) 78%, transparent 100%)",
+          filter: "blur(6px)",
+          zIndex: 3, pointerEvents: "none",
+        }} />
+        {/* Soft white corner glow — bottom-left of iamo-scene2.png.
+            Three stacked layers (alpha-composited):
+              1) corner radial bloom — has a small SOLID-white plateau (0-6%) so the very
+                 corner reads as flat pure white before the smooth falloff begins.
+              2) wide-but-short ellipse hugging the BOTTOM edge (bright bottom border).
+              3) narrow-but-short ellipse hugging the LEFT edge — limited vertical reach so
+                 the glow no longer climbs far up the left border.
+            Sits above the bg image (z=3) and below scene-2 content (z=4). */}
+        <div aria-hidden style={{
+          position: "absolute", left: 0, bottom: 0,
+          width: "min(48vw, 640px)", height: "min(48vw, 640px)",
+          background: [
+            "radial-gradient(circle at 0% 100%, rgba(255,255,255,1) 0%, rgba(255,255,255,1) 6%, rgba(255,255,255,0.75) 14%, rgba(255,255,255,0.42) 30%, rgba(255,255,255,0.18) 52%, rgba(255,255,255,0.06) 74%, transparent 95%)",
+            "radial-gradient(ellipse 50% 12% at 0% 100%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.55) 25%, rgba(255,255,255,0.18) 55%, transparent 90%)",
+            "radial-gradient(ellipse 12% 22% at 0% 100%, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.55) 25%, rgba(255,255,255,0.18) 55%, transparent 90%)",
+          ].join(", "),
+          filter: "blur(8px)",
+          zIndex: 3, pointerEvents: "none",
         }} />
         {/* noise texture over the full section (visible in the lower 100vh after sticky exits) */}
         <div aria-hidden style={{
@@ -733,14 +1013,78 @@ export default function IAmOrganizer() {
           </div>
 
         </div>
+
+        {/* SCENE 2 content (phone + laptop widgets + headers) overlaid on the iamo-scene2.png
+            area of this section. Sits above the lower bg image (z=3) at z=4. */}
+        <div style={{ position: "absolute", top: "100vh", left: 0, right: 0, bottom: 0, zIndex: 4 }}>
+          <MiddleScene scene={scenes[1]} screenIndex={0} isRtl={isRtl} isLight={false} />
+        </div>
       </section>
 
-      {/* ── SCENES 1–3: middle sections ───────────────────────────────── */}
-      {[1, 2, 3].map((i) => (
-        <section key={i} style={{ background: MIDDLE_BG[i - 1], position: "relative" }}>
-          <MiddleScene scene={scenes[i]} screenIndex={i - 1} isRtl={isRtl} />
-        </section>
-      ))}
+      {/* ── SCENE 3: third-four-scene.png, with soft top cross-fade into iamo-scene2.png ── */}
+      {/* section overlaps the previous one by 80px (marginTop) + paddingTop keeps content in place;
+          the bg is a separate masked layer so the fade affects only the image, not the content. */}
+      <section style={{
+        position: "relative",
+        marginTop: "-80px",
+        paddingTop: "80px",
+      }}>
+        <div aria-hidden style={{
+          position: "absolute", inset: 0,
+          backgroundImage: `url("${THIRD_FOUR_SCENE_BG_SRC}")`,
+          backgroundSize: "cover",
+          backgroundPosition: "center bottom",
+          backgroundRepeat: "no-repeat",
+          WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+          maskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+          zIndex: 0,
+        }} />
+        {/* Strong-but-short white glow hugging the TOP border of third-four-scene.png.
+            Positioned at top: 80px — exactly where the cross-fade mask reaches full opacity
+            (i.e. the visible "top edge" of the image). Bright at the top, fades quickly down. */}
+        <div aria-hidden style={{
+          position: "absolute", top: "80px", left: 0, right: 0,
+          height: "min(12vh, 90px)",
+          background: "linear-gradient(to bottom, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.7) 12%, rgba(255,255,255,0.4) 30%, rgba(255,255,255,0.18) 55%, rgba(255,255,255,0.06) 78%, transparent 100%)",
+          filter: "blur(6px)",
+          zIndex: 0, pointerEvents: "none",
+        }} />
+        {/* Bridge glow — spans the seam between iamo-scene2.png and third-four-scene.png.
+            Sits in scene 3's stacking context but extends upward past the section top so it
+            visually crosses into section 0's bottom. Bell-curve gradient with heavy blur:
+            single continuous white band that masks the image-to-image transition. */}
+        <div aria-hidden style={{
+          position: "absolute", top: "-50px", left: 0, right: 0,
+          height: "260px",
+          background: "linear-gradient(to bottom, transparent 0%, rgba(255,255,255,0.35) 20%, rgba(255,255,255,0.75) 38%, rgba(255,255,255,0.92) 48%, rgba(255,255,255,0.95) 50%, rgba(255,255,255,0.92) 52%, rgba(255,255,255,0.75) 62%, rgba(255,255,255,0.35) 80%, transparent 100%)",
+          filter: "blur(14px)",
+          zIndex: 4, pointerEvents: "none",
+        }} />
+        <div style={{ position: "relative", zIndex: 1 }}>
+          <MiddleScene scene={scenes[2]} screenIndex={1} isRtl={isRtl} isLight={false} />
+        </div>
+      </section>
+
+      {/* ── SCENE 4: pre-last-scene.png ("Plan, manage & sell your event"), with soft top cross-fade into third-four-scene.png ── */}
+      <section style={{
+        position: "relative",
+        marginTop: "-80px",
+        paddingTop: "80px",
+      }}>
+        <div aria-hidden style={{
+          position: "absolute", inset: 0,
+          backgroundImage: `url("${PRE_LAST_SCENE_BG_SRC}")`,
+          backgroundSize: "cover",
+          backgroundPosition: "center bottom",
+          backgroundRepeat: "no-repeat",
+          WebkitMaskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+          maskImage: "linear-gradient(to bottom, transparent 0px, #000 80px)",
+          zIndex: 0,
+        }} />
+        <div style={{ position: "relative", zIndex: 1 }}>
+          <MiddleScene scene={scenes[3]} screenIndex={2} isRtl={isRtl} isLight={false} />
+        </div>
+      </section>
 
       {/* ── FINAL SCENE ───────────────────────────────────────────────── */}
       <section style={{
@@ -754,6 +1098,7 @@ export default function IAmOrganizer() {
       {/* fixed UI chrome */}
       <ProgressRail normalized={normalized} isRtl={isRtl} />
       <OrganizerMiniFooter visible={footerVisible} isRtl={isRtl} t={t} />
+      <ContactUsWidget visible={contactVisible} isRtl={isRtl} />
     </>
   );
 }
