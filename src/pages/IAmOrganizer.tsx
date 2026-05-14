@@ -423,8 +423,8 @@ function NeonScene() {
   const { ref: logoRef, tilt: logoTilt } = useCursorTiltOnElement<HTMLDivElement>(20, 16);
   const isReverse = direction === "up";
   const delays = isReverse
-    ? { button: 0, line: 120, h2: 240, logo: 380 }
-    : { logo: 0, h2: 180, line: 320, button: 460 };
+    ? { button: 0, line: 120, h2: 240, logo: 380, topLine: 500 }
+    : { topLine: 0, logo: 120, h2: 260, line: 400, button: 540 };
   const reveal = (delay: number, baseTransform = "") => ({
     opacity: inView ? 1 : 0,
     transform: inView
@@ -445,6 +445,25 @@ function NeonScene() {
   });
   return (
     <div ref={ref} style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", paddingTop: "clamp(20px, 4vh, 48px)", gap: "4px", position: "relative" }}>
+      {/* Horizontal neon slit above the IAMO logo — clone of the line that sits next to
+          the "the line's already forming" header (same gradient + box-shadow), at half width. */}
+      <div aria-hidden style={{
+        width: "clamp(50px, 7vw, 90px)",
+        height: 2,
+        margin: "0 0 14px 0",
+        position: "relative",
+        pointerEvents: "none",
+        borderRadius: 999,
+        background: "linear-gradient(to right, transparent 0%, hsla(0,0%,100%,0.4) 18%, hsla(0,0%,100%,0.95) 42%, rgba(255,255,255,1) 50%, hsla(0,0%,100%,0.95) 58%, hsla(0,0%,100%,0.4) 82%, transparent 100%)",
+        boxShadow: "0 0 2px rgba(255,255,255,0.35), 0 1px 3px hsla(355,100%,65%,0.32)",
+        ...reveal(delays.topLine),
+      }}>
+        {/* White sparkles falling from the center-half of the line's bottom edge */}
+        <span className="tz-line-sparkle" style={{ top: "100%", left: "30%", animationDelay: "0s" }} />
+        <span className="tz-line-sparkle" style={{ top: "100%", left: "44%", animationDelay: "0.55s" }} />
+        <span className="tz-line-sparkle" style={{ top: "100%", left: "58%", animationDelay: "1.15s" }} />
+        <span className="tz-line-sparkle" style={{ top: "100%", left: "70%", animationDelay: "0.3s" }} />
+      </div>
       {/* IAMO logo emblem — same dimensions as the topbar logo (400x128, objectFit:contain).
           Three-layer setup mirrors the hero ticket:
             • OUTER: perspective + ref for cursor-tilt centre (no own transform → bounding rect stable).
@@ -457,7 +476,7 @@ function NeonScene() {
           height: 128,
           margin: "0 0 2cm 0",
           position: "relative",
-          top: "-12px",
+          top: "-20px",
           perspective: 1200,
         }}
       >
@@ -489,13 +508,13 @@ function NeonScene() {
       <h2 style={{
         fontFamily: "'MonumentExtended', system-ui, sans-serif",
         fontWeight: 800,
-        fontSize: "clamp(6px, 0.75vw, 11px)",
+        fontSize: "clamp(7px, 0.85vw, 13px)",
         lineHeight: 1.02,
         letterSpacing: "-0.02em",
         textAlign: "center",
         margin: "0 0 0 0",
         position: "relative",
-        top: "40px",
+        top: "30px",
         padding: "0 6vw",
         backgroundImage: "linear-gradient(to bottom, #FFF9E8, #E8D2C2)",
         WebkitBackgroundClip: "text",
@@ -516,7 +535,7 @@ function NeonScene() {
         height: 2,
         margin: "0 0 0 0",
         position: "relative",
-        top: "40px",
+        top: "30px",
         pointerEvents: "none",
         borderRadius: 999,
         background: "linear-gradient(to right, transparent 0%, hsla(0,0%,100%,0.4) 18%, hsla(0,0%,100%,0.95) 42%, rgba(255,255,255,1) 50%, hsla(0,0%,100%,0.95) 58%, hsla(0,0%,100%,0.4) 82%, transparent 100%)",
@@ -643,7 +662,12 @@ function OrganizerMiniFooter({ visible, isRtl, t }: { visible: boolean; isRtl: b
       transition: "opacity 0.5s ease",
       direction: isRtl ? "rtl" : "ltr",
     }}>
-      <span style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", color: SOFT, whiteSpace: "nowrap" }}>TAZAKER</span>
+      <img
+        src="/media/brand/footer-emblem/tazaker_logo-creamy_cutout.png"
+        alt="Tazaker"
+        draggable={false}
+        style={{ height: 9, width: "auto", display: "block", objectFit: "contain", userSelect: "none" }}
+      />
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: isRtl ? "flex-start" : "flex-end" }}>
         <Link to="/privacy" style={{ color: "rgba(229,212,204,0.78)", textDecoration: "none", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}>{t("footer.privacyPolicy")}</Link>
         <Link to="/cookies" style={{ color: "rgba(229,212,204,0.78)", textDecoration: "none", fontSize: 10, letterSpacing: "0.06em", textTransform: "uppercase" }}>{t("footer.cookiesPolicy")}</Link>
@@ -823,10 +847,14 @@ export default function IAmOrganizer() {
   const totalScrollH = vh * 5; // last section end - first section start, rough
   const normalized = Math.min(1, scrollY / totalScrollH);
 
-  // Footer stays visible throughout the page. Contact widget only fades in at the bottom.
-  const footerVisible = true;
+  // Footer is visible only at the page extremes: when the user is near the very top
+  // (still has the page header in view) and again just before they reach the bottom.
+  // It fades out as soon as they start scrolling down through the middle of the page.
   const docHeight = typeof document !== "undefined" ? document.documentElement.scrollHeight : 0;
   const maxScroll = Math.max(0, docHeight - vh);
+  const nearTop = scrollY < 100;
+  const nearBottom = maxScroll > 0 && scrollY >= maxScroll - 200;
+  const footerVisible = nearTop || nearBottom;
   const contactVisible = maxScroll > 0 && scrollY >= maxScroll - 80;
 
   return (
@@ -867,6 +895,16 @@ export default function IAmOrganizer() {
           45%  { opacity: 0.9;  transform: translateY(-28px) scale(1); }
           70%  { opacity: 0.5;  transform: translateY(-44px) scale(0.85); }
           100% { opacity: 0;    transform: translateY(-60px) scale(0.45); }
+        }
+        /* White sparkles that fall from outside the bottom edge of the top neon line.
+           Same dot visuals as the CTA sparkles but white-only, and travel DOWNWARD. */
+        .tz-line-sparkle { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0) 100%); box-shadow: 0 0 6px rgba(255,255,255,0.65); pointer-events: none; animation: tzLineSparkleDrop 2.4s ease-out infinite; }
+        @keyframes tzLineSparkleDrop {
+          0%   { opacity: 0;    transform: translateY(0)    scale(0.55); }
+          25%  { opacity: 0;    transform: translateY(8px)  scale(0.7); }
+          45%  { opacity: 0.9;  transform: translateY(18px) scale(1); }
+          70%  { opacity: 0.5;  transform: translateY(32px) scale(0.85); }
+          100% { opacity: 0;    transform: translateY(48px) scale(0.45); }
         }
         @keyframes tzScrollPulse {
           0%, 100% { transform: scaleY(0.5); opacity: 0.3; }
