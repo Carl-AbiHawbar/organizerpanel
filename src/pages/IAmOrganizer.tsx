@@ -1381,9 +1381,9 @@ function MiddleSceneMobile({ scene, screenIndex, isRtl, isLight: isLightProp }: 
     <div ref={ref} style={{
       minHeight: "100vh",
       display: "flex", flexDirection: "column",
-      justifyContent: "center", alignItems: "center",
+      alignItems: "center",
       gap: 28,
-      padding: "60px 6vw",
+      padding: "80px 6vw",
       direction: isRtl ? "rtl" : "ltr",
       textAlign: isRtl ? "right" : "left",
     }}>
@@ -1466,7 +1466,7 @@ function NeonSceneMobile() {
     <div ref={ref} style={{
       minHeight: "100vh",
       display: "flex", flexDirection: "column",
-      alignItems: "center", justifyContent: "center",
+      alignItems: "center",
       padding: "80px 6vw 120px",
       gap: 16, position: "relative",
     }}>
@@ -1597,14 +1597,19 @@ function IAmOrganizerMobile() {
       <MobileTopBar isRtl={isRtl} />
 
       {/* ── HERO ─────────────────────────────────────────────────────────── */}
+      {/* No justify-content:center here — when the ticket + intro text together
+          exceed the viewport on a short phone, center alignment overflows in
+          BOTH directions and the top of the content gets clipped above the
+          fold (looks like the section is empty under the topbar). Stack from
+          the top instead; padding-top clears the absolute-positioned topbar. */}
       <section style={{
         minHeight: "100vh",
         position: "relative",
         backgroundImage: `url("${FIRST_SCENE_BG_SRC}")`,
         backgroundSize: "cover", backgroundPosition: "center",
         display: "flex", flexDirection: "column",
-        alignItems: "center", justifyContent: "center",
-        padding: "100px 6vw 60px",
+        alignItems: "center",
+        padding: "110px 6vw 60px",
         gap: 28,
         direction: isRtl ? "rtl" : "ltr",
         textAlign: isRtl ? "right" : "left",
