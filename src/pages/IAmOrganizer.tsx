@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@/components/RouterLink";
 import { useLanguage } from "@/contexts/LanguageContext";
 
@@ -13,6 +13,7 @@ const BODY = "'Inter', sans-serif";
 const HERO_TICKET_SRC = "/im-org/first-scene-ticket-finalV1.png";
 const FIRST_SCENE_BG_SRC = "/im-org/first%20-scene-finalV1.png";
 const FIRST_SCENE_LOWER_BG_SRC = "/im-org/iamo-scene2.png";
+const SCENE2_PEOPLE_SRC = "/im-org/scene2-people.png";
 const THIRD_FOUR_SCENE_BG_SRC = "/im-org/third-four-scene.png";
 const PRE_LAST_SCENE_BG_SRC = "/im-org/pre-last-scene.png";
 const LAST_SCENE_BG_SRC = "/im-org/last-scene.webp";
@@ -106,6 +107,107 @@ function useCursorTiltOnElement<T extends HTMLElement>(maxX = 20, maxY = 16) {
   return { ref: targetRef, tilt: val };
 }
 
+// ── Fidget-tilt for the hero ticket ───────────────────────────────────
+// Grab anywhere on the ticket; a small extra tilt follows your drag with rubber-band
+// resistance. Release → spring back to 0 so the natural cursor-tilt takes over.
+//
+// Direction follows physical "lift/push that corner" semantics:
+//   - drag outward (away from center along the grab direction) → that corner/edge LIFTS
+//   - drag inward  (toward center)                               → that corner/edge SINKS
+//
+// Leverage is axis-specific so edge grabs feel right:
+//   - rotateY (horizontal tilt) scales by how far horizontally from center you grabbed
+//   - rotateX (vertical tilt)   scales by how far vertically from center you grabbed
+//   So grabbing the TOP edge: vertical drag tilts strongly, horizontal barely registers.
+function useDraggableTicket(
+  { sensitivity = 0.05, maxTilt = 10, stiffness = 0.18 }: { sensitivity?: number; maxTilt?: number; stiffness?: number } = {}
+) {
+  const rot = useRef({ x: 0, y: 0 });       // current rendered offset (deg)
+  const target = useRef({ x: 0, y: 0 });    // where rot is springing toward
+  const [, forceRender] = useState(0);
+  const [grabbing, setGrabbing] = useState(false);
+  const params = useRef({ sensitivity, maxTilt, stiffness });
+  params.current = { sensitivity, maxTilt, stiffness };
+  const st = useRef({ dragging: false, startX: 0, startY: 0, grabX: 0, grabY: 0 });
+  const raf = useRef(0);
+  const render = () => forceRender((t) => (t + 1) % 1e9);
+
+  const tick = () => {
+    const dx = target.current.x - rot.current.x;
+    const dy = target.current.y - rot.current.y;
+    // settled (and not actively dragging) → stop loop
+    if (!st.current.dragging && Math.abs(dx) < 0.02 && Math.abs(dy) < 0.02) {
+      rot.current.x = target.current.x;
+      rot.current.y = target.current.y;
+      render();
+      return;
+    }
+    rot.current.x += dx * params.current.stiffness;
+    rot.current.y += dy * params.current.stiffness;
+    render();
+    raf.current = requestAnimationFrame(tick);
+  };
+
+  const startTick = () => {
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(tick);
+  };
+
+  const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    e.preventDefault();
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    // normalized grab position on the ticket (±1 at corners, 0 at center)
+    st.current.grabX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    st.current.grabY = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    st.current.dragging = true;
+    st.current.startX = e.clientX;
+    st.current.startY = e.clientY;
+    setGrabbing(true);
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch (_) {}
+    startTick();
+  };
+
+  useEffect(() => {
+    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    const onMove = (e: PointerEvent) => {
+      if (!st.current.dragging) return;
+      const dx = e.clientX - st.current.startX;
+      const dy = e.clientY - st.current.startY;
+      const m = params.current.maxTilt;
+      // Axis-specific leverage:
+      //   Y-axis (left/right tilt) responds to how far HORIZONTALLY from center you grabbed.
+      //   X-axis (up/down tilt)    responds to how far VERTICALLY   from center you grabbed.
+      // Floor at 0.2 so center grabs still register a small tilt.
+      const lvX = Math.max(0.2, Math.abs(st.current.grabX));
+      const lvY = Math.max(0.2, Math.abs(st.current.grabY));
+      // Physical "lift / push" mapping:
+      //   drag right → right side forward (rotateY negative)
+      //   drag down  → bottom forward      (rotateX positive)
+      target.current.y = clamp(-dx * params.current.sensitivity * lvX, -m, m);
+      target.current.x = clamp( dy * params.current.sensitivity * lvY, -m, m);
+    };
+    const onUp = () => {
+      if (!st.current.dragging) return;
+      st.current.dragging = false;
+      target.current.x = 0;
+      target.current.y = 0;
+      setGrabbing(false);
+      startTick();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      cancelAnimationFrame(raf.current);
+    };
+  }, []);
+
+  return { rot: rot.current, grabbing, onPointerDown };
+}
+
 // ── in-view + scroll-direction hook ──
 // Toggles `inView` whenever the element enters/leaves the viewport (so the reveal can replay
 // on scroll-up). Snapshots the scroll direction at the moment of each transition so the
@@ -160,6 +262,22 @@ function useScrollY() {
     return () => { window.removeEventListener("scroll", h); cancelAnimationFrame(raf); };
   }, []);
   return y;
+}
+
+// ── viewport-width hook: returns true when the window is below `breakpoint` px ─
+// Used by the default export to swap between desktop and mobile layouts so each
+// layout can keep its own hook order without violating React's rules-of-hooks.
+function useIsMobile(breakpoint = 900) {
+  const get = () => typeof window !== "undefined" && window.matchMedia(`(max-width: ${breakpoint - 1}px)`).matches;
+  const [isMobile, setIsMobile] = useState<boolean>(get);
+  useEffect(() => {
+    const mql = window.matchMedia(`(max-width: ${breakpoint - 1}px)`);
+    const update = () => setIsMobile(mql.matches);
+    update();
+    mql.addEventListener("change", update);
+    return () => mql.removeEventListener("change", update);
+  }, [breakpoint]);
+  return isMobile;
 }
 
 // ── phone screens ─────────────────────────────────────────────────────────────
@@ -570,9 +688,9 @@ function NeonScene() {
 interface SceneData {
   eyebrow: string;
   eyebrowIcon: JSX.Element;
-  title: string;
+  title: ReactNode;
   titleFade?: string;
-  titleAccent?: string;
+  titleAccent?: ReactNode;
   body: string;
   ctaPrimary?: string;
   ctaGhost?: string;
@@ -580,6 +698,7 @@ interface SceneData {
   h2Color?: string;
   titleColor?: string;
   titleFadeColor?: string;
+  titleAccentColor?: string;
   eyebrowColor?: string;
   bodyColor?: string;
   ghostColor?: string;
@@ -593,16 +712,16 @@ const CHART_ICON   = <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
 const SCENES_EN: SceneData[] = [
   { eyebrow: "For Organizers", eyebrowIcon: WAVEFORM_ICON, title: "Walk in.", titleFade: "The crowd is", titleAccent: "already yours.", body: "TAZAKER is the ticketing platform powering MENA's biggest nights — concerts, festivals, club residencies, private tables. Built for organizers who want to fill the room and own the moment.", ctaPrimary: "Start selling →", ctaGhost: "Watch the demo" },
   // Exposure — near-white heading on dark iamo-scene2 bg
-  { eyebrow: "Exposure", eyebrowIcon: SEND_ICON, title: "Sell out.", titleFade: "Reach a wider audience", body: "Publish your event on our website and mobile app — instant exposure to hundreds of thousands of attendees across Beirut, Dubai, Riyadh, Cairo, Amman.", ctaGhost: "See how listings work",
-    h2Color: "rgb(254,254,254)", titleFadeColor: BRIGHT,
+  { eyebrow: "Exposure", eyebrowIcon: SEND_ICON, title: "Unlock Your Event's", titleFade: "Full Potential.", body: "Join a platform that connects you to the right audience, scales with your ambitions, and grows with every ticket you sell.", ctaGhost: "See how listings work",
+    h2Color: "rgb(254,254,254)", titleColor: "#f7f7ea", titleFadeColor: "#aa2c1f",
     bodyColor: "rgb(0,0,0)", ghostColor: "rgb(0,0,0)" },
   // CRM — dark red tones on dark-red third-four-scene bg
-  { eyebrow: "CRM & Marketing", eyebrowIcon: USER_ICON, title: "Engage", titleFade: "with your", titleAccent: "audience.", body: "Keep your customers aware of your next events and create your party community. Reach them via SMS, WhatsApp and email — segmented by behaviour, geography, and lifetime value.", ctaGhost: "Marketing toolkit",
-    h2Color: "rgb(117,45,45)", titleColor: "rgb(52,44,41)", titleFadeColor: "#752d2d",
+  { eyebrow: "Capabilities", eyebrowIcon: USER_ICON, title: "Effortless", titleFade: "Control,", titleAccent: <>Lasting <span style={{ color: "#000000" }}>Impact.</span></>, body: "Manage your events through a simple user interface. Track ticket entries, gather attendee data for future retargeting campaigns, monitor daily profit reports, and withdraw partial funds while your event is actively running.", ctaGhost: "Marketing toolkit",
+    h2Color: "rgb(117,45,45)", titleColor: "#E5D4CC", titleFadeColor: "#aa2c1f", titleAccentColor: "#3A0D0A",
     eyebrowColor: "rgb(0,0,0)", bodyColor: "rgb(8,8,8)", ghostColor: "rgb(0,0,0)" },
   // Analytics — orange/red heading on pre-last-scene bg
-  { eyebrow: "Analytics & Funds", eyebrowIcon: CHART_ICON, title: "Plan, manage", titleFade: "& sell your event", titleAccent: "in no time.", body: "Live revenue, attendee segmentation, entry tracking on a single dashboard. Daily payouts so cash flow lands while you're still selling — not weeks after the doors close.", ctaGhost: "More features",
-    h2Color: "rgb(238,15,15)", titleColor: "rgb(238,91,15)", titleFadeColor: "#ffffff", eyebrowColor: "rgb(0,0,0)" },
+  { eyebrow: "Analytics & Funds", eyebrowIcon: CHART_ICON, title: <>Track Your Event's <span style={{ color: "#AA2C1F" }}>Success</span></>, titleFade: "in Real Time.", body: "Stay connected to every moment with live analytics, audience activity, and performance insights as your event unfolds.", ctaGhost: "More features",
+    h2Color: "rgb(238,15,15)", titleColor: "#3A0D0A", titleFadeColor: "#F6F6D6", eyebrowColor: "rgb(0,0,0)" },
 ];
 
 const SCENES_AR: SceneData[] = [
@@ -757,38 +876,42 @@ function MiddleScene({ scene, screenIndex, isRtl, isLight: isLightProp }: { scen
       padding: "80px 8vw",
       direction: isRtl ? "rtl" : "ltr",
     }}>
-      {/* LEFT: phone + laptop cluster */}
+      {/* LEFT: scene 2 → people image; scenes 3 & 4 → phone + laptop cluster */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center", ...reveal(delays.visual) }}>
-        <LaptopMockup tilt={-4} screen={screenIndex} />
-        <PhoneMockup tilt={-8} screen={screenIndex} />
+        {screenIndex === 0 ? (
+          <img
+            src={SCENE2_PEOPLE_SRC}
+            alt=""
+            draggable={false}
+            loading="lazy"
+            decoding="async"
+            style={{ width: "100%", maxWidth: 560, height: "auto", display: "block", objectFit: "contain", userSelect: "none", filter: "drop-shadow(0 24px 40px rgba(0,0,0,0.45))" }}
+          />
+        ) : (
+          <>
+            <LaptopMockup tilt={-4} screen={screenIndex} />
+            <PhoneMockup tilt={-8} screen={screenIndex} />
+          </>
+        )}
       </div>
 
       {/* RIGHT: text */}
       <div style={{ maxWidth: 560 }}>
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: pillBg, border: `1px solid ${pillBorder}`, padding: "7px 14px", borderRadius: 999, fontSize: 11, letterSpacing: "0.15em", textTransform: "uppercase" as const, color: scene.eyebrowColor || fg, fontWeight: 500, marginBottom: 24, ...reveal(delays.pill) }}>
-          {scene.eyebrowIcon}
-          {scene.eyebrow}
-        </div>
         <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(36px, 4.8vw, 78px)", lineHeight: 1.02, letterSpacing: "-0.02em", color: scene.h2Color || fg, margin: "0 0 20px", ...reveal(delays.h2) }}>
           {scene.titleColor ? <span style={{ color: scene.titleColor }}>{scene.title}</span> : scene.title}{" "}
           {scene.titleFade && <span style={{ color: scene.titleFadeColor || (isLight ? "rgba(58,13,10,0.28)" : "rgba(229,212,204,0.3)") }}>{scene.titleFade} </span>}
-          {scene.titleAccent && <span style={{ color: BRIGHT }}>{scene.titleAccent}</span>}
+          {scene.titleAccent && <span style={{ color: scene.titleAccentColor || BRIGHT }}>{scene.titleAccent}</span>}
         </h2>
         <p style={{ fontFamily: BODY, fontSize: "clamp(14px, 1.1vw, 18px)", lineHeight: 1.6, color: scene.bodyColor || fgMuted, maxWidth: 480, marginBottom: 28, ...reveal(delays.p) }}>
           {scene.body}
         </p>
-        <div style={{ display: "flex", gap: 12, justifyContent: isRtl ? "flex-end" : "flex-start", flexWrap: "wrap", ...reveal(delays.cta) }}>
-          {scene.ctaPrimary && (
+        {scene.ctaPrimary && (
+          <div style={{ display: "flex", gap: 12, justifyContent: isRtl ? "flex-end" : "flex-start", flexWrap: "wrap", ...reveal(delays.cta) }}>
             <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: BRIGHT, color: SOFT, textDecoration: "none", fontWeight: 600, fontSize: 13, fontFamily: BODY, boxShadow: "0 12px 36px rgba(224,74,47,0.35)" }}>
               {scene.ctaPrimary}
             </Link>
-          )}
-          {scene.ctaGhost && (
-            <button style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: ghostBg, color: scene.ghostColor || fg, border: `1px solid ${pillBorder}`, cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: BODY }}>
-              {scene.ctaGhost}
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -831,8 +954,8 @@ function ProgressRail({ normalized, isRtl }: { normalized: number; isRtl: boolea
   );
 }
 
-// ── main page ─────────────────────────────────────────────────────────────────
-export default function IAmOrganizer() {
+// ── desktop page ──────────────────────────────────────────────────────────────
+function IAmOrganizerDesktop() {
   const { dir, t } = useLanguage();
   const isRtl = dir === "rtl";
   const scenes = isRtl ? SCENES_AR : SCENES_EN;
@@ -841,6 +964,8 @@ export default function IAmOrganizer() {
   // getBoundingClientRect) so it stays accurate as the page scrolls — replaces the old
   // hard-coded-coordinate useCursorTilt.
   const { ref: ticketRef, tilt: cursorTilt } = useCursorTiltOnElement<HTMLDivElement>(35, 28);
+  // Fidget-tilt: grab the ticket and pull a corner; releases spring back to 0.
+  const { rot: dragRot, grabbing, onPointerDown: ticketGrab } = useDraggableTicket();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -859,7 +984,7 @@ export default function IAmOrganizer() {
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
   const flipRaw   = Math.min(1, Math.max(0, scrollY / (vh * 0.9)));
   const flipEased = 1 - Math.pow(1 - Math.min(1, flipRaw / 0.62), 3);
-  const ticketRotate = flipEased < 1 ? 380 * flipEased : 360;
+  const ticketRotate = 180 * flipEased;
 
   // Progress rail: normalized 0→1 across the whole page (200+100+100+100+100 = 600vh)
   const totalScrollH = vh * 5; // last section end - first section start, rough
@@ -1015,22 +1140,33 @@ export default function IAmOrganizer() {
           }}>
             {/* LEFT: intro text */}
             <div style={{ maxWidth: 560, textAlign: isRtl ? "right" : "left" }}>
-              <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(38px, 5.2vw, 84px)", lineHeight: 1.02, letterSpacing: "-0.02em", color: SOFT, margin: "0 0 20px" }}>
-                {isRtl ? "ابدأ بقوة." : "Launch with impact."}
+              <h2 style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: "clamp(24px, 3.1vw, 52px)", lineHeight: 1.05, letterSpacing: "-0.02em", color: "#F6F6D6", margin: "0 0 20px" }}>
+                {isRtl ? "ابدأ بقوة." : <>Ignite Experiences.<br />Elevate Success.</>}
               </h2>
               <p style={{ fontFamily: BODY, fontSize: "clamp(14px, 1.1vw, 18px)", lineHeight: 1.62, color: "rgba(229,212,204,0.78)", maxWidth: 480, marginBottom: 28 }}>
                 {isRtl
                   ? "أنشئ صفحتك، أطلق مبيعاتك، واجعل جمهورك يدخل التجربة من أول ثانية."
-                  : "Build your event page, open ticket sales, and bring your crowd in from the first second."}
+                  : "Launch your event journey with effortless ticketing operations and unforgettable audience engagement."}
               </p>
               <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", padding: "14px 24px", borderRadius: 999, background: "linear-gradient(180deg, rgba(255,255,255,0.1), rgba(229,212,204,0.05))", color: "#f8e7de", textDecoration: "none", fontWeight: 600, fontSize: 13, fontFamily: BODY, border: "1px solid rgba(229,212,204,0.3)", boxShadow: "0 10px 24px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(255,255,255,0.08)" }}>
-                {isRtl ? "ابدأ البيع ←" : "Start selling →"}
+                {isRtl ? "ابدأ البيع ←" : "Get Started"}
               </Link>
             </div>
 
             {/* RIGHT: ticket with flip */}
             <div style={{ display: "flex", justifyContent: "center", alignItems: "center", perspective: 1400 }}>
-              <div ref={ticketRef} style={{ width: "min(40vw, 620px)", aspectRatio: "3 / 2", position: "relative" }}>
+              <div
+                ref={ticketRef}
+                onPointerDown={ticketGrab}
+                style={{
+                  width: "min(40vw, 620px)",
+                  aspectRatio: "3 / 2",
+                  position: "relative",
+                  cursor: grabbing ? "grabbing" : "grab",
+                  touchAction: "none",
+                  userSelect: "none",
+                }}
+              >
                 {/* floating ground shadow — shifts subtly with cursor */}
                 <div aria-hidden style={{
                   position: "absolute", left: "10%", right: "10%", bottom: "-9%", height: "16%",
@@ -1046,11 +1182,11 @@ export default function IAmOrganizer() {
                   width: "100%", height: "100%",
                   animation: "tzTicketBob 3.8s ease-in-out infinite",
                 }}>
-                  {/* flip + cursor-tilt wrapper */}
+                  {/* flip + cursor-tilt + drag-tilt wrapper */}
                   <div style={{
                     width: "100%", height: "100%", position: "relative",
                     transformStyle: "preserve-3d",
-                    transform: `rotateY(${ticketRotate + cursorTilt.x}deg) rotateX(${10 - flipEased * 7 + cursorTilt.y}deg) rotate(-6deg)`,
+                    transform: `rotateY(${ticketRotate + cursorTilt.x + dragRot.y}deg) rotateX(${10 - flipEased * 7 + cursorTilt.y + dragRot.x}deg) rotate(-6deg)`,
                     transition: "transform 60ms linear",
                   }}>
                     <img
@@ -1060,7 +1196,18 @@ export default function IAmOrganizer() {
                       loading="eager"
                       fetchPriority="high"
                       decoding="async"
-                      style={{ width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none" }}
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none" }}
+                    />
+                    {/* Back face — mirrors the front, rotated 180° around Y. Without this, the
+                        ticket disappears mid-flip when the camera sees its edge-on backface. */}
+                    <img
+                      src={HERO_TICKET_SRC}
+                      alt=""
+                      aria-hidden
+                      draggable={false}
+                      loading="eager"
+                      decoding="async"
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none", transform: "rotateY(180deg)" }}
                     />
                   </div>
                 </div>
@@ -1157,4 +1304,431 @@ export default function IAmOrganizer() {
       <ContactUsWidget visible={contactVisible} isRtl={isRtl} />
     </>
   );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MOBILE LAYOUT
+// Self-contained mobile rewrite — desktop layout uses fixed widths (400px logo,
+// 218×454 phone, 270×184 laptop, 200vh sticky hero) that don't fit a phone
+// viewport. Mobile drops the ProgressRail entirely, swaps in a compact top bar,
+// stacks every scene to a single column, and shrinks mockups proportionally.
+// Reuses shared building blocks: PhoneMockup, scene data, asset constants,
+// OrganizerMiniFooter, ContactUsWidget, useDraggableTicket, useInView, useScrollY.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function MobileTopBar({ isRtl }: { isRtl: boolean }) {
+  return (
+    <header style={{
+      position: "absolute", top: 0, left: 0, right: 0, width: "100%",
+      zIndex: 90, padding: "10px 14px",
+      display: "flex", alignItems: "center", justifyContent: "space-between",
+      direction: isRtl ? "rtl" : "ltr",
+      pointerEvents: "auto",
+    }}>
+      <Link to="/" aria-label="Tazaker home" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
+        <img
+          src="/im-org/IAMO-LOGO-Emblem-white.png"
+          alt="tazaker"
+          style={{ width: 140, height: 45, objectFit: "contain", filter: "drop-shadow(0 4px 10px rgba(0,0,0,0.45))", display: "block" }}
+        />
+      </Link>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <Link to="/get-the-app" aria-label="Get the app" style={{
+          display: "inline-flex", alignItems: "center", justifyContent: "center",
+          width: 38, height: 38, borderRadius: "50%",
+          color: "#f8e7de",
+          background: "linear-gradient(180deg, rgba(255,255,255,0.1), rgba(229,212,204,0.05))",
+          border: "1px solid rgba(229,212,204,0.3)",
+          boxShadow: "0 6px 16px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(255,255,255,0.08)",
+        }}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>
+        </Link>
+        <Link to="/vendor/auth" style={{
+          display: "inline-flex", alignItems: "center", justifyContent: "center",
+          padding: "9px 14px", borderRadius: 999, textDecoration: "none",
+          color: SOFT,
+          background: "linear-gradient(165deg, #1e1514 0%, #0f0a0a 100%)",
+          border: "1px solid rgba(255,255,255,0.16)",
+          boxShadow: "0 6px 18px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.05)",
+          fontFamily: BODY, fontSize: 12, fontWeight: 700,
+        }}>
+          Login
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+// Mobile middle scene — image/mockup on top, text below, no fancy grid.
+function MiddleSceneMobile({ scene, screenIndex, isRtl, isLight: isLightProp }: { scene: SceneData; screenIndex: number; isRtl: boolean; isLight?: boolean }) {
+  const isLight = isLightProp ?? (screenIndex === 2);
+  const fg = isLight ? DEEP : SOFT;
+  const fgMuted = isLight ? "rgba(58,13,10,0.72)" : "rgba(229,212,204,0.78)";
+
+  const { ref, inView, direction } = useInView<HTMLDivElement>(0.18);
+  const isReverse = direction === "up";
+  const delays = isReverse
+    ? { visual: 0, cta: 100, p: 200, h2: 300 }
+    : { h2: 0, p: 120, cta: 240, visual: 320 };
+  const reveal = (delay: number) => ({
+    opacity: inView ? 1 : 0,
+    transform: inView ? "translateY(0)" : "translateY(20px)",
+    transition: `opacity 680ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms, transform 680ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms`,
+    willChange: "opacity, transform" as const,
+  });
+
+  return (
+    <div ref={ref} style={{
+      minHeight: "100vh",
+      display: "flex", flexDirection: "column",
+      justifyContent: "center", alignItems: "center",
+      gap: 28,
+      padding: "60px 6vw",
+      direction: isRtl ? "rtl" : "ltr",
+      textAlign: isRtl ? "right" : "left",
+    }}>
+      {/* visual */}
+      <div style={{ width: "100%", display: "flex", justifyContent: "center", ...reveal(delays.visual) }}>
+        {screenIndex === 0 ? (
+          <img
+            src={SCENE2_PEOPLE_SRC}
+            alt=""
+            draggable={false}
+            loading="lazy"
+            decoding="async"
+            style={{ width: "100%", maxWidth: 360, height: "auto", display: "block", objectFit: "contain", userSelect: "none", filter: "drop-shadow(0 18px 30px rgba(0,0,0,0.45))" }}
+          />
+        ) : (
+          // Scale the existing phone mockup down so it fits on a phone viewport
+          // without rewriting its internal dimensions.
+          <div style={{ transform: "scale(0.72)", transformOrigin: "center", margin: "-50px 0" }}>
+            <PhoneMockup tilt={-6} screen={screenIndex} />
+          </div>
+        )}
+      </div>
+
+      {/* text */}
+      <div style={{ width: "100%", maxWidth: 480 }}>
+        <h2 style={{
+          fontFamily: DISPLAY, fontWeight: 700,
+          fontSize: "clamp(30px, 8vw, 44px)", lineHeight: 1.05,
+          letterSpacing: "-0.02em",
+          color: scene.h2Color || fg,
+          margin: "0 0 14px",
+          ...reveal(delays.h2),
+        }}>
+          {scene.titleColor ? <span style={{ color: scene.titleColor }}>{scene.title}</span> : scene.title}{" "}
+          {scene.titleFade && <span style={{ color: scene.titleFadeColor || (isLight ? "rgba(58,13,10,0.28)" : "rgba(229,212,204,0.3)") }}>{scene.titleFade} </span>}
+          {scene.titleAccent && <span style={{ color: scene.titleAccentColor || BRIGHT }}>{scene.titleAccent}</span>}
+        </h2>
+        <p style={{
+          fontFamily: BODY, fontSize: 15, lineHeight: 1.6,
+          color: scene.bodyColor || fgMuted,
+          margin: "0 0 20px",
+          ...reveal(delays.p),
+        }}>
+          {scene.body}
+        </p>
+        {scene.ctaPrimary && (
+          <div style={{ display: "flex", ...reveal(delays.cta) }}>
+            <Link to="/vendor/auth" style={{ display: "inline-flex", alignItems: "center", padding: "12px 22px", borderRadius: 999, background: BRIGHT, color: SOFT, textDecoration: "none", fontWeight: 600, fontSize: 13, fontFamily: BODY, boxShadow: "0 10px 28px rgba(224,74,47,0.35)" }}>
+              {scene.ctaPrimary}
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Mobile final scene — same content as NeonScene but with shrunken proportions
+// and no cursor-tilt (no mouse on phones; touch already triggers the sparkles via CSS).
+function NeonSceneMobile() {
+  const { ref, inView, direction } = useInView<HTMLDivElement>(0.18);
+  const isReverse = direction === "up";
+  const delays = isReverse
+    ? { button: 0, line: 120, h2: 240, logo: 380, topLine: 500 }
+    : { topLine: 0, logo: 120, h2: 260, line: 400, button: 540 };
+  const reveal = (delay: number, baseTransform = "") => ({
+    opacity: inView ? 1 : 0,
+    transform: inView ? `${baseTransform} translateY(0)`.trim() : `${baseTransform} translateY(20px)`.trim(),
+    transition: `opacity 720ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms, transform 720ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms`,
+    willChange: "opacity, transform" as const,
+  });
+  const cinematicReveal = (delay: number) => ({
+    opacity: inView ? 1 : 0,
+    transform: inView ? "translateY(0) scale(1)" : "translateY(18px) scale(0.94)",
+    filter: inView ? "drop-shadow(0 4px 12px rgba(0,0,0,0.45)) blur(0px)" : "drop-shadow(0 4px 12px rgba(0,0,0,0.45)) blur(6px)",
+    transition: `opacity 1200ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms, transform 1200ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms, filter 1200ms cubic-bezier(.22,1,.36,1) ${inView ? delay : 0}ms`,
+    willChange: "opacity, transform, filter" as const,
+  });
+  return (
+    <div ref={ref} style={{
+      minHeight: "100vh",
+      display: "flex", flexDirection: "column",
+      alignItems: "center", justifyContent: "center",
+      padding: "80px 6vw 120px",
+      gap: 16, position: "relative",
+    }}>
+      <div aria-hidden style={{
+        width: 60, height: 2, borderRadius: 999, position: "relative", pointerEvents: "none",
+        background: "linear-gradient(to right, transparent 0%, hsla(0,0%,100%,0.4) 18%, hsla(0,0%,100%,0.95) 42%, rgba(255,255,255,1) 50%, hsla(0,0%,100%,0.95) 58%, hsla(0,0%,100%,0.4) 82%, transparent 100%)",
+        boxShadow: "0 0 2px rgba(255,255,255,0.35), 0 1px 3px hsla(355,100%,65%,0.32)",
+        ...reveal(delays.topLine),
+      }}>
+        <span className="tz-line-sparkle" style={{ top: "100%", left: "30%", animationDelay: "0s" }} />
+        <span className="tz-line-sparkle" style={{ top: "100%", left: "50%", animationDelay: "0.55s" }} />
+        <span className="tz-line-sparkle" style={{ top: "100%", left: "70%", animationDelay: "1.15s" }} />
+      </div>
+      <div style={{ width: 220, height: 70, position: "relative" }}>
+        <img
+          src="/im-org/IAMO-LOGO-Emblem-white.png"
+          alt="Tazaker"
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+          style={{
+            width: "100%", height: "100%", objectFit: "contain",
+            display: "block", userSelect: "none",
+            ...cinematicReveal(delays.logo),
+          }}
+        />
+      </div>
+      <Link to="/vendor/auth" aria-label="Become an organizer" style={{ display: "inline-block", lineHeight: 0, position: "relative", ...reveal(delays.button) }}>
+        <img
+          src="/im-org/becomeOrganizer.webp"
+          alt="Become an organizer"
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+          style={{ width: 150, height: "auto", display: "block", userSelect: "none", filter: "drop-shadow(0 10px 24px rgba(0,0,0,0.55))", position: "relative", zIndex: 1 }}
+        />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "15%", animationDelay: "0s" }} />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "40%", animationDelay: "0.55s" }} />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "65%", animationDelay: "1.1s" }} />
+        <span className="tz-cta-sparkle" style={{ top: "50%", left: "85%", animationDelay: "0.3s" }} />
+      </Link>
+      <h2 style={{
+        fontFamily: "'MonumentExtended', system-ui, sans-serif",
+        fontWeight: 800, fontSize: 11, lineHeight: 1.02, letterSpacing: "-0.02em",
+        textAlign: "center", margin: 0,
+        backgroundImage: "linear-gradient(to bottom, #FFF9E8, #E8D2C2)",
+        WebkitBackgroundClip: "text", backgroundClip: "text",
+        color: "transparent", WebkitTextFillColor: "transparent",
+        textTransform: "uppercase",
+        filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.32)) drop-shadow(0 2px 4px rgba(0,0,0,0.26))",
+        ...reveal(delays.h2),
+      }}>
+        The line's already forming.
+      </h2>
+      <div aria-hidden style={{
+        width: 120, height: 2, borderRadius: 999, pointerEvents: "none",
+        background: "linear-gradient(to right, transparent 0%, hsla(0,0%,100%,0.4) 18%, hsla(0,0%,100%,0.95) 42%, rgba(255,255,255,1) 50%, hsla(0,0%,100%,0.95) 58%, hsla(0,0%,100%,0.4) 82%, transparent 100%)",
+        boxShadow: "0 0 2px rgba(255,255,255,0.35), 0 1px 3px hsla(355,100%,65%,0.32)",
+        ...reveal(delays.line),
+      }} />
+    </div>
+  );
+}
+
+function IAmOrganizerMobile() {
+  const { dir, t } = useLanguage();
+  const isRtl = dir === "rtl";
+  const scenes = isRtl ? SCENES_AR : SCENES_EN;
+  const scrollY = useScrollY();
+  const { rot: dragRot, grabbing, onPointerDown: ticketGrab } = useDraggableTicket();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("iam-organizer-no-native-scrollbar");
+    document.body.classList.add("iam-organizer-no-native-scrollbar");
+    document.body.style.overflowX = "hidden";
+    return () => {
+      root.classList.remove("iam-organizer-no-native-scrollbar");
+      document.body.classList.remove("iam-organizer-no-native-scrollbar");
+      document.body.style.overflowX = "";
+    };
+  }, []);
+
+  // Hero ticket flip: same easing curve as desktop, but driven by the hero
+  // section's own scroll progress instead of a sticky section.
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const flipRaw = Math.min(1, Math.max(0, scrollY / (vh * 0.85)));
+  const flipEased = 1 - Math.pow(1 - Math.min(1, flipRaw / 0.62), 3);
+  const ticketRotate = 180 * flipEased;
+
+  const docHeight = typeof document !== "undefined" ? document.documentElement.scrollHeight : 0;
+  const maxScroll = Math.max(0, docHeight - vh);
+  const nearTop = scrollY < 100;
+  const nearBottom = maxScroll > 0 && scrollY >= maxScroll - 200;
+  const footerVisible = nearTop || nearBottom;
+  const contactVisible = maxScroll > 0 && scrollY >= maxScroll - 80;
+
+  return (
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;500;600;700;800&display=swap');
+        html.iam-organizer-no-native-scrollbar,
+        body.iam-organizer-no-native-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+        html.iam-organizer-no-native-scrollbar::-webkit-scrollbar,
+        body.iam-organizer-no-native-scrollbar::-webkit-scrollbar { display: none; width: 0; height: 0; }
+        .tz-cta-sparkle { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: radial-gradient(circle, rgba(255,50,60,1) 0%, rgba(190,18,28,0.75) 52%, rgba(140,10,20,0) 100%); box-shadow: 0 0 6px rgba(220,30,40,0.7); pointer-events: none; z-index: 0; animation: tzCtaSparkleEmerge 2.4s ease-out infinite; }
+        @keyframes tzCtaSparkleEmerge {
+          0%   { opacity: 0;    transform: translateY(0)     scale(0.55); }
+          25%  { opacity: 0;    transform: translateY(-14px) scale(0.7); }
+          45%  { opacity: 0.9;  transform: translateY(-28px) scale(1); }
+          70%  { opacity: 0.5;  transform: translateY(-44px) scale(0.85); }
+          100% { opacity: 0;    transform: translateY(-60px) scale(0.45); }
+        }
+        .tz-line-sparkle { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0) 100%); box-shadow: 0 0 6px rgba(255,255,255,0.65); pointer-events: none; animation: tzLineSparkleDrop 2.4s ease-out infinite; }
+        @keyframes tzLineSparkleDrop {
+          0%   { opacity: 0;    transform: translateY(0)    scale(0.55); }
+          25%  { opacity: 0;    transform: translateY(8px)  scale(0.7); }
+          45%  { opacity: 0.9;  transform: translateY(18px) scale(1); }
+          70%  { opacity: 0.5;  transform: translateY(32px) scale(0.85); }
+          100% { opacity: 0;    transform: translateY(48px) scale(0.45); }
+        }
+        @keyframes tzTicketBobMobile {
+          0%,100% { transform: translateY(0px)   rotate(0.3deg); }
+          50%     { transform: translateY(-10px) rotate(-0.3deg); }
+        }
+      `}</style>
+
+      <MobileTopBar isRtl={isRtl} />
+
+      {/* ── HERO ─────────────────────────────────────────────────────────── */}
+      <section style={{
+        minHeight: "100vh",
+        position: "relative",
+        backgroundImage: `url("${FIRST_SCENE_BG_SRC}")`,
+        backgroundSize: "cover", backgroundPosition: "center",
+        display: "flex", flexDirection: "column",
+        alignItems: "center", justifyContent: "center",
+        padding: "100px 6vw 60px",
+        gap: 28,
+        direction: isRtl ? "rtl" : "ltr",
+        textAlign: isRtl ? "right" : "left",
+      }}>
+        {/* film grain */}
+        <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.18, mixBlendMode: "overlay", zIndex: 1, backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.5 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")" }} />
+
+        {/* ticket */}
+        <div style={{ position: "relative", zIndex: 10, width: "min(72vw, 320px)", aspectRatio: "3 / 2", perspective: 1200 }}>
+          <div
+            onPointerDown={ticketGrab}
+            style={{
+              width: "100%", height: "100%", position: "relative",
+              cursor: grabbing ? "grabbing" : "grab",
+              touchAction: "none", userSelect: "none",
+              animation: "tzTicketBobMobile 3.8s ease-in-out infinite",
+            }}
+          >
+            <div style={{
+              width: "100%", height: "100%", position: "relative",
+              transformStyle: "preserve-3d",
+              transform: `rotateY(${ticketRotate + dragRot.y}deg) rotateX(${10 - flipEased * 7 + dragRot.x}deg) rotate(-6deg)`,
+              transition: "transform 60ms linear",
+            }}>
+              <img
+                src={HERO_TICKET_SRC}
+                alt="Tazaker ticket"
+                draggable={false}
+                loading="eager"
+                fetchPriority="high"
+                decoding="async"
+                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none" }}
+              />
+              <img
+                src={HERO_TICKET_SRC}
+                alt=""
+                aria-hidden
+                draggable={false}
+                loading="eager"
+                decoding="async"
+                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none", transform: "rotateY(180deg)" }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* intro text */}
+        <div style={{ position: "relative", zIndex: 10, maxWidth: 480, width: "100%" }}>
+          <h2 style={{
+            fontFamily: DISPLAY, fontWeight: 700,
+            fontSize: "clamp(28px, 7.5vw, 40px)", lineHeight: 1.05,
+            letterSpacing: "-0.02em",
+            color: "#F6F6D6",
+            margin: "0 0 14px",
+          }}>
+            {isRtl ? "ابدأ بقوة." : <>Ignite Experiences.<br />Elevate Success.</>}
+          </h2>
+          <p style={{
+            fontFamily: BODY, fontSize: 14, lineHeight: 1.6,
+            color: "rgba(229,212,204,0.78)",
+            margin: "0 0 20px",
+          }}>
+            {isRtl
+              ? "أنشئ صفحتك، أطلق مبيعاتك، واجعل جمهورك يدخل التجربة من أول ثانية."
+              : "Launch your event journey with effortless ticketing operations and unforgettable audience engagement."}
+          </p>
+          <Link to="/vendor/auth" style={{
+            display: "inline-flex", alignItems: "center",
+            padding: "12px 22px", borderRadius: 999,
+            background: "linear-gradient(180deg, rgba(255,255,255,0.1), rgba(229,212,204,0.05))",
+            color: "#f8e7de", textDecoration: "none",
+            fontWeight: 600, fontSize: 13, fontFamily: BODY,
+            border: "1px solid rgba(229,212,204,0.3)",
+            boxShadow: "0 8px 20px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(255,255,255,0.08)",
+          }}>
+            {isRtl ? "ابدأ البيع ←" : "Get Started"}
+          </Link>
+        </div>
+      </section>
+
+      {/* ── SCENE 2: Exposure ───────────────────────────────────────────── */}
+      <section style={{
+        position: "relative",
+        backgroundImage: `url("${FIRST_SCENE_LOWER_BG_SRC}")`,
+        backgroundSize: "cover", backgroundPosition: "center bottom",
+      }}>
+        <MiddleSceneMobile scene={scenes[1]} screenIndex={0} isRtl={isRtl} isLight={false} />
+      </section>
+
+      {/* ── SCENE 3: Capabilities ───────────────────────────────────────── */}
+      <section style={{
+        position: "relative",
+        backgroundImage: `url("${THIRD_FOUR_SCENE_BG_SRC}")`,
+        backgroundSize: "cover", backgroundPosition: "center bottom",
+      }}>
+        <MiddleSceneMobile scene={scenes[2]} screenIndex={1} isRtl={isRtl} isLight={false} />
+      </section>
+
+      {/* ── SCENE 4: Analytics ──────────────────────────────────────────── */}
+      <section style={{
+        position: "relative",
+        backgroundImage: `url("${PRE_LAST_SCENE_BG_SRC}")`,
+        backgroundSize: "cover", backgroundPosition: "center bottom",
+      }}>
+        <MiddleSceneMobile scene={scenes[3]} screenIndex={2} isRtl={isRtl} isLight={false} />
+      </section>
+
+      {/* ── FINAL SCENE ─────────────────────────────────────────────────── */}
+      <section style={{
+        backgroundImage: `url("${LAST_SCENE_BG_SRC}")`,
+        backgroundSize: "cover", backgroundPosition: "center",
+        position: "relative",
+      }}>
+        <NeonSceneMobile />
+      </section>
+
+      <OrganizerMiniFooter visible={footerVisible} isRtl={isRtl} t={t} />
+      <ContactUsWidget visible={contactVisible} isRtl={isRtl} />
+    </>
+  );
+}
+
+// ── main page (viewport-switching default export) ────────────────────────────
+export default function IAmOrganizer() {
+  const isMobile = useIsMobile(900);
+  return isMobile ? <IAmOrganizerMobile /> : <IAmOrganizerDesktop />;
 }
