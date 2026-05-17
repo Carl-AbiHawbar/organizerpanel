@@ -85,6 +85,10 @@ function useCursorTiltOnElement<T extends HTMLElement>(maxX = 20, maxY = 16) {
       const el = targetRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
+      // Skip when the element is fully outside the viewport — otherwise the
+      // global mousemove listener keeps feeding huge cursor-vs-center deltas
+      // into the tilt while the element is scrolled off-screen.
+      if (rect.bottom < 0 || rect.top > window.innerHeight) return;
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
       targetCoords.current.x = ((e.clientX - cx) / window.innerWidth) * maxX;
@@ -126,6 +130,10 @@ function useDraggableTicket(
   const target = useRef({ x: 0, y: 0 });    // where rot is springing toward
   const [, forceRender] = useState(0);
   const [grabbing, setGrabbing] = useState(false);
+  // Latest grab position in normalized [-1, +1] coords; the consumer turns this
+  // into a transform-origin at the opposing corner so the grabbed corner is the
+  // one that swings during the tilt.
+  const [grabPos, setGrabPos] = useState({ x: 0, y: 0 });
   const params = useRef({ sensitivity, maxTilt, stiffness });
   params.current = { sensitivity, maxTilt, stiffness };
   const st = useRef({ dragging: false, startX: 0, startY: 0, grabX: 0, grabY: 0 });
@@ -159,6 +167,7 @@ function useDraggableTicket(
     // normalized grab position on the ticket (±1 at corners, 0 at center)
     st.current.grabX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     st.current.grabY = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+    setGrabPos({ x: st.current.grabX, y: st.current.grabY });
     st.current.dragging = true;
     st.current.startX = e.clientX;
     st.current.startY = e.clientY;
@@ -205,7 +214,7 @@ function useDraggableTicket(
     };
   }, []);
 
-  return { rot: rot.current, grabbing, onPointerDown };
+  return { rot: rot.current, grabbing, onPointerDown, grabPos };
 }
 
 // ── in-view + scroll-direction hook ──
@@ -918,18 +927,86 @@ function MiddleScene({ scene, screenIndex, isRtl, isLight: isLightProp }: { scen
 }
 
 // ── progress rail ─────────────────────────────────────────────────────────────
-function ProgressRail({ normalized, isRtl }: { normalized: number; isRtl: boolean }) {
+function ProgressRail({ normalized, isRtl, scrollMax, atBottom }: { normalized: number; isRtl: boolean; scrollMax: number; atBottom: boolean }) {
   const tubeHeight = 360;
-  const laneTop = 12; const laneBottom = 36;
+  // laneBottom: 0 so the capsule's max position reaches the tube's bottom edge.
+  // The lane's existing mask still fades the bottom out visually — the capsule
+  // travels into that faded region, exactly per the requested behavior.
+  const laneTop = 12; const laneBottom = 0;
   const laneHeight = tubeHeight - laneTop - laneBottom;
   const crowdStackHeight = 82; const crowdCapsuleHeight = crowdStackHeight + 14;
   const crowdTravel = Math.max(0, laneHeight - crowdCapsuleHeight);
-  const eased = normalized * normalized * (3 - 2 * normalized);
-  const crowdOffset = eased * crowdTravel;
+
+  // ── drag-to-scroll ─────────────────────────────────────────────────
+  // Decouple the capsule's visual position from the scroll round-trip while dragging:
+  // pointermove → scrollTo → scroll event → RAF → useScrollY → re-render is ~1-2 frames
+  // of lag. Instead, set `dragOffset` directly from the pointer (instant visual update)
+  // and let `scrollTo` run as a side effect. When not dragging, fall back to the
+  // scroll-derived position. Same RAF that schedules React's render also paints, so
+  // the capsule tracks the cursor 1:1.
+  const laneRef = useRef<HTMLDivElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [dragOffset, setDragOffset] = useState<number | null>(null);
+  const grabOffsetRef = useRef(0);          // pointer Y inside the capsule at grab time
+  const pendingClientYRef = useRef<number | null>(null);
+  const rafRef = useRef(0);
+
+  const baseOffset = normalized * crowdTravel;
+  const crowdOffset = dragOffset !== null ? dragOffset : baseOffset;
   const lineInset = 6; const lineGap = 4;
   const topLineHeight = Math.max(0, crowdOffset - lineGap);
   const bottomLineTop = crowdOffset + crowdCapsuleHeight + lineGap;
   const bottomLineHeight = Math.max(0, laneHeight - lineInset - bottomLineTop);
+
+  // RAF-coalesced update: high-frequency pointermove (120-240Hz) won't outpace paint.
+  const flushPointer = () => {
+    rafRef.current = 0;
+    const clientY = pendingClientYRef.current;
+    if (clientY == null) return;
+    const lane = laneRef.current;
+    if (!lane || crowdTravel <= 0 || scrollMax <= 0) return;
+    const rect = lane.getBoundingClientRect();
+    const top = clientY - rect.top - grabOffsetRef.current;
+    const clamped = Math.max(0, Math.min(crowdTravel, top));
+    setDragOffset(clamped);
+    // `behavior: "instant"` bypasses the global `html { scroll-behavior: smooth }`
+    // set in index.css — otherwise scrollTo animates and the page lags behind the
+    // cursor during drag.
+    window.scrollTo({ top: (clamped / crowdTravel) * scrollMax, behavior: "instant" as ScrollBehavior });
+  };
+
+  const onCapsulePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const capsuleRect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    grabOffsetRef.current = e.clientY - capsuleRect.top;
+    setDragging(true);
+    setDragOffset(baseOffset);
+    try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch (_) {}
+  };
+
+  useEffect(() => {
+    if (!dragging) return;
+    const onMove = (e: PointerEvent) => {
+      pendingClientYRef.current = e.clientY;
+      if (!rafRef.current) rafRef.current = requestAnimationFrame(flushPointer);
+    };
+    const onUp = () => {
+      if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
+      setDragging(false);
+      setDragOffset(null);
+      pendingClientYRef.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dragging, crowdTravel, scrollMax]);
 
   const personIcon = (id: number, dim = false) => (
     <svg key={id} viewBox="0 0 24 24" width="14" height="14" aria-hidden style={{ opacity: dim ? 0.52 : 0.88 }}>
@@ -941,11 +1018,30 @@ function ProgressRail({ normalized, isRtl }: { normalized: number; isRtl: boolea
   return (
     <div style={{ position: "fixed", [isRtl ? "left" : "right"]: 24, top: "50%", transform: "translateY(-50%)", zIndex: 50, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
       <div style={{ width: 36, height: tubeHeight, borderRadius: 999, border: "1px solid rgba(229,212,204,0.24)", background: "linear-gradient(180deg, rgba(58,13,10,0.55), rgba(10,2,2,0.66))", boxShadow: "inset 0 0 0 1px rgba(229,212,204,0.08), 0 10px 24px rgba(0,0,0,0.35)", overflow: "hidden", position: "relative", pointerEvents: "none" }}>
-        <div aria-hidden style={{ position: "absolute", left: "50%", bottom: 5, width: 24, height: 30, transform: "translateX(-50%)", borderRadius: "50%", background: "radial-gradient(ellipse 12px 18px at 50% 86%, rgba(255,253,240,0.72) 0%, rgba(255,225,168,0.42) 36%, rgba(255,182,104,0.25) 64%, rgba(255,142,88,0.1) 82%, transparent 100%)", filter: "blur(1px)", mixBlendMode: "screen", pointerEvents: "none", zIndex: 0 }} />
-        <div style={{ position: "absolute", inset: `${laneTop}px 8px ${laneBottom}px`, borderRadius: "999px 999px 8px 8px", background: "linear-gradient(180deg, rgba(229,212,204,0.14), rgba(229,212,204,0.04))", border: "1px solid rgba(229,212,204,0.16)", borderBottom: "none", overflow: "hidden", WebkitMaskImage: "linear-gradient(180deg, #000 0%, #000 82%, rgba(0,0,0,0.62) 92%, transparent 100%)", maskImage: "linear-gradient(180deg, #000 0%, #000 82%, rgba(0,0,0,0.62) 92%, transparent 100%)" }}>
+        {/* Bottom glow — two stacked layers cross-fading via opacity so the color
+            switch when the user hits page bottom is a smooth transition rather than
+            a hard snap. CSS can't transition gradient color stops directly. */}
+        <div aria-hidden style={{ position: "absolute", left: "50%", bottom: 5, width: 24, height: 30, transform: "translateX(-50%)", borderRadius: "50%", background: "radial-gradient(ellipse 12px 18px at 50% 86%, rgba(255,253,240,0.72) 0%, rgba(255,225,168,0.42) 36%, rgba(255,182,104,0.25) 64%, rgba(255,142,88,0.1) 82%, transparent 100%)", filter: "blur(1px)", mixBlendMode: "screen", pointerEvents: "none", zIndex: 0, opacity: atBottom ? 0 : 1, transition: "opacity 220ms ease" }} />
+        <div aria-hidden style={{ position: "absolute", left: "50%", bottom: 5, width: 24, height: 30, transform: "translateX(-50%)", borderRadius: "50%", background: "radial-gradient(ellipse 12px 18px at 50% 86%, rgba(170,44,31,0.85) 0%, rgba(170,44,31,0.55) 36%, rgba(170,44,31,0.32) 64%, rgba(170,44,31,0.12) 82%, transparent 100%)", filter: "blur(1px)", mixBlendMode: "screen", pointerEvents: "none", zIndex: 0, opacity: atBottom ? 1 : 0, transition: "opacity 220ms ease" }} />
+        <div ref={laneRef} style={{ position: "absolute", inset: `${laneTop}px 8px ${laneBottom}px`, borderRadius: "999px 999px 8px 8px", background: "linear-gradient(180deg, rgba(229,212,204,0.14), rgba(229,212,204,0.04))", border: "1px solid rgba(229,212,204,0.16)", borderBottom: "none", overflow: "hidden", WebkitMaskImage: "linear-gradient(180deg, #000 0%, #000 82%, rgba(0,0,0,0.62) 92%, transparent 100%)", maskImage: "linear-gradient(180deg, #000 0%, #000 82%, rgba(0,0,0,0.62) 92%, transparent 100%)" }}>
           <div style={{ position: "absolute", left: "50%", top: lineInset, width: 4, height: topLineHeight, transform: "translateX(-50%)", borderRadius: 999, background: "linear-gradient(180deg, rgba(229,212,204,0.22), rgba(229,212,204,0.06))" }} />
           <div style={{ position: "absolute", left: "50%", top: bottomLineTop, width: 4, height: bottomLineHeight, transform: "translateX(-50%)", borderRadius: 999, background: "linear-gradient(180deg, rgba(229,212,204,0.22), rgba(229,212,204,0.06))" }} />
-          <div style={{ position: "absolute", left: "50%", top: 0, transform: `translate(-50%, ${crowdOffset}px)`, transition: "transform 520ms cubic-bezier(.22,1,.36,1)", width: 18, height: crowdCapsuleHeight, borderRadius: 999, border: "1px solid rgba(229,212,204,0.26)", background: "linear-gradient(180deg, rgba(229,212,204,0.2), rgba(229,212,204,0.08))", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.05)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6 }}>
+          <div
+            onPointerDown={onCapsulePointerDown}
+            style={{
+              position: "absolute", left: "50%", top: 0,
+              transform: `translate(-50%, ${crowdOffset}px)`,
+              transition: dragging ? "none" : "transform 520ms cubic-bezier(.22,1,.36,1)",
+              width: 18, height: crowdCapsuleHeight, borderRadius: 999,
+              border: "1px solid rgba(229,212,204,0.26)",
+              background: "linear-gradient(180deg, rgba(229,212,204,0.2), rgba(229,212,204,0.08))",
+              boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.05)",
+              display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6,
+              cursor: dragging ? "grabbing" : "grab",
+              pointerEvents: "auto",
+              touchAction: "none",
+            }}
+          >
             {[0, 1, 2, 3, 4].map(p => personIcon(p, p > 2))}
           </div>
         </div>
@@ -965,7 +1061,20 @@ function IAmOrganizerDesktop() {
   // hard-coded-coordinate useCursorTilt.
   const { ref: ticketRef, tilt: cursorTilt } = useCursorTiltOnElement<HTMLDivElement>(35, 28);
   // Fidget-tilt: grab the ticket and pull a corner; releases spring back to 0.
-  const { rot: dragRot, grabbing, onPointerDown: ticketGrab } = useDraggableTicket();
+  const { rot: dragRot, grabbing, onPointerDown: ticketGrab, grabPos } = useDraggableTicket();
+  // Pivot logic depends on whether the user grabbed a corner or an edge:
+  //   • Corner grab → pivot at the OPPOSING corner so the grabbed corner is the
+  //                    one that swings (drag pulls that corner toward the cursor).
+  //   • Edge grab   → pivot at the GRABBED edge so the OPPOSING edge swings
+  //                    (drag along that edge hinges the rest of the card).
+  // "Edge" means one axis of `grabPos` is meaningfully larger than the other;
+  // anywhere ambiguous falls back to the corner rule.
+  const _absX = Math.abs(grabPos.x);
+  const _absY = Math.abs(grabPos.y);
+  const yEdge = _absY > _absX + 0.3 && _absY > 0.4;
+  const xEdge = _absX > _absY + 0.3 && _absX > 0.4;
+  const dragOriginX = yEdge ? 50 : xEdge ? ((grabPos.x + 1) / 2) * 100 : ((1 - grabPos.x) / 2) * 100;
+  const dragOriginY = xEdge ? 50 : yEdge ? ((grabPos.y + 1) / 2) * 100 : ((1 - grabPos.y) / 2) * 100;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -986,19 +1095,24 @@ function IAmOrganizerDesktop() {
   const flipEased = 1 - Math.pow(1 - Math.min(1, flipRaw / 0.62), 3);
   const ticketRotate = 180 * flipEased;
 
-  // Progress rail: normalized 0→1 across the whole page (200+100+100+100+100 = 600vh)
-  const totalScrollH = vh * 5; // last section end - first section start, rough
-  const normalized = Math.min(1, scrollY / totalScrollH);
+  // Progress rail: normalized 0→1 across the actual scrollable range so the
+  // indicator hits the tube's bottom exactly when the user reaches page bottom
+  // (the previous `vh * 5` was a rough estimate and could stop short or overshoot).
+  const docHeight = typeof document !== "undefined" ? document.documentElement.scrollHeight : 0;
+  const maxScroll = Math.max(0, docHeight - vh);
+  const totalScrollH = maxScroll || vh * 5;
+  const normalized = totalScrollH > 0 ? Math.min(1, scrollY / totalScrollH) : 0;
 
   // Footer is visible only at the page extremes: when the user is near the very top
   // (still has the page header in view) and again just before they reach the bottom.
   // It fades out as soon as they start scrolling down through the middle of the page.
-  const docHeight = typeof document !== "undefined" ? document.documentElement.scrollHeight : 0;
-  const maxScroll = Math.max(0, docHeight - vh);
   const nearTop = scrollY < 100;
   const nearBottom = maxScroll > 0 && scrollY >= maxScroll - 200;
   const footerVisible = nearTop || nearBottom;
   const contactVisible = maxScroll > 0 && scrollY >= maxScroll - 80;
+  // Tight check (2px tolerance for sub-pixel rounding) — triggers the red glow
+  // in the progress rail only when the user has fully reached page bottom.
+  const atPageBottom = maxScroll > 0 && scrollY >= maxScroll - 2;
 
   return (
     <>
@@ -1182,33 +1296,48 @@ function IAmOrganizerDesktop() {
                   width: "100%", height: "100%",
                   animation: "tzTicketBob 3.8s ease-in-out infinite",
                 }}>
-                  {/* flip + cursor-tilt + drag-tilt wrapper */}
+                  {/* DRAG-tilt wrapper — applies only the grab/drag rotation, pivoted
+                      from the corner opposing the grab so the grabbed corner is the
+                      one that swings. This wrapper sits OUTSIDE the flip wrapper so
+                      its transform-origin stays in screen-aligned coords regardless of
+                      the flip state. */}
                   <div style={{
                     width: "100%", height: "100%", position: "relative",
                     transformStyle: "preserve-3d",
-                    transform: `rotateY(${ticketRotate + cursorTilt.x + dragRot.y}deg) rotateX(${10 - flipEased * 7 + cursorTilt.y + dragRot.x}deg) rotate(-6deg)`,
-                    transition: "transform 60ms linear",
+                    transformOrigin: `${dragOriginX}% ${dragOriginY}%`,
+                    transform: `rotateY(${dragRot.y}deg) rotateX(${dragRot.x}deg)`,
+                    transition: "transform-origin 180ms ease",
                   }}>
-                    <img
-                      src={HERO_TICKET_SRC}
-                      alt="Tazaker ticket"
-                      draggable={false}
-                      loading="eager"
-                      fetchPriority="high"
-                      decoding="async"
-                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none" }}
-                    />
-                    {/* Back face — mirrors the front, rotated 180° around Y. Without this, the
-                        ticket disappears mid-flip when the camera sees its edge-on backface. */}
-                    <img
-                      src={HERO_TICKET_SRC}
-                      alt=""
-                      aria-hidden
-                      draggable={false}
-                      loading="eager"
-                      decoding="async"
-                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none", transform: "rotateY(180deg)" }}
-                    />
+                    {/* flip + cursor-tilt wrapper — keeps its default centre origin
+                        so the page-scroll flip and the cursor-following tilt continue
+                        pivoting from the centre, not the grabbed corner. */}
+                    <div style={{
+                      width: "100%", height: "100%", position: "relative",
+                      transformStyle: "preserve-3d",
+                      transform: `rotateY(${ticketRotate + cursorTilt.x}deg) rotateX(${10 - flipEased * 7 + cursorTilt.y}deg) rotate(-6deg)`,
+                      transition: "transform 60ms linear",
+                    }}>
+                      <img
+                        src={HERO_TICKET_SRC}
+                        alt="Tazaker ticket"
+                        draggable={false}
+                        loading="eager"
+                        fetchPriority="high"
+                        decoding="async"
+                        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none" }}
+                      />
+                      {/* Back face — mirrors the front, rotated 180° around Y. Without this, the
+                          ticket disappears mid-flip when the camera sees its edge-on backface. */}
+                      <img
+                        src={HERO_TICKET_SRC}
+                        alt=""
+                        aria-hidden
+                        draggable={false}
+                        loading="eager"
+                        decoding="async"
+                        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none", transform: "rotateY(180deg)" }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1299,7 +1428,7 @@ function IAmOrganizerDesktop() {
       </section>
 
       {/* fixed UI chrome */}
-      <ProgressRail normalized={normalized} isRtl={isRtl} />
+      <ProgressRail normalized={normalized} isRtl={isRtl} scrollMax={totalScrollH} atBottom={atPageBottom} />
       <OrganizerMiniFooter visible={footerVisible} isRtl={isRtl} t={t} />
       <ContactUsWidget visible={contactVisible} isRtl={isRtl} />
     </>
@@ -1536,7 +1665,15 @@ function IAmOrganizerMobile() {
   const isRtl = dir === "rtl";
   const scenes = isRtl ? SCENES_AR : SCENES_EN;
   const scrollY = useScrollY();
-  const { rot: dragRot, grabbing, onPointerDown: ticketGrab } = useDraggableTicket();
+  const { rot: dragRot, grabbing, onPointerDown: ticketGrab, grabPos } = useDraggableTicket();
+  // See IAmOrganizerDesktop for the rationale — corner grabs pivot at the opposing
+  // corner; edge grabs pivot at the grabbed edge so the opposing edge swings.
+  const _absX = Math.abs(grabPos.x);
+  const _absY = Math.abs(grabPos.y);
+  const yEdge = _absY > _absX + 0.3 && _absY > 0.4;
+  const xEdge = _absX > _absY + 0.3 && _absX > 0.4;
+  const dragOriginX = yEdge ? 50 : xEdge ? ((grabPos.x + 1) / 2) * 100 : ((1 - grabPos.x) / 2) * 100;
+  const dragOriginY = xEdge ? 50 : yEdge ? ((grabPos.y + 1) / 2) * 100 : ((1 - grabPos.y) / 2) * 100;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -1628,30 +1765,41 @@ function IAmOrganizerMobile() {
               animation: "tzTicketBobMobile 3.8s ease-in-out infinite",
             }}
           >
+            {/* DRAG-tilt wrapper (outside flip) so its origin stays in screen-aligned
+                coords — pivots from the corner opposing the grab. */}
             <div style={{
               width: "100%", height: "100%", position: "relative",
               transformStyle: "preserve-3d",
-              transform: `rotateY(${ticketRotate + dragRot.y}deg) rotateX(${10 - flipEased * 7 + dragRot.x}deg) rotate(-6deg)`,
-              transition: "transform 60ms linear",
+              transformOrigin: `${dragOriginX}% ${dragOriginY}%`,
+              transform: `rotateY(${dragRot.y}deg) rotateX(${dragRot.x}deg)`,
+              transition: "transform-origin 180ms ease",
             }}>
-              <img
-                src={HERO_TICKET_SRC}
-                alt="Tazaker ticket"
-                draggable={false}
-                loading="eager"
-                fetchPriority="high"
-                decoding="async"
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none" }}
-              />
-              <img
-                src={HERO_TICKET_SRC}
-                alt=""
-                aria-hidden
-                draggable={false}
-                loading="eager"
-                decoding="async"
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none", transform: "rotateY(180deg)" }}
-              />
+              {/* flip wrapper — keeps default centre origin */}
+              <div style={{
+                width: "100%", height: "100%", position: "relative",
+                transformStyle: "preserve-3d",
+                transform: `rotateY(${ticketRotate}deg) rotateX(${10 - flipEased * 7}deg) rotate(-6deg)`,
+                transition: "transform 60ms linear",
+              }}>
+                <img
+                  src={HERO_TICKET_SRC}
+                  alt="Tazaker ticket"
+                  draggable={false}
+                  loading="eager"
+                  fetchPriority="high"
+                  decoding="async"
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none" }}
+                />
+                <img
+                  src={HERO_TICKET_SRC}
+                  alt=""
+                  aria-hidden
+                  draggable={false}
+                  loading="eager"
+                  decoding="async"
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", display: "block", backfaceVisibility: "hidden", userSelect: "none", pointerEvents: "none", transform: "rotateY(180deg)" }}
+                />
+              </div>
             </div>
           </div>
         </div>
