@@ -258,6 +258,40 @@ function useInView<T extends Element>(threshold = 0.18) {
   return { ref, inView: state.inView, direction: state.direction };
 }
 
+// ── scroll-progress hook: 0→1 as the element passes through the viewport ─────
+// Used by the analytics charts so the line draws / the pie fills in step with
+// the user's scroll rather than just on enter/exit.
+function useScrollProgress<T extends Element>() {
+  const ref = useRef<T | null>(null);
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      const el = ref.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      // 0 just before the element enters, 1 once it has fully scrolled past.
+      const total = rect.height + vh;
+      const passed = vh - rect.top;
+      setProgress(Math.max(0, Math.min(1, passed / total)));
+    };
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+  return { ref, progress };
+}
+
 // ── simple scroll hook (no preventDefault, native scroll) ─────────────────────
 function useScrollY() {
   const [y, setY] = useState(0);
@@ -848,6 +882,267 @@ function OrganizerTopBar({ isRtl }: { isRtl: boolean }) {
   );
 }
 
+// ── analytics charts (replaces phone+laptop on the pre-last "Analytics" scene) ─
+// • Donut pie: slow continuous rotation; segments fill clockwise from the top
+//   as the section scrolls into view. Brand colours, no card background.
+//   Hero $-value in the centre and a % label per segment, both counter-rotated
+//   via CSS so they stay legible while the pie spins.
+// • Line chart: smooth uptrending curve that draws progressively via a clip-path
+//   keyed to scroll progress, with Y-axis labels from 10% → 100% on the left
+//   and a live red "current %" pill that rides the curve. Numbers are derived
+//   from scroll progress so they update rapidly as the user scrolls.
+function AnalyticsCharts({ small = false }: { small?: boolean }) {
+  const { ref, progress } = useScrollProgress<HTMLDivElement>();
+  // Re-map raw progress so the pie fills mostly while the scene is centred in
+  // the viewport (not during the entry/exit tails).
+  const fill = Math.max(0, Math.min(1, (progress - 0.2) / 0.55));
+
+  // ── pie (donut) geometry ───────────────────────────────────────
+  const PIE = small ? 160 : 230;
+  const PR  = PIE * 0.42;
+  const PIR = PIE * 0.24;
+  const PC  = PIE / 2;
+  const segs = [
+    { v: 38, c: "#E04A2F" },
+    { v: 26, c: "#AA2C1F" },
+    { v: 22, c: "#6E1B11" },
+    { v: 14, c: "#E5D4CC" },
+  ];
+  const segTotal = segs.reduce((s, x) => s + x.v, 0);
+  let cum = 0;
+  const segData = segs.map((s) => {
+    const start = cum / segTotal;
+    cum += s.v;
+    return { ...s, start, end: cum / segTotal };
+  });
+  const arcs = segData.map((s, i) => {
+    const visEnd = Math.min(s.end, fill);
+    if (visEnd <= s.start + 0.001) return null;
+    const a0 = -Math.PI / 2 + s.start * 2 * Math.PI;
+    const a1 = -Math.PI / 2 + visEnd  * 2 * Math.PI;
+    const big = a1 - a0 > Math.PI ? 1 : 0;
+    const x0 = PC + PR  * Math.cos(a0); const y0 = PC + PR  * Math.sin(a0);
+    const x1 = PC + PR  * Math.cos(a1); const y1 = PC + PR  * Math.sin(a1);
+    const x2 = PC + PIR * Math.cos(a1); const y2 = PC + PIR * Math.sin(a1);
+    const x3 = PC + PIR * Math.cos(a0); const y3 = PC + PIR * Math.sin(a0);
+    const d = `M ${x0} ${y0} A ${PR} ${PR} 0 ${big} 1 ${x1} ${y1} L ${x2} ${y2} A ${PIR} ${PIR} 0 ${big} 0 ${x3} ${y3} Z`;
+    return <path key={i} d={d} fill={s.c} />;
+  });
+  // Segment % labels at each segment midpoint. CSS counter-rotation keeps the
+  // text horizontal even while the pie SVG spins.
+  const segLabels = segData.map((s, i) => {
+    const mid = (s.start + s.end) / 2;
+    const a = -Math.PI / 2 + mid * 2 * Math.PI;
+    const r = (PR + PIR) / 2;
+    const lx = PC + r * Math.cos(a);
+    const ly = PC + r * Math.sin(a);
+    const visible = fill >= mid - 0.02;
+    return (
+      <text
+        key={i}
+        x={lx} y={ly}
+        textAnchor="middle" dominantBaseline="central"
+        fontSize={PIE * 0.07}
+        fontWeight={800}
+        fontFamily="'Inter', sans-serif"
+        fill={s.c === "#E5D4CC" ? "#3A0D0A" : "#FFF1E6"}
+        opacity={visible ? 1 : 0}
+        style={{
+          transition: "opacity 280ms ease",
+          animation: "tzPieSpinReverse 32s linear infinite",
+          transformOrigin: "center center",
+          transformBox: "fill-box",
+          pointerEvents: "none",
+        }}
+      >
+        {s.v}%
+      </text>
+    );
+  });
+  // Hero centre values. revenueK shifts in step with `fill`; the secondary
+  // ticket count uses raw `progress` so it keeps ticking right up to the end
+  // of the scene, giving the eye two different cadences to follow.
+  const revenueK = Math.round(fill * 847);
+  const ticketsK = (progress * 12.48).toFixed(1);
+
+  // ── line chart geometry ───────────────────────────────────────
+  const LM  = small ? 30 : 38;  // left margin for Y-axis labels
+  const RP  = small ? 14 : 18;  // right padding
+  const LW  = small ? 290 : 400;
+  const LH  = small ? 140 : 175;
+  const pad = small ? 12 : 14;
+  // Uptrending sample data. ys: 0=top, 1=bottom; tuned to span ~14-96% of the
+  // chart's Y range so the line breathes within the 10%–100% labelled scale.
+  const ys  = [0.96, 0.88, 0.91, 0.74, 0.6, 0.46, 0.32, 0.16, 0.04];
+  const pts = ys.map((y, i) => {
+    const x = LM + (i / (ys.length - 1)) * (LW - LM - RP);
+    const yPx = pad + y * (LH - 2 * pad);
+    return [x, yPx] as const;
+  });
+  // Quadratic-Bezier smoothing between samples for a flowing curve.
+  const linePath = pts.reduce((acc, [x, y], i) => {
+    if (i === 0) return `M ${x} ${y}`;
+    const [px, py] = pts[i - 1];
+    const mx = (px + x) / 2;
+    return acc + ` Q ${mx} ${py} ${x} ${y}`;
+  }, "");
+  const lastX = pts[pts.length - 1][0];
+  const firstX = pts[0][0];
+  const areaPath = linePath + ` L ${lastX} ${LH - pad} L ${firstX} ${LH - pad} Z`;
+  // Marker position: linear interp across sample points, driven by raw scroll.
+  const markerIdx = progress * (ys.length - 1);
+  const lowI  = Math.min(ys.length - 1, Math.floor(markerIdx));
+  const highI = Math.min(ys.length - 1, lowI + 1);
+  const t = markerIdx - lowI;
+  const [mx0, my0] = pts[lowI];
+  const [mx1, my1] = pts[highI];
+  const mx = mx0 + (mx1 - mx0) * t;
+  const my = my0 + (my1 - my0) * t;
+  // Marker Y → % on the labelled 10–100% scale.
+  const currentPct = Math.max(10, Math.min(100,
+    Math.round(100 - ((my - pad) / (LH - 2 * pad)) * 90)));
+  // Y position for a given % on the labelled scale.
+  const yPosFor = (p: number) => pad + ((100 - p) / 90) * (LH - 2 * pad);
+  // Unique IDs per variant so desktop and mobile can coexist if both ever mount.
+  const variant = small ? "m" : "d";
+  const clipId   = `tz-line-clip-${variant}`;
+  const areaId   = `tz-line-area-${variant}`;
+  const strokeId = `tz-line-stroke-${variant}`;
+  // Clip the line to the user's scroll progress (drawn area expands left→right).
+  const clipW = LM + (LW - LM - RP) * progress + 1;
+
+  return (
+    <div ref={ref} style={{
+      display: "flex", flexDirection: "column", alignItems: "center",
+      justifyContent: "center", gap: small ? 14 : 22, width: "100%",
+    }}>
+      <svg width={PIE} height={PIE} viewBox={`0 0 ${PIE} ${PIE}`}
+           style={{
+             overflow: "visible",
+             animation: "tzPieSpin 32s linear infinite",
+             filter: "drop-shadow(0 10px 26px rgba(0,0,0,0.45))",
+           }}>
+        {arcs}
+        {segLabels}
+        {/* Hero centre block — counter-rotates as a group so the SVG spin
+            doesn't tumble the text. */}
+        <g style={{
+          animation: "tzPieSpinReverse 32s linear infinite",
+          transformOrigin: "center center",
+          transformBox: "fill-box",
+        }}>
+          <text
+            x={PC} y={PC - PIE * 0.085}
+            textAnchor="middle" dominantBaseline="central"
+            fontSize={PIE * 0.055}
+            fontWeight={700}
+            fontFamily="'Inter', sans-serif"
+            fill="rgba(248,231,222,0.55)"
+            letterSpacing="0.18em"
+          >
+            REVENUE
+          </text>
+          <text
+            x={PC} y={PC - PIE * 0.01}
+            textAnchor="middle" dominantBaseline="central"
+            fontSize={PIE * 0.16}
+            fontWeight={800}
+            fontFamily="'Bricolage Grotesque', system-ui, sans-serif"
+            fill="#F8E7DE"
+            style={{ letterSpacing: "-0.01em" }}
+          >
+            ${revenueK}K
+          </text>
+          <text
+            x={PC} y={PC + PIE * 0.095}
+            textAnchor="middle" dominantBaseline="central"
+            fontSize={PIE * 0.05}
+            fontWeight={600}
+            fontFamily="'Inter', sans-serif"
+            fill="rgba(248,231,222,0.6)"
+          >
+            {ticketsK}K tickets
+          </text>
+        </g>
+      </svg>
+
+      <svg width={LW} height={LH} viewBox={`0 0 ${LW} ${LH}`}
+           style={{ overflow: "visible", filter: "drop-shadow(0 10px 22px rgba(0,0,0,0.4))" }}>
+        <defs>
+          <linearGradient id={areaId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%"   stopColor="rgba(224,74,47,0.5)" />
+            <stop offset="100%" stopColor="rgba(170,44,31,0)" />
+          </linearGradient>
+          <linearGradient id={strokeId} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%"   stopColor="#AA2C1F" />
+            <stop offset="100%" stopColor="#E04A2F" />
+          </linearGradient>
+          <clipPath id={clipId}>
+            <rect x="0" y="0" width={clipW} height={LH} />
+          </clipPath>
+        </defs>
+        {/* Y-axis: 10% bottom → 100% top, with faint dashed gridlines. */}
+        {[10, 40, 70, 100].map((p) => (
+          <g key={p}>
+            <text
+              x={LM - 8} y={yPosFor(p)}
+              textAnchor="end" dominantBaseline="central"
+              fontSize={small ? 9 : 11}
+              fontWeight={700}
+              fontFamily="'Inter', sans-serif"
+              fill="rgba(248,231,222,0.6)"
+              letterSpacing="0.06em"
+            >
+              {p}%
+            </text>
+            <line
+              x1={LM} y1={yPosFor(p)} x2={LW - RP} y2={yPosFor(p)}
+              stroke="rgba(248,231,222,0.08)" strokeWidth={1}
+              strokeDasharray="2 4"
+            />
+          </g>
+        ))}
+        <g clipPath={`url(#${clipId})`}>
+          <path d={areaPath} fill={`url(#${areaId})`} />
+          <path d={linePath} fill="none"
+                stroke={`url(#${strokeId})`}
+                strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+        {progress > 0.02 && (
+          <g>
+            <circle cx={mx} cy={my} r={small ? 8 : 10} fill="rgba(224,74,47,0.28)" />
+            <circle cx={mx} cy={my} r={small ? 4 : 5}  fill="#FFE9DE" />
+            {/* Live % pill — sits above the marker, updates as you scroll. */}
+            <g>
+              <rect
+                x={mx - (small ? 22 : 27)}
+                y={my - (small ? 32 : 38)}
+                width={small ? 44 : 54}
+                height={small ? 19 : 23}
+                rx={small ? 10 : 12}
+                fill="#AA2C1F"
+                stroke="rgba(255,255,255,0.22)" strokeWidth={1}
+                style={{ filter: "drop-shadow(0 4px 10px rgba(0,0,0,0.5))" }}
+              />
+              <text
+                x={mx} y={my - (small ? 22.5 : 26.5)}
+                textAnchor="middle" dominantBaseline="central"
+                fontSize={small ? 11 : 13}
+                fontWeight={800}
+                fontFamily="'Bricolage Grotesque', system-ui, sans-serif"
+                fill="#FFE9DE"
+                letterSpacing="-0.01em"
+              >
+                {currentPct}%
+              </text>
+            </g>
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+}
+
 // ── middle scene: visual LEFT, text RIGHT ─────────────────────────────────────
 function MiddleScene({ scene, screenIndex, isRtl, isLight: isLightProp }: { scene: SceneData; screenIndex: number; isRtl: boolean; isLight?: boolean }) {
   // default: last middle scene (index 2) sits on a light/cream background → dark text.
@@ -885,7 +1180,8 @@ function MiddleScene({ scene, screenIndex, isRtl, isLight: isLightProp }: { scen
       padding: "80px 8vw",
       direction: isRtl ? "rtl" : "ltr",
     }}>
-      {/* LEFT: scene 2 → people image; scenes 3 & 4 → phone + laptop cluster */}
+      {/* LEFT: scene 2 → people image; scene 3 → phone + laptop cluster;
+                scene 4 (Analytics / pre-last) → SVG pie + line charts. */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center", ...reveal(delays.visual) }}>
         {screenIndex === 0 ? (
           <img
@@ -896,6 +1192,8 @@ function MiddleScene({ scene, screenIndex, isRtl, isLight: isLightProp }: { scen
             decoding="async"
             style={{ width: "100%", maxWidth: 560, height: "auto", display: "block", objectFit: "contain", userSelect: "none", filter: "drop-shadow(0 24px 40px rgba(0,0,0,0.45))" }}
           />
+        ) : screenIndex === 2 ? (
+          <AnalyticsCharts />
         ) : (
           <>
             <LaptopMockup tilt={-4} screen={screenIndex} />
@@ -1170,6 +1468,18 @@ function IAmOrganizerDesktop() {
         @keyframes tzTicketBob {
           0%,100% { transform: translateY(0px)   rotate(0.3deg); }
           50%     { transform: translateY(-18px)  rotate(-0.3deg); }
+        }
+        /* Slow continuous rotation for the analytics donut pie. */
+        @keyframes tzPieSpin {
+          from { transform: rotate(0deg); }
+          to   { transform: rotate(360deg); }
+        }
+        /* Counter-rotation for pie labels / hero text — keeps them upright
+           while the pie SVG spins. Same 32s/linear timing as tzPieSpin so the
+           two animations cancel out exactly. */
+        @keyframes tzPieSpinReverse {
+          from { transform: rotate(0deg); }
+          to   { transform: rotate(-360deg); }
         }
         /* responsive: stack to single column on mobile */
         @media (max-width: 900px) {
@@ -1527,6 +1837,8 @@ function MiddleSceneMobile({ scene, screenIndex, isRtl, isLight: isLightProp }: 
             decoding="async"
             style={{ width: "100%", maxWidth: 360, height: "auto", display: "block", objectFit: "contain", userSelect: "none", filter: "drop-shadow(0 18px 30px rgba(0,0,0,0.45))" }}
           />
+        ) : screenIndex === 2 ? (
+          <AnalyticsCharts small />
         ) : (
           // Scale the existing phone mockup down so it fits on a phone viewport
           // without rewriting its internal dimensions.
@@ -1728,6 +2040,14 @@ function IAmOrganizerMobile() {
         @keyframes tzTicketBobMobile {
           0%,100% { transform: translateY(0px)   rotate(0.3deg); }
           50%     { transform: translateY(-10px) rotate(-0.3deg); }
+        }
+        @keyframes tzPieSpin {
+          from { transform: rotate(0deg); }
+          to   { transform: rotate(360deg); }
+        }
+        @keyframes tzPieSpinReverse {
+          from { transform: rotate(0deg); }
+          to   { transform: rotate(-360deg); }
         }
       `}</style>
 
