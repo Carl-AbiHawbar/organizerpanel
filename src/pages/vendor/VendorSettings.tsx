@@ -38,7 +38,7 @@ export default function VendorSettings() {
       {/* Header */}
       <div>
         <h1 className="text-2xl font-heading font-bold">Settings</h1>
-        <p className="text-muted-foreground">Manage your account and preferences</p>
+        <p className="text-[#b8a098]">Manage your account and preferences</p>
       </div>
 
       {/* Organization Profile */}
@@ -116,7 +116,7 @@ export default function VendorSettings() {
           <p className="text-xs text-muted-foreground mt-1">Chase Bank - Checking</p>
         </div>
 
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" className="border-[#E5D4CC]/25 text-[#F5EDE8] bg-[#2a1612] hover:bg-[#3a2018]">
           Update Payout Method
         </Button>
       </div>
@@ -176,9 +176,9 @@ export default function VendorSettings() {
         <div className="flex items-center justify-between p-4 rounded-lg bg-background/50">
           <div>
             <p className="font-medium text-sm">Password</p>
-            <p className="text-xs text-muted-foreground">Last changed 30 days ago</p>
+            <p className="text-xs text-[#b8a098]">Last changed 30 days ago</p>
           </div>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" className="border-[#E5D4CC]/25 text-[#F5EDE8] bg-[#2a1612] hover:bg-[#3a2018]">
             Change Password
           </Button>
         </div>
@@ -186,9 +186,9 @@ export default function VendorSettings() {
         <div className="flex items-center justify-between p-4 rounded-lg bg-background/50">
           <div>
             <p className="font-medium text-sm">Two-Factor Authentication</p>
-            <p className="text-xs text-muted-foreground">Add an extra layer of security</p>
+            <p className="text-xs text-[#b8a098]">Add an extra layer of security</p>
           </div>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" className="border-[#E5D4CC]/25 text-[#F5EDE8] bg-[#2a1612] hover:bg-[#3a2018]">
             Enable 2FA
           </Button>
         </div>

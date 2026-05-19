@@ -1,0 +1,296 @@
+
+Tazaker Organizer Website (Backend + Organizer/Admin UI)
+Full Notes From This Chat Thread (No Missing Details)
+This document is a clean “remember-everything” checklist of what we agreed on in this chat.
+It’s written in a simple way so you can share it with anyone building the backend + organizer website.
+
+Big Picture: What This Organizer Website Is
+Think of the organizer website like a control room for an organizer to run events.
+It has: - A top bar (search + account menu) - A left sidebar (modules like Events, Orders, PR, Finance…) - An Events system (create, edit, publish, duplicate, editions/series) - Ticketing options (normal tickets, seat map tickets, pass/multi-day events) - Tables system (optional module per event, with multi-day support) - PR tools (PR links + commissions + PR portal) - Check-in tools (scanner accounts + offline scanning) - Analytics & scheduled reports - Finance wallet + withdrawals - Ticket gifting/transfer between users - Social profiles (organizers + artists have profiles, follows, verified badges)
+
+Accounts, Login, and “IAM-Style” Users (Permissions)
+Organizer accounts
+Organizer users log in with:
+Email + password
+Optional OTP/2FA toggle
+Customer accounts (buyers/users)
+Default login is phone
+Option to also allow email login
+Root account vs sub-users (AWS/IAM style)
+There is a Root Organizer Account (owner).
+Root can create sub-users (team members) like “IAM users”.
+Sub-users get permissions per module/tab using 3 levels:
+No Access
+View
+Edit
+Very important permission behavior
+The owner must explicitly check/uncheck everything.
+If a user tries to open something they don’t have:
+Show an Access Denied screen:
+“You don’t have access… Ask your organizer admin.”
+Permissions apply immediately when the user refreshes.
+Settings placement
+Root-level identity/security/settings live under Settings (like AWS root settings).
+Still, root can delegate operational permissions to team users.
+
+Organizer Panel Navigation (Top Bar + Sidebar)
+Top bar (header)
+Global navigation search (jump to modules fast)
+User menu (account/profile/logout)
+Sidebar modules (AWS-style)
+Dashboard
+Events
+Orders
+Attendees (org-wide)
+Check-in
+PR
+Analytics (with a scheduled reports page inside)
+Finance
+Users & Permissions
+Settings (root identity/security)
+Audit Log (last 30 days)
+
+Dashboard (Organizer Home)
+Dashboard shows quick “big numbers” tiles: - Gross Revenue - Net Revenue - Tickets Sold - Sales Today vs Yesterday - Check-ins
+
+Events Module: Events Table + Bulk Actions
+Events table columns (exactly these)
+Event Name
+includes small text for Pending or Rejection note
+Date/Time
+Venue/City
+Status (Draft / Pending / Live)
+Ticketing mode (Normal / Seat Map / Pass Mode)
+Tickets sold
+Gross revenue
+Check-ins
+Last updated
+Actions behavior (no per-row “Actions” column)
+Each row has a checkbox selection.
+When you select event(s), a toolbar appears with an AWS-like Actions dropdown.
+Actions include: - Open/View/Edit - Publish / Unpublish (sales paused) - Duplicate event - Create Linked Edition (series system, yearly events)
+Clicking a row can also open the event editor.
+
+Create Event Wizard (Step-by-Step)
+The wizard is multi-step and uses clear “section boxes” like AWS.
+Step 1 — Basics
+Event name
+Category/type (simple input)
+Description
+Cover image
+Step 2 — Date & Venue
+Start date/time + end date/time
+Venue Library:
+Select existing venue, or
+Create new venue
+Venue includes a map pin (latitude/longitude) shown at the bottom
+Step 3 — Capacity & Rules (Required)
+Overall event capacity (required)
+Purchase limits (required):
+Max per order
+Max per user per event
+Limit per ticket type
+Advanced option:
+Overall event sales window
+Step 4 — Ticketing Setup (Big Toggles / Big Choice)
+Organizer chooses: - Normal tickets OR Seat Map tickets
+Then also toggles optional modules: - Pass Mode (Multi-day) toggle (enables day blocks + full pass logic) - Tables toggle (enables Tables tab/features) - Guestlist toggle (enabled here, configured later)
+Step 5A — Tickets (Normal OR Pass Mode)
+Tickets are built using: - Ticket groupings - Waves inside each group
+Includes: - Duplicate ticket type button
+- duplicated items show “copied from previous” flag - Ticket visibility per ticket type: - Public - Hidden - Password-protected - Sales dates per ticket type - Advanced: - “Holds” per ticket type (accounting/internal)
+Important rule: - You cannot publish unless there is at least 1 sellable inventory.
+Step 5B — Seat Map (If Seat Map mode)
+Seat map supports: - Choose a template OR upload an “AI floor-map” OR draw boxes manually - Define sections - Each section has: - Price - Seat count - Bulk edit rows - Disable seats - Buyer seat selection colors: - Taken = red - Available = orange - Total seats across sections must not exceed the overall event capacity
+Multi-day seat logic: - For multi-day events, seat map is handled per day by default - Advanced “Full Pass Only Event” can make seats sticky across days (same seat every day)
+Step 6 — Guestlist
+Ways to upload guestlist: - Manual add - Bulk paste - Excel upload - Download sample Excel file
+Extra rules: - Email is optional - Optional max guestlist count overall - If no email, it’s still valid as a door list entry
+Step 7 — PR + Advanced Controls
+PR controls: - Create PR links per event - Each PR link can include: - Multiple ticket types - A quota per ticket type - Expiry date/time - Active toggle - Commission: - The organizer sets commission % per PR per event - System calculates PR commission owed from PR sales
+Advanced toggle: - Full Pass Only Event - Special behavior for multi-day seat + tables (sticky reservation logic)
+Step 8 — Media
+Optional gallery images
+Optional promo video link
+Step 9 — Review & Save
+Save Draft
+Preview customer view
+Publishing opens a more detailed “review page” (see Publish section)
+
+Inside Each Event: Event Console Tabs
+Each event has an “Event Console” with tabs.
+Top-right status button behavior
+Button is orange when action is possible
+Button is greyed out when action is not possible
+Actions include:
+Publish
+Republish
+Unpublish (sales paused)
+Tabs (and what each one includes)
+Overview - Summary + key numbers + status
+Tickets - Waves + limits + visibility + sales dates - Duplicate ticket type - Optional “holds”
+Pass Mode (only if enabled) - Day blocks (D1 / D2 / D3…) - Full Pass group - Full Pass QR behavior: - One QR - Can be scanned once per day
+Seat Map (if enabled) - Per-day logic by default for multi-day - Advanced full-pass-only makes seat sticky across days
+Guestlist - Managed here (upload/edit)
+PR Links - Per-event PR links - quotas per ticket type - expiry + toggle - commission % per PR
+Tables (optional toggle) - Shows: - Floor map image - Scrollable table cards - Table statuses include: - Available - Reserved - Fully paid / fully reserved - Canceled - PR-reserved tables appear as Reserved (not available)
+Multi-day tables rule (very important): - If the event is multi-day and days = 3: - Tables automatically becomes Day 1 / Day 2 / Day 3 sub-tabs - Each day is configured independently - Example: organizer can reserve more tables for PR on Day 2 that are not reserved Day 1
+Orders (event-only) - Orders list for that event
+Attendees (event-only) - Paid attendees + guestlist in the same area - Filters can isolate guestlist - Platform attendees are read-only - Guestlist entries are created by organizer tools - Actions needed: - Resend email - Cancel - Transfer on behalf - Add notes - Ticket transfer updates attendee name (see Ticket Transfer section)
+Waitlist (event-only) - Only shows when sold out - First come first served - When capacity opens, system sends a time-limited buy link - The price should be the current price - Organizer can resend only if spots still exist
+Check-in Setup - Create scanning staff accounts per event - Staff can be tagged like: - gate:vip - gate:main - No re-entry feature
+Media - Gallery + promo video for this edition
+Publish - Publish review looks like a “PDF-style summary” - Inline edit links that save immediately - Submit goes into Pending approval - Any later edits require re-approval
+
+Publishing Status Flow (What “Status” Means)
+Event statuses: - Draft - Pending Approval - Live - Rejected (with note) - Unpublished (sales paused) - (Optional) Archived
+Rules: - Draft → Pending when publishing submitted - Pending → Live if approved - Pending → Rejected with a reason note - Live → Unpublished means sales paused - Unpublished → Pending again when republish requested - Editing a Live event triggers re-approval (goes Pending again)
+
+Event Editions (Series) + Previous Editions on Customer Page
+Creating a yearly edition
+From Events table: - Select an event → Actions → Create Linked Edition - This creates a new event that is linked under the same “series” - The system duplicates the event, then opens the wizard immediately - Organizer edits this year’s details, then reviews and publishes
+Customer event page layout
+When a customer opens an event: 1. They first see ticket groupings + waves 2. Below tickets, they see Previous Editions previews (example: last year’s title)
+Click behavior: - Clicking a previous edition opens a gallery modal - No navigation to past event page
+Media logic: - Each edition has its own gallery - The “Previous Editions” modal shows that edition’s gallery
+
+Tables + Reservation Observability (Inside Tables Tab)
+Reservation Observability placement
+It is NOT a separate tab
+It is a button/section inside the Tables tab
+It is event-scoped (inside each event)
+Multi-day behavior
+If event is multi-day:
+Reservation Observability also has Day 1 / Day 2 / Day 3 sub-tabs
+It matches the Tables day tabs
+Reservation Observability view
+Default view: - Shows the floor map - Tables are clickable - Each table has: - A name - A price - Notes (when clicked)
+Color rules (map colors) - Green = Available - Orange = Reserved with deposit - Red = Fully reserved - Canceled = a different shade of green (distinct from Available)
+
+Check-in System (Scanner App + Web Backup)
+Two scanner options
+Main: Scanner app
+Backup: Web scanner
+Offline-first behavior
+Scanner app can import attendee list
+Works offline
+Syncs later when internet is back
+Live updates occur if internet exists (example: new guestlist added during event)
+Scanning behavior
+Scan the order QR → show all items in the order
+Staff chooses what to check in
+Supports partial quantities
+Can add simple “door notes”
+Search mode
+Search by:
+Name
+Phone
+Order ID
+Offline conflict behavior - First sync wins - Later sync becomes a flagged duplicate - Timestamp is stored
+
+PR Module (Organizer Side + PR Portal)
+Organizer PR list (global table)
+Should show columns like: - PR name - Email - Active links count - Tickets sold - Commission owed - Top event - Status
+Creating PR users
+Organizer can create PR accounts
+PR accounts should only get PR portal access (other modules denied)
+PR links per event
+Each PR link can have: - Multiple ticket types - Quota per ticket type - Expiry - Active toggle - Commission % (per PR per event)
+Commission calculation (simple) - PR commission owed = (sales made through PR link) × (commission %)
+PR Portal (PR user view)
+PR can: - View their links - See quotas - See live sales + commission - See buyer list (names + emails) PR cannot: - Create new links
+PR Tables/Lounges selling (internal process)
+Organizer can reserve tables for PR
+PR can work offline
+Organizer confirms completion
+Organizer can mark PR as “Paid”
+Totals update live
+Finalized when event ended
+
+Analytics Module
+Analytics should support: - “All possible” analytics views (big filter/breakdown menu) - Strong filtering by: - Time - Event - Ticket types - PR - Check-in - (and other breakdowns)
+Advanced: - Export options: - CSV - Excel - PDF
+Scheduled Reports (inside Analytics) - Daily / weekly / post-event - Email recipients = organizer team
+Attendees Insights (org-wide) - See people who attend multiple events - Cross-event views
+
+Finance Module + Wallet + Withdrawals + Resale
+Wallet
+Shows available balance only
+Payout destinations
+Organizer can save multiple payout destinations: - Wish Money - Bank transfer - Neo-to-Neo
+Withdrawals
+Organizer can withdraw partial or full
+“Withdraw full balance” button autofills amount
+Can select payout destination
+Needs phone and optional note
+Withdrawal statuses: - Pending - Approved - Rejected (with note) - Paid
+Resale market rules
+There is a global resale market
+Max resale price = original price + 30%
+Tazaker cut from seller = 7%
+Seller gets credited to wallet
+
+Ticket Gifting / Transfer (Very Important)
+People can gift/transfer tickets to other users
+Recipient must have a Tazaker account
+After transfer:
+Ticket ownership changes
+Ticket name changes to the recipient’s name
+Organizer views (Orders/Attendees) must also show the updated owner
+
+Organizer + Artist Profiles + Social Following
+Public profiles (Instagram-like)
+Organizers have public profiles
+Artists have public profiles
+Users can follow:
+Organizers
+Artists
+Other users
+Verified badge styles (must be different)
+Organizer verified badge = one style
+DJ/Artist verified badge = different style
+Artist creation + verification flow
+At launch: - Tazaker admin creates a bulk list of verified artists (seed list)
+Later: - Artists can contact Tazaker and get accounts created by admin - A normal user can request an artist badge from their profile - Admin approves the request
+Event lineup behavior
+When organizer edits an event: - They can search/select an artist profile (if it exists) - Or type a free-text artist name if not found
+
+Co-Hosts for Events
+Events can have optional co-host organizers
+Only the primary organizer can edit the event
+Co-host is display-only
+Public display: - Two profile pictures shown next to each other - Both names shown in organizer section
+
+Venue Library
+Organizer has a venue library (multiple venues saved)
+Each venue includes:
+Name
+Address + city
+Latitude/longitude pin (map placement)
+Venue pin info shown at bottom in venue setup
+
+Seat Map Templates
+Seat map templates are chosen per event
+There is no organizer-level seat map template library at launch
+Organizer selects from templates offered by the system
+
+Ticket Templates
+No organizer-level “ticket templates library” at launch
+
+Audit Log (Last 30 Days)
+Audit log should store user actions (not noisy system logs), for 30 days.
+Examples of actions tracked: - Login/logout - Create/edit/delete event - Publish submit - Ticket edits - Seat map edits - Guestlist changes - PR link changes - Commission changes - User/permission changes - Payout destination changes - Cancel/transfer/resend actions
+Filtering: - Primary filter is by user - Basic date filtering allowed
+
+Quick “No Confusion” Notes (Tiny but Important)
+Tickets in Pass Mode are already logically grouped by:
+Day 1 waves
+Day 2 waves
+Day 3 waves
+Full pass waves
+So we do not add extra “tickets day tabs”.
+Tables do get day tabs in multi-day events.
+Reservation Observability is inside Tables and also follows day tabs.
+Seat map “available color” is orange (buyer view), but table reservation map “available” is green.
+(Two different things, two different UIs.)
+

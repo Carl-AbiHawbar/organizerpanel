@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { ArrowUpRight } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,9 @@ export const ImAnOrganizerLink = ({ dark = false, forceLight = false }: ImAnOrga
   const { t } = useLanguage();
   return (
     <Link
-      to="/vendor/auth"
+      to="/iamorganizer"
+      target="_blank"
+      rel="noopener noreferrer"
       className={cn(
         "text-[13px] font-light tracking-wide transition-colors",
         forceLight ? "text-white hover:text-white/90" : dark ? "text-black hover:text-black/90" : "text-white/80 hover:text-white"

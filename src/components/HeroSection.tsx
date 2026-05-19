@@ -1,3 +1,4 @@
+import { OptimizedImg } from "@/components/OptimizedImg";
 import { Ticket3D } from "@/components/Ticket3D";
 import shotgunGradient from "@/assets/hero-gradient.jpeg";
 
@@ -6,10 +7,12 @@ export const HeroSection = () => {
     <section className="relative min-h-[650px] bg-[#0a0a0a] overflow-visible">
       {/* Gradient on top-left corner */}
       <div className="absolute left-0 top-0 w-[45vw] max-w-[600px] h-auto z-0 pointer-events-none">
-        <img
+        <OptimizedImg
+          priority
           src={shotgunGradient}
           alt=""
           aria-hidden="true"
+          sizes="(max-width: 1200px) 45vw, 600px"
           className="w-full h-auto object-contain opacity-80"
         />
       </div>

@@ -1,10 +1,11 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
+import { RasterWebpPicture } from "@/components/OptimizedImg";
 import { useLanguage } from "@/contexts/LanguageContext";
 import "./FooterReplica.css";
 
 /** Emblem on the top edge of the footer, centered. */
-const LOGO_SRC = "/footer-emblem/TAZAKER_Logo-03-emblem-red-widgetBlurred.png";
+const LOGO_SRC = "/media/brand/footer-emblem/TAZAKER_Logo-03-emblem-red-widgetBlurred.png";
 
 /** Desktop: melodic pattern — lines curving into each other, peaks meeting troughs (mobile unchanged). */
 function DecorativeLinesDesktop() {
@@ -48,20 +49,29 @@ function DecorativeLines() {
 export function FooterReplica() {
   const { t } = useLanguage();
   return (
-    <footer className="footer-replica" role="contentinfo">
+    <footer id="site-footer" className="footer-replica" role="contentinfo">
       <div className="footer-replica-block">
         <DecorativeLines />
 
-        {/* Emblem: centered on the top edge of the footer */}
+        {/* Emblem: centered on the top edge of the footer; narrow hit target so mis-taps don’t go home */}
         <div className="footer-replica-logo-wrap">
-          <Link to="/" aria-label="tazaker home">
-            <img src={LOGO_SRC} alt="tazaker" />
-          </Link>
+          <RasterWebpPicture
+            src={LOGO_SRC}
+            alt="tazaker"
+            sizes="120px"
+            className="footer-replica-logo-img"
+            draggable={false}
+          />
+          <Link
+            to="/"
+            className="footer-replica-logo-link"
+            aria-label="tazaker home"
+          />
         </div>
 
         {/* I'm an Organizer: top left of footer */}
         <div className="footer-replica-organizer-top">
-          <Link to="/vendor/auth" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
+          <Link to="/iamorganizer" target="_blank" rel="noopener noreferrer" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
         </div>
 
         <div className="footer-replica-inner">
@@ -69,7 +79,7 @@ export function FooterReplica() {
           <div className="footer-replica-bottom-row">
             {/* Mobile only: I'm an Organizer on the right side of footer (grid column 2, row 1) */}
             <div className="footer-replica-organizer-right">
-              <Link to="/vendor/auth" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
+              <Link to="/iamorganizer" target="_blank" rel="noopener noreferrer" className="footer-replica-link footer-replica-organizer-link">{t("nav.imAnOrganizer").toUpperCase()}</Link>
             </div>
             <div className="footer-replica-columns">
               {/* Support */}
@@ -77,16 +87,16 @@ export function FooterReplica() {
                 <h3 className="footer-replica-heading">{t("footer.support").toUpperCase()}</h3>
                 <ul className="footer-replica-list">
                   <li><Link to="/help" className="footer-replica-link">{t("footer.helpCenter")}</Link></li>
-                  <li><a href="#" className="footer-replica-link">{t("footer.contactUs")}</a></li>
-                  <li><a href="#" className="footer-replica-link">{t("footer.reportContent")}</a></li>
-                  <li><a href="#" className="footer-replica-link">{t("footer.refunds")}</a></li>
+                  <li><Link to="/contact" className="footer-replica-link">{t("footer.contactUs")}</Link></li>
+                  <li><Link to="/report-content" className="footer-replica-link">{t("footer.reportContent")}</Link></li>
+                  <li><Link to="/refunds" className="footer-replica-link">{t("footer.refunds")}</Link></li>
                 </ul>
               </div>
               {/* About */}
               <div className="footer-replica-col">
                 <h3 className="footer-replica-heading">{t("footer.about").toUpperCase()}</h3>
                 <ul className="footer-replica-list">
-                  <li><a href="#" className="footer-replica-link">{t("footer.ourStory")}</a></li>
+                  <li><Link to="/our-story" className="footer-replica-link">{t("footer.ourStory")}</Link></li>
                   <li><Link to="/how-it-works" className="footer-replica-link">{t("footer.howItWorks")}</Link></li>
                   <li><Link to="/terms" className="footer-replica-link">{t("footer.termsOfService")}</Link></li>
                 </ul>
@@ -94,17 +104,24 @@ export function FooterReplica() {
               {/* Authenticity */}
               <div className="footer-replica-col">
                 <h3 className="footer-replica-heading">{t("footer.authenticity").toUpperCase()}</h3>
-                <div className="footer-replica-badges-row">
-                  <span className="footer-replica-badge">VISA</span>
-                  <span className="footer-replica-badge">MC</span>
+                <div className="footer-replica-authenticity-visa">
+                  <span className="footer-replica-visa-standalone" aria-label="Visa">
+                    <img src="/media/payment/visa.svg" alt="" className="footer-replica-payment-mark-img footer-replica-payment-mark-img--visa" width="88" height="52" decoding="async" />
+                  </span>
+                  <span className="footer-replica-mc-standalone" aria-label="Mastercard">
+                    <img src="/media/payment/mastercard.svg" alt="" className="footer-replica-payment-mark-img footer-replica-payment-mark-img--mastercard" width="38" height="22" decoding="async" />
+                  </span>
                 </div>
-                <div className="footer-replica-badges-row">
-                  <span className="footer-replica-badge">Areeba</span>
-                  <span className="footer-replica-badge">Malik's Wish</span>
-                  <span className="footer-replica-badge">Whish</span>
+                <div className="footer-replica-authenticity-partner-logos">
+                  <span className="footer-replica-maliks-standalone" aria-label="Malik's Wish">
+                    <img src="/media/payment/maliks.png" alt="" className="footer-replica-payment-mark-img footer-replica-payment-mark-img--maliks" width="104" height="36" decoding="async" />
+                  </span>
+                  <span className="footer-replica-whish-standalone" aria-label="Whish">
+                    <img src="/media/payment/whish.png" alt="" className="footer-replica-payment-mark-img footer-replica-payment-mark-img--whish" width="96" height="48" decoding="async" />
+                  </span>
                 </div>
                 <p className="footer-replica-authenticity-text">
-                  {t("footer.secureTransactions")} · {t("footer.authenticTickets")}
+                  {t("footer.secureTransactions")} · {t("footer.authenticTickets")} · {t("footer.tazakerSal")}
                 </p>
               </div>
             </div>

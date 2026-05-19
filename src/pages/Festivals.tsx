@@ -8,8 +8,13 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { apiRequest } from "@/services/api";
+import { mergeOrganizerAvatarsIntoEvents } from "@/lib/mergeOrganizerAvatars";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
+import {
+  EXPLORE_FESTIVAL_CONCERT_CARD_FRAME,
+  EXPLORE_FESTIVAL_CONCERT_CARD_STYLE,
+} from "@/components/HomeEventsSection";
 
 interface Event {
   id: string;
@@ -20,6 +25,7 @@ interface Event {
   city: string;
   startingPrice: number;
   organizer: string;
+  organizerAvatar?: string;
   category: string;
 }
 
@@ -54,8 +60,11 @@ export default function Festivals() {
       const params = new URLSearchParams({ category: "festivals" });
       if (selectedCity !== "all") params.append("city", selectedCity);
 
-      const data = await apiRequest<Event[]>(`/events?${params.toString()}`);
-      setEvents(data);
+      const [data, organizers] = await Promise.all([
+        apiRequest<Event[]>(`/events?${params.toString()}`),
+        apiRequest<{ name: string; logoUrl?: string | null }[]>("/organizers").catch(() => []),
+      ]);
+      setEvents(mergeOrganizerAvatarsIntoEvents(data, organizers));
     } catch (err) {
       setEvents([]);
       setError(err instanceof Error ? err.message : "Failed to load from database");
@@ -76,34 +85,55 @@ export default function Festivals() {
   return (
     <div className="min-h-screen bg-black">
       <Navigation solidBackground logoSrc="/footer-emblem/tazaker_logo-creamy_cutout.png" />
+      <div
+        className="event-detail-nav-neon-sun event-detail-nav-neon-sun--explore event-detail-nav-neon-sun--pulse pointer-events-none fixed top-0 z-[49] hidden lg:block"
+        aria-hidden
+      />
 
-      <div className="pt-24 pb-12 relative z-0">
+      <div className="relative z-0 pb-12 pt-24 md:pt-20">
         <button
           type="button"
           onClick={() => navigate("/")}
           className={cn(
-            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 hover:bg-white/10 hover:text-white transition-colors",
-            dir === "rtl" ? "right-4" : "left-4"
+            "absolute top-[4.25rem] z-10 flex h-10 w-10 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white md:hidden",
+            dir === "rtl" ? "right-4 left-auto" : "left-4",
           )}
           aria-label="Go back"
         >
           {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
         </button>
-        <div className="container mx-auto px-4 pt-6">
-          {/* Header */}
-          <div className="mb-8">
-            <h1 className="text-4xl font-heading font-bold mb-2 text-white">
-              {t("festivals.pageTitle")}
-            </h1>
-            <p className="text-white/70">
-              {t("festivals.subtitle")} — {events.length} {t("festivals.countLabel")}
-            </p>
-          </div>
+        <div className="container mx-auto px-4 pt-6 md:pt-1">
+          <div className="max-md:contents md:mx-auto md:flex md:max-w-6xl md:flex-col md:space-y-7">
+            <div className="mb-8 flex flex-col gap-2 md:mb-0 md:gap-3">
+              <div
+                className={cn(
+                  "hidden w-full md:flex",
+                  dir === "rtl" ? "justify-end" : "justify-start",
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => navigate("/")}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+                  aria-label="Go back"
+                >
+                  {dir === "rtl" ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
+                </button>
+              </div>
+              <header className="space-y-2 md:space-y-2.5">
+                <h1 className="text-4xl font-heading font-bold text-white text-balance">
+                  {t("festivals.pageTitle")}
+                </h1>
+                <p className="text-white/70">
+                  {t("festivals.subtitle")} — {events.length} {t("festivals.countLabel")}
+                </p>
+              </header>
+            </div>
 
           {/* Filters */}
-          <div className="glass-card p-4 rounded-xl mb-8 border border-white/10">
+          <div className="glass-card explore-filters-shell mb-8 rounded-xl border border-white/10 p-4 md:mb-0">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="md:col-span-2 relative">
+              <div className="explore-search-field-wrap md:col-span-2 relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-white/50" aria-hidden />
                 <Input
                   placeholder={t("festivals.searchPlaceholder")}
@@ -114,19 +144,21 @@ export default function Festivals() {
                 />
               </div>
 
-              <Select value={selectedCity} onValueChange={setSelectedCity}>
-                <SelectTrigger className="bg-white/5 border-white/10 text-white">
-                  <SelectValue placeholder={t("festivals.city")} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t("festivals.allCities")}</SelectItem>
-                  <SelectItem value="new-york">New York</SelectItem>
-                  <SelectItem value="los-angeles">Los Angeles</SelectItem>
-                  <SelectItem value="san-francisco">San Francisco</SelectItem>
-                  <SelectItem value="chicago">Chicago</SelectItem>
-                  <SelectItem value="miami">Miami</SelectItem>
-                </SelectContent>
-              </Select>
+              <div className="explore-search-field-wrap relative">
+                <Select value={selectedCity} onValueChange={setSelectedCity}>
+                  <SelectTrigger className="bg-white/5 border-white/10 text-white">
+                    <SelectValue placeholder={t("festivals.city")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t("festivals.allCities")}</SelectItem>
+                    <SelectItem value="new-york">New York</SelectItem>
+                    <SelectItem value="los-angeles">Los Angeles</SelectItem>
+                    <SelectItem value="san-francisco">San Francisco</SelectItem>
+                    <SelectItem value="chicago">Chicago</SelectItem>
+                    <SelectItem value="miami">Miami</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
 
@@ -140,7 +172,7 @@ export default function Festivals() {
               </Button>
             </div>
           ) : loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 lg:gap-6">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
                 <div key={i} className="rounded-xl overflow-hidden">
                   <div className="aspect-[4/3] bg-white/10 animate-pulse rounded-t-xl" />
@@ -153,13 +185,19 @@ export default function Festivals() {
             </div>
           ) : filteredEvents.length > 0 ? (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 lg:gap-6">
                 {displayedEvents.map((event) => (
-                  <EventCard key={event.id} {...event} />
+                  <EventCard
+                    key={event.id}
+                    {...event}
+                    cardClassName={EXPLORE_FESTIVAL_CONCERT_CARD_FRAME}
+                    cardStyle={EXPLORE_FESTIVAL_CONCERT_CARD_STYLE}
+                    showExpiredWhenPast
+                  />
                 ))}
               </div>
               {hasMore && (
-                <div className="flex justify-center mt-10">
+                <div className="mt-10 flex justify-center md:mt-0">
                   <button
                     type="button"
                     onClick={() => setVisibleCount((c) => Math.min(c + INITIAL_DISPLAY, filteredEvents.length))}
@@ -190,6 +228,7 @@ export default function Festivals() {
               </Button>
             </div>
           )}
+          </div>
         </div>
       </div>
 

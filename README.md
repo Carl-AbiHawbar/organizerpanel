@@ -59,7 +59,7 @@ Some important components:
 
 - `Navigation.tsx` – Top navigation bar; appears on main pages.
 - `HeroBanner.tsx` – Anghami-style yellow hero with image, “Get tickets now” top CTA, main heading, and stripes at the bottom.
-- `HeroSection.tsx` – Dark themed hero with 3D ticket card (`Ticket3D`) promoting the mobile app.
+- `HeroBowtieCarousel.tsx` – Home desktop hero (bow-tie clip + 3-card carousel); see `.cursor/rules/home-desktop-hero-lock.mdc`.
 - `FeaturedCarousel.tsx` – Carousel of featured events used at the top of `Home`.
 - `FeaturedArtists.tsx` – Section that highlights artists or events under the hero.
 - `AppPromoSection.tsx` – **Disabled** (returns `null`). Previously contained:
@@ -70,7 +70,6 @@ Some important components:
 - `OrganizerSection.tsx` – Explains benefits and flow for organizers/vendors.
 - `Footer.tsx` – Site-wide footer with links and branding.
 - `ScrollReveal.tsx` – Wrapper that animates sections as they come into view.
-- `Ticket3D.tsx` – 3D-styled ticket card used in `HeroSection`.
 - `components/ui/Button.tsx` and others – Reusable UI primitives.
 
 ### Pages (`src/pages`)
@@ -193,9 +192,11 @@ npm run preview
    VITE_API_BASE_URL=http://YOUR_SERVER_IP:3001
    ```
 
-### Deploying on Ubuntu (dev007io.tazaker.co) – one server, site + API + images
+### Deploying on Ubuntu (stage007.tazaker.co) – nginx + API + images
 
-The production build uses **same-origin** requests (`.env.production` has `VITE_API_BASE_URL=` empty). One process serves the site, API, and images so remote PCs can open your domain and see everything.
+The production build sets **`VITE_API_BASE_URL=/api`** (see `.env.production`). Nginx must proxy **`/api/`** to Node on port 3001 (see `server/nginx-https.conf`). The browser then calls `https://your-domain/api/events`, etc.—same host, no separate `api.*` subdomain required.
+
+If you still see **Failed to fetch**, check: (1) nginx includes the `location /api/` block, (2) Node is listening on 3001, (3) you rebuilt after changing `.env.production`.
 
 1. **Build** (from project root):
    ```bash
@@ -209,7 +210,7 @@ The production build uses **same-origin** requests (`.env.production` has `VITE_
    Or: `cd server && npm run dev` (with watch). Keep this running (e.g. with pm2).
 
 3. **Open from any PC:**  
-   **http://dev007io.tazaker.co:3001** (or http://44.220.126.44:3001).  
+   **http://stage007.tazaker.co:3001** (or your server IP:3001).  
    You get the site, event data from MySQL, and images (e.g. `/images/events/placeholder.svg`, hero banners, logos).
 
 4. **Firewall:** Allow **TCP 3001** on the server / security group so the port is reachable.

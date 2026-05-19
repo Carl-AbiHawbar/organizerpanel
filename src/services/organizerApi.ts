@@ -1,5 +1,5 @@
 import { API_BASE_URL } from '@/config/api';
-import { isOrganizerDemoMode } from '@/config/organizerDemo';
+import { useOrganizerDemoBackend } from '@/config/organizerDemo';
 import { getOrganizerToken } from '@/services/api';
 import * as organizerDemo from '@/services/organizerDemoBackend';
 
@@ -41,12 +41,12 @@ async function organizerFetch<T>(path: string, init: RequestInit = {}): Promise<
 }
 
 export function fetchOrganizerMe(): Promise<OrganizerMeResponse> {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerMe();
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerMe();
   return organizerFetch('/organizer/me');
 }
 
 export function fetchOrganizerDashboard() {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerDashboard();
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerDashboard();
   return organizerFetch<{
     grossRevenue: number;
     netRevenue: number;
@@ -61,7 +61,7 @@ export function fetchOrganizerDashboard() {
 }
 
 export function fetchOrganizerEvents() {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerEvents();
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerEvents();
   return organizerFetch<
     {
       id: string;
@@ -85,7 +85,7 @@ export function fetchOrganizerEvents() {
 }
 
 export function fetchOrganizerEvent(id: string) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerEvent(id);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerEvent(id);
   return organizerFetch<{
     id: string;
     title: string;
@@ -107,12 +107,12 @@ export function fetchOrganizerEvent(id: string) {
 }
 
 export function createOrganizerEvent(body: { title?: string; wizard: Record<string, unknown> }) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoCreateOrganizerEvent(body);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoCreateOrganizerEvent(body);
   return organizerFetch<{ id: string }>('/organizer/events', { method: 'POST', body: JSON.stringify(body) });
 }
 
 export function updateOrganizerEvent(id: string, body: Record<string, unknown>) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoUpdateOrganizerEvent(id, body);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoUpdateOrganizerEvent(id, body);
   return organizerFetch<{ ok: boolean }>(`/organizer/events/${encodeURIComponent(id)}`, {
     method: 'PUT',
     body: JSON.stringify(body),
@@ -120,7 +120,7 @@ export function updateOrganizerEvent(id: string, body: Record<string, unknown>) 
 }
 
 export function organizerEventsBulk(ids: string[], action: string) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoOrganizerEventsBulk(ids, action);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoOrganizerEventsBulk(ids, action);
   return organizerFetch<{ results: { id: string; newId?: string; status?: string; error?: string }[] }>(
     '/organizer/events/bulk',
     { method: 'POST', body: JSON.stringify({ ids, action }) }
@@ -128,7 +128,7 @@ export function organizerEventsBulk(ids: string[], action: string) {
 }
 
 export function organizerPublishFlow(id: string, action: string, extra?: Record<string, unknown>) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoOrganizerPublishFlow(id, action, extra);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoOrganizerPublishFlow(id, action, extra);
   return organizerFetch<{ status: string }>(`/organizer/events/${encodeURIComponent(id)}/publish-flow`, {
     method: 'POST',
     body: JSON.stringify({ action, ...extra }),
@@ -136,7 +136,7 @@ export function organizerPublishFlow(id: string, action: string, extra?: Record<
 }
 
 export function fetchOrganizerAudit(userId?: string) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerAudit(userId);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerAudit(userId);
   const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
   return organizerFetch<{ id: number; userId: string | null; action: string; detail: string | null; createdAt: string }[]>(
     `/organizer/audit${q}`
@@ -144,7 +144,7 @@ export function fetchOrganizerAudit(userId?: string) {
 }
 
 export function fetchOrganizerTeam() {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerTeam();
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerTeam();
   return organizerFetch<
     { id: string; email: string; displayName: string; isRoot: boolean; role: string; permissions: Record<string, PermissionLevel> }[]
   >('/organizer/team');
@@ -156,12 +156,12 @@ export function createOrganizerTeamMember(body: {
   displayName?: string;
   permissions: Record<string, PermissionLevel>;
 }) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoCreateOrganizerTeamMember(body);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoCreateOrganizerTeamMember(body);
   return organizerFetch<{ id: string }>('/organizer/team', { method: 'POST', body: JSON.stringify(body) });
 }
 
 export function patchOrganizerTeamMember(userId: string, permissions: Record<string, PermissionLevel>) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoPatchOrganizerTeamMember(userId, permissions);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoPatchOrganizerTeamMember(userId, permissions);
   return organizerFetch<{ ok: boolean }>(`/organizer/team/${encodeURIComponent(userId)}`, {
     method: 'PATCH',
     body: JSON.stringify({ permissions }),
@@ -169,12 +169,12 @@ export function patchOrganizerTeamMember(userId: string, permissions: Record<str
 }
 
 export function fetchOrganizerWallet() {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerWallet();
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerWallet();
   return organizerFetch<{ balance: number; balanceCents: number }>('/organizer/finance/wallet');
 }
 
 export function fetchOrganizerOrders(eventId?: string) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerOrders(eventId);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerOrders(eventId);
   const q = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
   return organizerFetch<
     { id: string; buyerName: string; email?: string; amount: number; eventId: string; status: string; date: string }[]
@@ -182,18 +182,18 @@ export function fetchOrganizerOrders(eventId?: string) {
 }
 
 export function fetchOrganizerVenues() {
-  if (isOrganizerDemoMode()) return organizerDemo.demoFetchOrganizerVenues();
+  if (useOrganizerDemoBackend()) return organizerDemo.demoFetchOrganizerVenues();
   return organizerFetch<{ id: string; name: string; address?: string; city?: string; lat?: number; lng?: number }[]>(
     '/organizer/venues'
   );
 }
 
 export function createOrganizerVenue(body: { name: string; address?: string; city?: string; lat?: number; lng?: number }) {
-  if (isOrganizerDemoMode()) return organizerDemo.demoCreateOrganizerVenue(body);
+  if (useOrganizerDemoBackend()) return organizerDemo.demoCreateOrganizerVenue(body);
   return organizerFetch<{ id: string }>('/organizer/venues', { method: 'POST', body: JSON.stringify(body) });
 }
 
 export function logoutOrganizerSession() {
-  if (isOrganizerDemoMode()) return organizerDemo.demoLogoutOrganizerSession();
+  if (useOrganizerDemoBackend()) return organizerDemo.demoLogoutOrganizerSession();
   return organizerFetch<{ ok: boolean }>('/auth/logout', { method: 'POST' });
 }

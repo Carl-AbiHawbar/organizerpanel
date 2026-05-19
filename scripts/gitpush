@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ $# -lt 1 ] || [ -z "$1" ]; then
+  echo "Usage: gitpush <prefix-name>" >&2
+  exit 1
+fi
+
+PREFIX="$1"
+REPO_DIR="/home/ubuntu/emerhej/tzkr-em-cah/Tazaker-Elio"
+KEY="$REPO_DIR/testkey"
+
+cd "$REPO_DIR"
+
+MONTH="$(date +%b | tr '[:upper:]' '[:lower:]')"
+DAY="$(date +%-d)"
+BASE="${MONTH}${DAY}"
+
+VERSION=1
+BRANCH="${BASE}-v${VERSION}-${PREFIX}"
+while git show-ref --verify --quiet "refs/heads/${BRANCH}" \
+   || GIT_SSH_COMMAND="ssh -i \"$KEY\" -o IdentitiesOnly=yes" git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; do
+  VERSION=$((VERSION + 1))
+  BRANCH="${BASE}-v${VERSION}-${PREFIX}"
+done
+
+echo "==> Creating branch: ${BRANCH}"
+git checkout -b "${BRANCH}"
+
+echo "==> Staging all changes"
+git add .
+
+if git diff --cached --quiet; then
+  echo "No changes to commit. Pushing branch as-is."
+else
+  echo "==> Committing"
+  git commit -m "${BRANCH}"
+fi
+
+echo "==> Pushing to origin"
+chmod 600 "$KEY"
+GIT_SSH_COMMAND="ssh -i \"$KEY\" -o IdentitiesOnly=yes" git push -u origin HEAD
+
+echo "==> Done: ${BRANCH}"

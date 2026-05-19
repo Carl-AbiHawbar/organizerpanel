@@ -1,14 +1,25 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Link } from "@/components/RouterLink";
 import { Button } from "@/components/ui/button";
 import { Search, ChevronDown } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { OptimizedImg } from "@/components/OptimizedImg";
 import { FullScreenSearch } from "@/components/FullScreenSearch";
-import { MobileNavOverlay } from "@/components/MobileNavOverlay";
+import { AccountMenuOverlay } from "@/components/AccountMenuOverlay";
 import { TazakerLogo } from "@/components/TazakerLogo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ImAnOrganizerLink } from "@/components/ImAnOrganizerLink";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { getOrganizerToken, removeOrganizerToken, clearSessionExpiry } from "@/services/api";
+import {
+  clearOrganizerSession,
+  getOrganizerSessionValid,
+  ORGANIZER_SESSION_EXPIRED_EVENT,
+  ORGANIZER_SESSION_STARTED_EVENT,
+  clearBuyerSession,
+  getBuyerSessionValid,
+  BUYER_SESSION_EXPIRED_EVENT,
+  BUYER_SESSION_STARTED_EVENT,
+} from "@/services/api";
 import { useToast } from "@/hooks/use-toast";
 import {
   DropdownMenu,
@@ -32,12 +43,26 @@ interface NavigationProps {
   solidBackground?: boolean;
   /** Optional custom logo src for navbar (e.g. login page uses creamy cutout). Same size, no transparency change. */
   logoSrc?: string;
+  /**
+   * Pass true when the page content behind the nav is light (e.g. `Home` after scrolling past the hero).
+   * Controls account-menu placeholder border weight; omit/false for dark pages.
+   */
+  lightBackdropForMenu?: boolean;
+  /** Omit the subpage right-edge wash (`nav-bar-subpage-right-glow`) — e.g. I Am Organizer matching Home hero nav. */
+  suppressSubpageRightGlow?: boolean;
 }
 
 const MD_BREAKPOINT = 768;
 
-export const Navigation = ({ forceLight = false, blendMode = false, solidBackground = false, logoSrc }: NavigationProps) => {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+export const Navigation = ({
+  forceLight = false,
+  blendMode = false,
+  solidBackground = false,
+  logoSrc,
+  lightBackdropForMenu = false,
+  suppressSubpageRightGlow = false,
+}: NavigationProps) => {
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [scrollCloseSignal, setScrollCloseSignal] = useState(0);
@@ -46,33 +71,72 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
   );
   const { t, dir } = useLanguage();
   const { pathname } = useLocation();
+  const isMainPage = pathname === "/";
   const navigate = useNavigate();
   const { toast } = useToast();
   const navCurveClass = dir === "rtl" ? "rounded-br-[10%]" : "rounded-bl-[10%]";
-  const isOrganizerLoggedIn = !!getOrganizerToken();
+  const exploreCloseTimeoutRef = useRef<number | null>(null);
+  const [sessionEpoch, setSessionEpoch] = useState(0);
+  const isOrganizerLoggedIn = useMemo(() => getOrganizerSessionValid(), [sessionEpoch, pathname]);
+  const isBuyerLoggedIn = useMemo(() => getBuyerSessionValid(), [sessionEpoch, pathname]);
   const organizerEmail = typeof window !== "undefined" ? localStorage.getItem("organizerEmail") : null;
   const organizerInitials = getInitialsFromEmail(organizerEmail);
+  const buyerEmail = typeof window !== "undefined" ? localStorage.getItem("buyerEmail") : null;
+  const buyerInitials = getInitialsFromEmail(buyerEmail);
 
   const handleSignOut = () => {
-    removeOrganizerToken();
-    clearSessionExpiry();
-    localStorage.removeItem("organizerEmail");
-    localStorage.removeItem("organizerName");
-    setMobileMenuOpen(false);
+    if (isOrganizerLoggedIn) clearOrganizerSession();
+    if (isBuyerLoggedIn) clearBuyerSession();
+    setAccountMenuOpen(false);
     toast({ title: "Signed out successfully" });
     navigate("/");
   };
 
+  useEffect(() => {
+    const bump = () => setSessionEpoch((n) => n + 1);
+    window.addEventListener(ORGANIZER_SESSION_EXPIRED_EVENT, bump);
+    window.addEventListener(ORGANIZER_SESSION_STARTED_EVENT, bump);
+    window.addEventListener(BUYER_SESSION_EXPIRED_EVENT, bump);
+    window.addEventListener(BUYER_SESSION_STARTED_EVENT, bump);
+    return () => {
+      window.removeEventListener(ORGANIZER_SESSION_EXPIRED_EVENT, bump);
+      window.removeEventListener(ORGANIZER_SESSION_STARTED_EVENT, bump);
+      window.removeEventListener(BUYER_SESSION_EXPIRED_EVENT, bump);
+      window.removeEventListener(BUYER_SESSION_STARTED_EVENT, bump);
+    };
+  }, []);
+
   const exploreMenuItems = [
-    { to: "/organizers", label: t("nav.organizers"), img: "/explore-drop-down/exploreDD-org(orange).jpg" },
-    { to: "/artists", label: t("nav.artists"), img: "/explore-drop-down/artist.jpg" },
-    { to: "/festivals", label: t("nav.festivals"), img: "/explore-drop-down/festival.jpg" },
-    { to: "/concerts", label: t("nav.concerts"), img: "/explore-drop-down/concert.jpg" },
+    { to: "/organizers", label: t("nav.organizers"), img: "/media/navigation/explore-dropdown/exploreDD-org(orange).jpg" },
+    { to: "/artists", label: t("nav.artists"), img: "/media/navigation/explore-dropdown/artist.jpg" },
+    { to: "/festivals", label: t("nav.festivals"), img: "/media/navigation/explore-dropdown/festival.jpg" },
+    { to: "/concerts", label: t("nav.concerts"), img: "/media/navigation/explore-dropdown/concert.jpg" },
   ] as const;
 
-  const exploreContentClassName = `min-w-[216px] w-auto pl-0 pt-0 pb-0 pr-[5%] border border-white/10 shadow-lg overflow-hidden ${
+  /* pt / -mt: invisible bridge so hover can reach portaled menu without leaving “explore” hit area */
+  const exploreContentClassName = `min-w-[216px] w-auto pl-0 pb-0 pr-[5%] border border-white/10 shadow-lg overflow-hidden z-[60] pt-3 -mt-3 duration-0 data-[state=open]:animate-none data-[state=closed]:animate-none ${
     solidBackground ? "bg-[#050505]" : "bg-black/60 backdrop-blur-sm"
   }`;
+
+  const clearExploreCloseTimeout = () => {
+    if (exploreCloseTimeoutRef.current !== null) {
+      window.clearTimeout(exploreCloseTimeoutRef.current);
+      exploreCloseTimeoutRef.current = null;
+    }
+  };
+
+  const handleExploreMouseEnter = () => {
+    if (!isDesktopNav) return;
+    clearExploreCloseTimeout();
+    setExploreOpen(true);
+  };
+
+  const handleExploreMouseLeave = () => {
+    if (!isDesktopNav) return;
+    clearExploreCloseTimeout();
+    /* Short delay: menu has pt/-mt bridge; full-height trigger reduces accidental leave */
+    exploreCloseTimeoutRef.current = window.setTimeout(() => setExploreOpen(false), 100);
+  };
 
   /* Desktop vs mobile: only one Search+Explore row is visible at a time; mobile Explore uses modal={false} so no invisible layer blocks taps */
   useEffect(() => {
@@ -88,8 +152,14 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
   }, []);
 
   useEffect(() => {
+    return () => clearExploreCloseTimeout();
+  }, []);
+
+  useEffect(() => {
     const closeDropdowns = () => {
       setExploreOpen(false);
+      /* Don’t close the hamburger menu while search is stacked on top — closing search should reveal it */
+      if (!searchOpen) setAccountMenuOpen(false);
       setScrollCloseSignal((v) => v + 1);
     };
 
@@ -104,16 +174,15 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
       window.removeEventListener("wheel", handleWheel, { capture: true });
       window.removeEventListener("scroll", closeDropdowns);
     };
-  }, []);
+  }, [searchOpen]);
 
   return (
     <>
       <nav
-        className={`fixed left-0 right-0 top-0 z-50 h-14 w-full max-w-[100vw] ${navCurveClass} ${solidBackground ? "bg-[#232323] shadow-sm" : "bg-black/60 backdrop-blur-sm"}`}
+        className={`fixed left-0 right-0 top-0 z-50 h-14 w-full max-w-[100vw] ${navCurveClass} ${solidBackground ? "bg-[#232323] shadow-sm" : "bg-black/60 backdrop-blur-sm"}${isMainPage || suppressSubpageRightGlow ? "" : " nav-bar-subpage-right-glow"}`}
       >
-        <div className="container mx-auto px-4 lg:px-8 h-full">
+        <div className="container relative z-[1] mx-auto h-full px-4 lg:px-8">
           <div className="flex items-center h-full gap-6">
-            {/* Brand logo / wordmark: on home scroll to top, else go to home (Home page scrolls to top on mount) */}
             <Link
               to="/"
               className="shrink-0 flex items-center"
@@ -132,12 +201,12 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
               />
             </Link>
 
-            {/* Desktop only: mount Search + Explore only at md+ so mobile never gets Radix portal / modal blocking */}
             {isDesktopNav && (
-            <div className="flex flex-1 max-w-[480px] items-center gap-2">
+            <div className="flex flex-1 max-w-[480px] min-h-0 self-stretch items-stretch gap-2">
               <button
+                type="button"
                 onClick={() => setSearchOpen(true)}
-                className={`flex-1 flex items-center gap-3 px-4 py-2 rounded-full text-[13px] font-light border text-white/50 transition-colors min-w-0 ${
+                className={`self-center flex-1 flex items-center gap-3 px-4 py-2 rounded-full text-[13px] font-light border text-white/50 transition-colors min-w-0 ${
                   solidBackground
                     ? "bg-[#111111] border-white/10 hover:bg-[#181818]"
                     : "bg-white/5 backdrop-blur-md border-white/10 hover:bg-white/10"
@@ -146,31 +215,42 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
                 <Search className="h-4 w-4 shrink-0" />
                 <span className="truncate">{t("nav.search")}</span>
               </button>
-              <DropdownMenu open={exploreOpen} onOpenChange={setExploreOpen}>
-                <DropdownMenuTrigger
-                  className="flex items-center gap-1.5 px-3 py-2 text-[13px] font-light tracking-wide text-white hover:text-white/90 outline-none data-[state=open]:text-white"
-                  aria-label={t("nav.explore")}
-                >
-                  <span className="uppercase">{t("nav.explore")}</span>
-                  <ChevronDown className="h-4 w-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className={exploreContentClassName}>
-                  {exploreMenuItems.map((item) => (
-                    <DropdownMenuItem key={item.to} asChild className="text-white/90 hover:bg-white/10 focus:bg-white/10 focus:text-white cursor-pointer p-0">
-                      <Link to={item.to} className="grid grid-cols-2 gap-2 w-full items-center">
-                        <span className="text-[13px] font-light px-3 py-2.5 text-left">{item.label}</span>
-                        <span className="min-w-0 w-full h-10 rounded overflow-hidden border border-white/10 bg-white/5 my-1.5">
-                          <img src={item.img} alt="" className="w-full h-full object-cover" />
-                        </span>
-                      </Link>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <div
+                className="flex h-full min-h-0 items-stretch px-1 -mx-1"
+                onMouseEnter={handleExploreMouseEnter}
+                onMouseLeave={handleExploreMouseLeave}
+              >
+                <DropdownMenu open={exploreOpen} onOpenChange={setExploreOpen}>
+                  <DropdownMenuTrigger
+                    className="flex h-full min-h-0 items-center gap-1.5 px-3 text-[13px] font-light tracking-wide text-white hover:text-white/90 outline-none data-[state=open]:text-white rounded-sm"
+                    aria-label={t("nav.explore")}
+                  >
+                    <span className="uppercase">{t("nav.explore")}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="end"
+                    sideOffset={0}
+                    className={exploreContentClassName}
+                    onMouseEnter={handleExploreMouseEnter}
+                    onMouseLeave={handleExploreMouseLeave}
+                  >
+                    {exploreMenuItems.map((item) => (
+                      <DropdownMenuItem key={item.to} asChild className="text-white/90 hover:bg-white/10 focus:bg-white/10 focus:text-white cursor-pointer p-0">
+                        <Link to={item.to} className="grid grid-cols-2 gap-2 w-full items-center">
+                          <span className="text-[13px] font-light px-3 py-2.5 text-left">{item.label}</span>
+                          <span className="min-w-0 w-full h-10 rounded overflow-hidden border border-white/10 bg-white/5 my-1.5">
+                            <OptimizedImg src={item.img} alt="" sizes="80px" className="w-full h-full object-cover" />
+                          </span>
+                        </Link>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
             )}
 
-            {/* Desktop Navigation */}
             <div className="hidden md:flex items-center gap-4 lg:gap-6 ml-auto">
               <LanguageSwitcher inverted solidBackground={solidBackground} scrollCloseSignal={scrollCloseSignal} />
               <ImAnOrganizerLink />
@@ -178,14 +258,23 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
               {isOrganizerLoggedIn ? (
                 <button
                   type="button"
-                  onClick={() => setMobileMenuOpen(true)}
+                  onClick={() => setAccountMenuOpen(true)}
                   className="flex items-center justify-center w-9 h-9 rounded-full bg-black text-white text-[13px] font-medium shrink-0 hover:opacity-90 hover:border-primary transition-opacity transition-colors outline-none border-2 border-white cursor-pointer"
                   aria-label="Account menu"
                 >
                   {organizerInitials}
                 </button>
+              ) : isBuyerLoggedIn ? (
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen(true)}
+                  className="flex items-center justify-center w-9 h-9 rounded-full bg-black text-white text-[13px] font-medium shrink-0 hover:opacity-90 hover:border-primary transition-opacity transition-colors outline-none border-2 border-white cursor-pointer"
+                  aria-label="Account menu"
+                >
+                  {buyerInitials}
+                </button>
               ) : (
-                <Link to="/vendor/auth">
+                <Link to="/user/auth">
                   <Button
                     size="sm"
                     variant="outline"
@@ -197,7 +286,6 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
               )}
             </div>
 
-            {/* Mobile Right Side: Search, Explore (same as desktop), Globe, Burger — Login/Sign up are in the menu */}
             <div className="flex md:hidden items-center gap-0.5 ml-auto shrink-0">
               <button
                 onClick={() => setSearchOpen(true)}
@@ -205,7 +293,6 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
               >
                 <Search className="h-5 w-5" />
               </button>
-              {/* Same Explore as desktop, only when mobile so we don't mount two dropdowns; modal={false} avoids overlay blocking taps after close */}
               {!isDesktopNav && (
               <DropdownMenu modal={false} open={exploreOpen} onOpenChange={setExploreOpen}>
                 <DropdownMenuTrigger
@@ -222,7 +309,6 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
                 >
                   {exploreMenuItems.map((item) => (
                     <DropdownMenuItem key={item.to} asChild className="text-white/90 hover:bg-white/10 focus:bg-white/10 focus:text-white cursor-pointer p-0">
-                      {/* Mobile: fixed-size thumb + label so columns aren’t big/stretched */}
                       <Link
                         to={item.to}
                         className="flex items-center gap-3 w-full py-2 px-3 min-h-0"
@@ -231,7 +317,7 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
                           {item.label}
                         </span>
                         <span className="shrink-0 w-14 h-9 rounded overflow-hidden border border-white/10 bg-white/5">
-                          <img src={item.img} alt="" className="w-full h-full object-cover" />
+                          <OptimizedImg src={item.img} alt="" sizes="56px" className="w-full h-full object-cover" />
                         </span>
                       </Link>
                     </DropdownMenuItem>
@@ -246,26 +332,35 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
                 <button
                   type="button"
                   className="relative rounded-full w-10 h-10 flex items-center justify-center shrink-0 bg-black text-white hover:opacity-90 hover:border-primary transition-opacity transition-colors outline-none border-2 border-white cursor-pointer"
-                  onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                  onClick={() => setAccountMenuOpen(!accountMenuOpen)}
                   aria-label="Account menu"
                 >
                   <span className="text-[13px] font-medium" aria-hidden>{organizerInitials}</span>
                 </button>
+              ) : isBuyerLoggedIn ? (
+                <button
+                  type="button"
+                  className="relative rounded-full w-10 h-10 flex items-center justify-center shrink-0 bg-black text-white hover:opacity-90 hover:border-primary transition-opacity transition-colors outline-none border-2 border-white cursor-pointer"
+                  onClick={() => setAccountMenuOpen(!accountMenuOpen)}
+                  aria-label="Account menu"
+                >
+                  <span className="text-[13px] font-medium" aria-hidden>{buyerInitials}</span>
+                </button>
               ) : (
                 <button
                   className="relative p-2.5 rounded-full text-white/80 hover:bg-white/10 transition-colors w-10 h-10 flex items-center justify-center"
-                  onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                  aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+                  onClick={() => setAccountMenuOpen(!accountMenuOpen)}
+                  aria-label={accountMenuOpen ? "Close menu" : "Open menu"}
                 >
                   <span className="flex flex-col items-center justify-center w-5 h-5">
                     <span
                       className={`block h-[1.5px] w-5 bg-current rounded-full transition-all duration-300 ease-out ${
-                        mobileMenuOpen ? "rotate-45 translate-y-[3px]" : ""
+                        accountMenuOpen ? "rotate-45 translate-y-[3px]" : ""
                       }`}
                     />
                     <span
                       className={`block h-[1.5px] w-5 bg-current rounded-full transition-all duration-300 ease-out mt-[4.5px] ${
-                        mobileMenuOpen ? "-rotate-45 -translate-y-[3px]" : ""
+                        accountMenuOpen ? "-rotate-45 -translate-y-[3px]" : ""
                       }`}
                     />
                   </span>
@@ -276,13 +371,15 @@ export const Navigation = ({ forceLight = false, blendMode = false, solidBackgro
         </div>
       </nav>
 
-      {/* These overlays must NOT inherit mix-blend-mode */}
       <FullScreenSearch isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
-      <MobileNavOverlay
-        isOpen={mobileMenuOpen}
-        onClose={() => setMobileMenuOpen(false)}
+      <AccountMenuOverlay
+        isOpen={accountMenuOpen}
+        onClose={() => setAccountMenuOpen(false)}
         isOrganizerLoggedIn={isOrganizerLoggedIn}
+        isBuyerLoggedIn={isBuyerLoggedIn}
         onSignOut={handleSignOut}
+        onSearchClick={() => setSearchOpen(true)}
+        lightBackdropForMenu={lightBackdropForMenu}
       />
     </>
   );

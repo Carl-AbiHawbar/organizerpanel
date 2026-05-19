@@ -7,15 +7,25 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { ORGANIZER_DEMO_EMAIL } from "@/config/organizerDemo";
-import { setOrganizerToken, setSessionExpiresAt, signupOrganizer, loginOrganizer } from "@/services/api";
+import {
+  ORGANIZER_DEMO_EMAIL,
+  ORGANIZER_DEMO_PASSWORD,
+  isDemoOrganizerEmail,
+} from "@/config/organizerDemo";
+import { establishOrganizerSession, signupOrganizer, loginOrganizer } from "@/services/api";
 import { ChevronLeft, ChevronRight, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 const NAV_FOOTER_BG = "#232323";
-function isDemoOrganizerEmail(email: string) {
-  return email.trim().toLowerCase() === ORGANIZER_DEMO_EMAIL;
+function fillDemoCredentials(
+  panel: "login" | "signup",
+  setLogin: (v: { email: string; password: string }) => void,
+  setSignup: React.Dispatch<React.SetStateAction<{ email: string; password: string; phoneNumber: string; country: string }>>
+) {
+  const creds = { email: ORGANIZER_DEMO_EMAIL, password: ORGANIZER_DEMO_PASSWORD };
+  if (panel === "login") setLogin(creds);
+  else setSignup((s) => ({ ...s, ...creds, phoneNumber: s.phoneNumber || "70123456", country: s.country || "LB" }));
 }
 
 export default function VendorAuth() {
@@ -55,11 +65,8 @@ export default function VendorAuth() {
     setLoading(true);
     setScanning(true);
     try {
-      const { token, email, expiresAt, displayName } = await loginOrganizer({ email: loginData.email, password: loginData.password });
-      setOrganizerToken(token);
-      setSessionExpiresAt(expiresAt);
-      localStorage.setItem('organizerEmail', email);
-      if (displayName) localStorage.setItem('organizerName', displayName);
+      const res = await loginOrganizer({ email: loginData.email, password: loginData.password });
+      establishOrganizerSession(res);
       toast({ title: "Welcome back!" });
       navigate("/vendor/dashboard");
     } catch (err: unknown) {
@@ -89,16 +96,14 @@ export default function VendorAuth() {
     setLoading(true);
     setScanning(true);
     try {
-      const { token, email, expiresAt, displayName, existingAccount } = await signupOrganizer({
+      const res = await signupOrganizer({
         email: signupData.email,
         password: signupData.password,
         phoneNumber: demo ? signupData.phoneNumber || "70000000" : signupData.phoneNumber,
         country: demo ? signupData.country || "LB" : signupData.country,
       });
-      setOrganizerToken(token);
-      setSessionExpiresAt(expiresAt);
-      localStorage.setItem("organizerEmail", email);
-      if (displayName) localStorage.setItem("organizerName", displayName);
+      establishOrganizerSession(res);
+      const { existingAccount } = res;
       if (signupData.phoneNumber) localStorage.setItem("organizerPhone", signupData.phoneNumber);
       if (signupData.country) localStorage.setItem("organizerCountry", signupData.country);
       toast({
@@ -165,6 +170,20 @@ export default function VendorAuth() {
             <h1 className="text-2xl font-heading text-white mb-2">{t("auth.accountAccessTitle")}</h1>
             <p className="text-zinc-500 font-light text-[15px]">{t("auth.accountAccessSubtitle")}</p>
           </div>
+
+          <button
+            type="button"
+            onClick={() => fillDemoCredentials(rightPanelActive ? "signup" : "login", setLoginData, setSignupData)}
+            className="w-full mb-6 flex items-center justify-between gap-3 rounded-xl border border-[#E04A2F]/35 bg-gradient-to-r from-[#AA2C1F]/20 to-[#E04A2F]/10 px-4 py-3 text-left hover:border-[#E04A2F]/55 transition-colors"
+          >
+            <div>
+              <p className="text-sm font-medium text-[#F5EDE8]">Try the demo control room</p>
+              <p className="text-xs text-[#C4B0A8] mt-0.5 font-mono">
+                {ORGANIZER_DEMO_EMAIL} · {ORGANIZER_DEMO_PASSWORD}
+              </p>
+            </div>
+            <span className="text-xs uppercase tracking-wider text-[#E04A2F] font-semibold shrink-0">Fill credentials</span>
+          </button>
 
           {/* Desktop: sliding panel + overlay — hidden while scanning so only scanning overlay shows */}
           <div className={cn("hidden md:block rounded-2xl overflow-hidden transition-opacity duration-300", scanning && "opacity-0 pointer-events-none invisible")} dir="ltr">

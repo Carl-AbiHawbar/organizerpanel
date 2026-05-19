@@ -5,10 +5,11 @@ interface ScrollRevealProps {
   children: ReactNode;
   className?: string;
   delay?: number;
+  threshold?: number | number[];
 }
 
-export function ScrollReveal({ children, className = "", delay = 0 }: ScrollRevealProps) {
-  const { ref, isVisible } = useScrollReveal(0.1);
+export function ScrollReveal({ children, className = "", delay = 0, threshold = 0.1 }: ScrollRevealProps) {
+  const { ref, isVisible } = useScrollReveal(threshold);
 
   return (
     <div

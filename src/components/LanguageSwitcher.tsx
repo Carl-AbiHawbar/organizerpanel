@@ -1,5 +1,5 @@
 import { Globe } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +15,10 @@ interface LanguageSwitcherProps {
   solidBackground?: boolean;
   /** Incrementing signal from Navigation to force-close when user scrolls. */
   scrollCloseSignal?: number;
+  /**
+   * Use inside `AccountMenuOverlay` (z-[200]): dropdown portal must stack above the overlay or it won’t receive clicks.
+   */
+  elevatedLayer?: boolean;
 }
 
 const languages = [
@@ -23,10 +27,35 @@ const languages = [
   { code: "fr" as const, label: "French" },
 ];
 
-export const LanguageSwitcher = ({ inverted = false, solidBackground = false, scrollCloseSignal }: LanguageSwitcherProps) => {
+export const LanguageSwitcher = ({
+  inverted = false,
+  solidBackground = false,
+  scrollCloseSignal,
+  elevatedLayer = false,
+}: LanguageSwitcherProps) => {
   const { language, setLanguage } = useLanguage();
   const currentLang = languages.find((l) => l.code === language);
   const [open, setOpen] = useState(false);
+  const closeTimeoutRef = useRef<number | null>(null);
+
+  const clearCloseTimeout = () => {
+    if (closeTimeoutRef.current !== null) {
+      window.clearTimeout(closeTimeoutRef.current);
+      closeTimeoutRef.current = null;
+    }
+  };
+
+  const handleMouseEnter = () => {
+    if (window.innerWidth < 768) return;
+    clearCloseTimeout();
+    setOpen(true);
+  };
+
+  const handleMouseLeave = () => {
+    if (window.innerWidth < 768) return;
+    clearCloseTimeout();
+    closeTimeoutRef.current = window.setTimeout(() => setOpen(false), 120);
+  };
 
   useEffect(() => {
     if (scrollCloseSignal !== undefined) {
@@ -34,8 +63,13 @@ export const LanguageSwitcher = ({ inverted = false, solidBackground = false, sc
     }
   }, [scrollCloseSignal]);
 
+  useEffect(() => {
+    return () => clearCloseTimeout();
+  }, []);
+
   return (
-    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+    <div onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave}>
+      <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           className={cn(
@@ -66,7 +100,8 @@ export const LanguageSwitcher = ({ inverted = false, solidBackground = false, sc
         align="end"
         className={cn(
           "w-max min-w-0 border border-white/10 shadow-lg py-1",
-          solidBackground ? "bg-[#050505]" : "bg-black/60 backdrop-blur-sm"
+          solidBackground ? "bg-[#050505]" : "bg-black/60 backdrop-blur-sm",
+          elevatedLayer && "z-[230]"
         )}
       >
         {languages
@@ -86,6 +121,7 @@ export const LanguageSwitcher = ({ inverted = false, solidBackground = false, sc
             </DropdownMenuItem>
           ))}
       </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenu>
+    </div>
   );
 };

@@ -8,6 +8,17 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { createOrganizerEvent, fetchOrganizerEvent, updateOrganizerEvent } from "@/services/organizerApi";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Download,
+  ImagePlus,
+  MapPin,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
 
 const STEPS = [
   "Basics",

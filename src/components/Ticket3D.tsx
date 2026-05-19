@@ -114,7 +114,7 @@ function TicketMesh() {
           color="#ffffff"
           anchorX="center"
           anchorY="middle"
-          font="/fonts/MonumentExtended-Ultrabold.otf"
+          font="/media/fonts/MonumentExtended-Ultrabold.otf?v=1"
         >
           tazaker
         </Text>

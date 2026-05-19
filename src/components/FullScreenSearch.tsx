@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Search, X, ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { preloadRouteChunkForTo } from "@/lib/routePreloads";
 
 interface FullScreenSearchProps {
   isOpen: boolean;
@@ -47,6 +48,7 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
+      preloadRouteChunkForTo("/events");
       navigate(`/events?search=${encodeURIComponent(searchQuery.trim())}`);
       onClose();
       setSearchQuery("");
@@ -67,16 +69,9 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
 
   const trendingSearches = ["Techno", "House", "Jazz", "Hip Hop", "Festivals"];
 
-  const popularCities = [
-    { name: "Beirut", flag: "🇱🇧" },
-    { name: "Paris", flag: "🇫🇷" },
-    { name: "London", flag: "🇬🇧" },
-    { name: "Berlin", flag: "🇩🇪" },
-  ];
-
   return (
     <div
-      className="fixed inset-0 z-[100] transition-opacity duration-300 ease-out"
+      className="fixed inset-0 z-[220] transition-opacity duration-300 ease-out"
       style={{
         opacity: visible ? 1 : 0,
         background: "rgba(10, 10, 10, 0.92)",
@@ -90,15 +85,17 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center gap-4 px-4 lg:px-8 h-14 border-b border-zinc-800/50">
+        <div className="flex flex-row-reverse items-center gap-4 px-4 lg:px-8 h-14 border-b border-zinc-800/50 md:flex-row">
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-white hover:bg-zinc-800 rounded-full transition-colors"
+            className="shrink-0 p-2 text-white hover:bg-zinc-800 rounded-full transition-colors"
+            aria-label="Close search"
           >
             <X className="h-5 w-5" />
           </button>
-          
-          <form onSubmit={handleSearch} className="flex-1 flex items-center">
+
+          <form onSubmit={handleSearch} className="flex min-w-0 flex-1 items-center">
             <div className="flex-1 flex items-center gap-3 bg-[#27272a] rounded-full px-4 py-2">
               <Search className="h-4 w-4 text-zinc-500" />
               <input
@@ -139,28 +136,6 @@ export const FullScreenSearch = ({ isOpen, onClose }: FullScreenSearchProps) => 
                     className="px-4 py-2 bg-[#27272a] hover:bg-[#3f3f46] rounded-full text-[13px] text-white transition-colors"
                   >
                     {term}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Cities */}
-            <div>
-              <h3 className="text-zinc-500 text-[12px] uppercase tracking-wide mb-3">
-                Popular Cities
-              </h3>
-              <div className="grid grid-cols-2 gap-3">
-                {popularCities.map((city) => (
-                  <button
-                    key={city.name}
-                    onClick={() => {
-                      navigate(`/events?city=${encodeURIComponent(city.name)}`);
-                      onClose();
-                    }}
-                    className="flex items-center gap-3 p-4 bg-[#18181b] hover:bg-[#27272a] rounded-xl text-white transition-colors"
-                  >
-                    <span className="text-xl">{city.flag}</span>
-                    <span className="text-[14px]">{city.name}</span>
                   </button>
                 ))}
               </div>

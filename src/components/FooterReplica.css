@@ -120,16 +120,31 @@
   z-index: 100;
 }
 
-.footer-replica-logo-wrap img {
+.footer-replica-logo-wrap .footer-replica-logo-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
+  pointer-events: none;
+  user-select: none;
 }
-.footer-replica-logo-wrap a {
-  display: block;
-  width: 100%;
-  height: 100%;
+
+/* Only the core of the emblem is clickable (ellipse ~centered), not the full padded box */
+.footer-replica-logo-wrap .footer-replica-logo-link {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 38%;
+  height: 42%;
+  z-index: 1;
+  border-radius: 50%;
+  /* Invisible hit surface; focus ring still visible for keyboard users */
+  background: transparent;
+}
+.footer-replica-logo-wrap .footer-replica-logo-link:focus-visible {
+  outline: 2px solid var(--footer-cream-text);
+  outline-offset: 3px;
 }
 
 /* I'm an Organizer: top left of footer */
@@ -351,6 +366,12 @@
   margin-bottom: 6px;
 }
 
+/* Authenticity column only: tighter stack (title → payment marks → partner marks) */
+.footer-replica-columns .footer-replica-col:nth-child(3) .footer-replica-heading {
+  margin-bottom: 0;
+  line-height: 1.1;
+}
+
 .footer-replica-list {
   list-style: none;
   margin: 0;
@@ -372,25 +393,86 @@
   line-height: 1.4;
 }
 
-/* Authenticity badges (VISA, MC, Areeba, etc.) */
-.footer-replica-badges-row {
+/* Visa + Mastercard: one row under AUTHENTICITY; Visa left, MC directly to the right */
+.footer-replica-authenticity-visa {
+  width: 100%;
   display: flex;
+  flex-direction: row;
   flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  margin: 0;
+  padding: 0;
 }
 
-.footer-replica-badge {
+/* Maliks + Whish: next row, no chip — same alignment as Visa row */
+.footer-replica-authenticity-partner-logos {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin: -22px 0 6px;
+  padding: 0;
+}
+
+.footer-replica-visa-standalone,
+.footer-replica-mc-standalone,
+.footer-replica-maliks-standalone,
+.footer-replica-whish-standalone {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: rgba(246, 239, 203, 0.9);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.footer-replica-visa-standalone {
+  justify-content: flex-start;
+}
+
+.footer-replica-payment-mark-img {
+  display: block;
+  height: 11px;
+  width: auto;
+  max-height: 11px;
+  max-width: 32px;
+  object-fit: contain;
+}
+
+/* Mastercard: much smaller than Visa; 40×24 symbol scales with object-fit: contain */
+.footer-replica-payment-mark-img--mastercard {
+  height: 22px;
+  max-height: 22px;
+  max-width: 38px;
+}
+
+/* Visa only: ~2× prior mark; chip min-width fits 88px + horizontal padding */
+.footer-replica-payment-mark-img--visa {
+  height: 52px;
+  max-height: 52px;
+  max-width: 88px;
+}
+
+.footer-replica-payment-mark-img--maliks {
+  height: 36px;
+  max-height: 36px;
+  max-width: 104px;
+}
+
+.footer-replica-payment-mark-img--whish {
+  height: 48px;
+  max-height: 48px;
+  max-width: 96px;
 }
 
 .footer-replica-authenticity-text {
@@ -398,6 +480,10 @@
   color: rgba(246, 239, 203, 0.7);
   line-height: 1.4;
   margin: 8px 0 0;
+}
+
+.footer-replica-columns .footer-replica-col:nth-child(3) .footer-replica-authenticity-text {
+  margin-top: 4px;
 }
 
 /* Join us on our socials — bottom right */
@@ -540,7 +626,7 @@
     display: none;
   }
 
-  /* I'm an Organizer: right side of footer (opposite Support), shifted left 20% on phone widths */
+  /* I'm an Organizer: right side of footer (opposite Support), shifted left 20% on phone widths — carl-tazaker-main */
   .footer-replica-organizer-right {
     display: block;
     grid-column: 2;
@@ -565,7 +651,7 @@
 
   .footer-replica-bottom-row {
     display: grid;
-    /* Right column fits "I'm an Organizer" on one line (iPhone 12 Pro 390px and smaller phones) */
+    /* Right column fits "I'm an Organizer" on one line (iPhone 12 Pro 390px and smaller phones) — carl-tazaker-main */
     grid-template-columns: 1fr minmax(140px, 1fr);
     grid-template-rows: auto auto auto auto auto;
     align-items: start;
@@ -625,7 +711,7 @@
     line-height: 1.25;
   }
 
-  .footer-replica-badges-row {
+  .footer-replica-authenticity-partner-logos {
     margin-bottom: 6px;
   }
 

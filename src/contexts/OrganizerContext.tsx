@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { getOrganizerToken } from '@/services/api';
+import { useOrganizerDemoBackend, isOrganizerDemoSessionActive } from '@/config/organizerDemo';
+import { getOrganizerToken, ORGANIZER_SESSION_STARTED_EVENT } from '@/services/api';
 import { fetchOrganizerMe, type OrganizerMeResponse, type PermissionLevel } from '@/services/organizerApi';
 
 const LEVEL: Record<PermissionLevel, number> = { none: 0, view: 1, edit: 2 };
@@ -44,11 +45,16 @@ export function OrganizerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
+    const onSessionStarted = () => {
+      void refresh();
+    };
+    window.addEventListener(ORGANIZER_SESSION_STARTED_EVENT, onSessionStarted);
+    return () => window.removeEventListener(ORGANIZER_SESSION_STARTED_EVENT, onSessionStarted);
   }, [refresh]);
 
   const can = useCallback(
     (module: string, min: PermissionLevel = 'view') => {
-      if (!me) return false;
+      if (!me) return isOrganizerDemoSessionActive() || useOrganizerDemoBackend(getOrganizerToken());
       if (me.user.isRoot) return true;
       const p = me.permissions[module] || 'none';
       return LEVEL[p] >= LEVEL[min];

@@ -2,6 +2,7 @@ import {
   ORGANIZER_DEMO_EMAIL,
   ORGANIZER_DEMO_PASSWORD,
   ORGANIZER_DEMO_SESSION_TOKEN,
+  isDemoOrganizerEmail,
   isOrganizerDemoSessionToken,
 } from '@/config/organizerDemo';
 
@@ -323,10 +324,10 @@ function applyEventUpdate(id: string, body: Record<string, unknown>): void {
 export async function demoOrganizerLogin(payload: { email: string; password: string }) {
   await delay();
   const email = String(payload.email).trim().toLowerCase();
-  if (email !== ORGANIZER_DEMO_EMAIL || payload.password !== ORGANIZER_DEMO_PASSWORD) {
+  if (!isDemoOrganizerEmail(email) || payload.password !== ORGANIZER_DEMO_PASSWORD) {
     throw new Error(`Demo mode: use ${ORGANIZER_DEMO_EMAIL} / ${ORGANIZER_DEMO_PASSWORD}`);
   }
-  pushAudit('login', { email });
+  pushAudit('login', { email: ORGANIZER_DEMO_EMAIL });
   return {
     token: ORGANIZER_DEMO_SESSION_TOKEN,
     email: ORGANIZER_DEMO_EMAIL,
@@ -346,10 +347,10 @@ export async function demoOrganizerSignup(payload: {
 }) {
   await delay();
   const email = String(payload.email).trim().toLowerCase();
-  if (email !== ORGANIZER_DEMO_EMAIL || payload.password !== ORGANIZER_DEMO_PASSWORD) {
+  if (!isDemoOrganizerEmail(email) || payload.password !== ORGANIZER_DEMO_PASSWORD) {
     throw new Error(`Demo mode: use ${ORGANIZER_DEMO_EMAIL} / ${ORGANIZER_DEMO_PASSWORD}`);
   }
-  pushAudit('signup', { email, demo: true });
+  pushAudit('signup', { email: ORGANIZER_DEMO_EMAIL, demo: true });
   return {
     token: ORGANIZER_DEMO_SESSION_TOKEN,
     email: ORGANIZER_DEMO_EMAIL,

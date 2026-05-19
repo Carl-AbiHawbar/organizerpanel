@@ -1,17 +1,34 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* MonumentExtended Font */
+/*
+ * MonumentExtended (brand display) — Ultrabold file wired to 700/800/900 so Windows browsers
+ * still pick this face when computed weight varies; preload + crossorigin in index.html.
+ */
 @font-face {
   font-family: 'MonumentExtended';
-  src: url('/fonts/MonumentExtended-Ultrabold.otf') format('opentype');
+  src: url('/media/fonts/MonumentExtended-Ultrabold.otf?v=1') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'MonumentExtended';
+  src: url('/media/fonts/MonumentExtended-Ultrabold.otf?v=1') format('opentype');
   font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+@font-face {
+  font-family: 'MonumentExtended';
+  src: url('/media/fonts/MonumentExtended-Ultrabold.otf?v=1') format('opentype');
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 @layer base {
   :root {
@@ -106,22 +123,29 @@
   }
 
   h1, h2, h3 {
-    font-family: 'MonumentExtended', 'Arial Black', sans-serif;
+    font-family: 'MonumentExtended', system-ui, sans-serif;
     font-weight: 800;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.065em;
     text-transform: uppercase;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h4, h5, h6 {
     font-family: 'Inter', sans-serif;
     font-weight: 600;
+    letter-spacing: 0.025em;
   }
 
   .font-heading {
-    font-family: 'MonumentExtended', 'Arial Black', sans-serif;
+    font-family: 'MonumentExtended', system-ui, sans-serif;
     font-weight: 800;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.065em;
     text-transform: uppercase;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   .font-body {
@@ -154,6 +178,403 @@
     -webkit-backdrop-filter: blur(20px);
     border: 1px solid hsla(0, 0%, 0%, 0.06);
     box-shadow: var(--shadow-card);
+  }
+
+  /* Explore pages — soft white wash on full physical right of search bar (no negative inset = no md grid glitch; ::after not on input = focus ring intact) */
+  .explore-search-field-wrap {
+    position: relative;
+    isolation: isolate;
+    border-radius: 0.375rem; /* matches Input rounded-md */
+    align-self: stretch;
+    min-height: 2.5rem; /* h-10; row stays even when city Select opens on desktop */
+  }
+  /* Soft white wash: only on non-search wraps (city Select dropdowns).
+     Search wraps use ::after for the red bloom (see desktop block below). */
+  .explore-search-field-wrap:not(:has(input))::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(58%, 100%);
+    z-index: 2;
+    pointer-events: none;
+    border-top-right-radius: 0.375rem;
+    border-bottom-right-radius: 0.375rem;
+    background: linear-gradient(
+      to left,
+      hsla(0, 0%, 100%, 0.14) 0%,
+      hsla(0, 0%, 100%, 0.08) 22%,
+      hsla(40, 35%, 98%, 0.045) 48%,
+      transparent 100%
+    );
+    opacity: 0.48;
+  }
+  .explore-search-field-wrap input {
+    position: relative;
+    z-index: 1;
+  }
+  .explore-search-field-wrap > button {
+    position: relative;
+    z-index: 1;
+  }
+  .explore-search-field-wrap > svg {
+    z-index: 4;
+  }
+
+  /* Small left-padding bump on the Explore search input so the placeholder/text
+     doesn't sit flush against the white vertical line. 2.75rem (44px) sits
+     between the original pl-10 (40px) and the prior 3rem bump — gives ~5–6px
+     gap from the line on both desktop (line @ 2.4rem) and mobile (line @ 2.35rem)
+     without changing any layout, size, or icon position. */
+  .explore-search-field-wrap:has(input) input {
+    padding-left: 2.75rem;
+  }
+
+  /* Focus ring for the Explore search input: swap the brand primary (354 85% 55%)
+     for the navbar left-glow's MID-DARK stop (hue 6, 68%, 31% — from
+     .home-nav-neon-sun, line ~777) so the focused border reads as a deep "bloody"
+     red instead of the bright brand pink-red. Same palette as the beam. */
+  .explore-search-field-wrap:has(input) {
+    --ring: 6 68% 31%;
+  }
+
+  /* Explore search bar — desktop-only premium internal red beam.
+     ::before = pure WHITE-HOT vertical slit (the source). No red on the line itself.
+     ::after  = red WEDGE that originates at the line's middle and widens rightward
+                via clip-path, so the bloom comes from a point on the line, not from
+                the line's full height.
+     Both scoped to the search-input wrap via :has(input); city Select wraps unaffected.
+     No overflow:hidden on the wrapper — preserves Input's ring-offset focus ring. */
+  @media (min-width: 768px) {
+    /* The line — pure white-hot slit, no red halo on the line layer */
+    .explore-search-field-wrap:has(input)::before {
+      content: "";
+      position: absolute;
+      left: 2.4rem;
+      top: 18%;
+      bottom: 18%;
+      width: 2px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 3;
+      border-radius: 999px;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        hsla(0, 0%, 100%, 0.4) 18%,
+        hsla(0, 0%, 100%, 0.95) 42%,
+        rgba(255, 255, 255, 1) 50%,
+        hsla(0, 0%, 100%, 0.95) 58%,
+        hsla(0, 0%, 100%, 0.4) 82%,
+        transparent 100%
+      );
+      /* tiny right-only red glint — no all-around aura */
+      box-shadow:
+        0 0 2px rgba(255, 255, 255, 0.35),
+        1px 0 3px hsla(355, 100%, 65%, 0.32);
+      /* smooth fade when the input gains/loses focus */
+      transition: opacity 220ms ease;
+    }
+    /* Hide ONLY the white line while the user is typing in the search input.
+       The red beam/glow (::after) is intentionally not affected. */
+    .explore-search-field-wrap:has(input:focus)::before,
+    .explore-search-field-wrap:focus-within:has(input)::before {
+      opacity: 0;
+    }
+    /* The beam — soft cone, narrow at the line, widening rightward.
+       Color matches the Home navbar's left-side neon (.home-nav-neon-sun): hue 6,
+       reusing the same H/S/L stops (78/60, 72/44, 68/31, 62/24) so the beam
+       shares the navbar's exact red. Alphas remain the beam's own for feathering. */
+    .explore-search-field-wrap:has(input)::after {
+      content: "";
+      position: absolute;
+      left: 2.4rem;
+      top: 50%;
+      width: 60%;
+      height: 235%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      z-index: 2;
+      border-radius: inherit;
+      /* two stacked radial glows: tight hot near the tip + shorter soft plume */
+      background:
+        /* tiny white ignition spark at the line apex — sits ON TOP of the red layers
+           (first listed = topmost), clipped by the same conic+right-fade masks so it
+           reads as the beam being born from the white slit. Very small, very subtle. */
+        radial-gradient(
+          ellipse 1.4rem 0.55rem at 0% 50%,
+          rgba(255, 255, 255, 0.16) 0%,
+          rgba(255, 245, 245, 0.075) 28%,
+          rgba(255, 235, 235, 0.025) 48%,
+          transparent 68%
+        ),
+        radial-gradient(
+          ellipse 7rem 3.1rem at 3% 50%,
+          hsla(6, 78%, 60%, 0.30) 0%,
+          hsla(6, 72%, 44%, 0.18) 22%,
+          hsla(6, 68%, 31%, 0.08) 46%,
+          transparent 72%
+        ),
+        radial-gradient(
+          ellipse 15rem 5.2rem at 0% 50%,
+          hsla(6, 78%, 60%, 0.16) 0%,
+          hsla(6, 72%, 44%, 0.09) 22%,
+          hsla(6, 62%, 24%, 0.04) 44%,
+          transparent 72%
+        );
+      filter: blur(18px);
+      opacity: 0.76;
+      /* two intersecting masks:
+         (1) conic cone  — same total span (~82°), but with more intermediate
+             feather stops (transparent → 0.06 → 0.20 → 0.50 → black) so the
+             top/bottom edges ramp in smoothly instead of stepping
+         (2) right-fade  — same start/end (black 0% → transparent 82%) but
+             with extra stops for an S-curve falloff that reads as fog */
+      mask-image:
+        conic-gradient(
+          from 43deg at -0.75rem 50%,
+          transparent 0deg,
+          rgba(0, 0, 0, 0.06) 8deg,
+          rgba(0, 0, 0, 0.22) 16deg,
+          rgba(0, 0, 0, 0.55) 26deg,
+          black 35deg,
+          black 55deg,
+          rgba(0, 0, 0, 0.55) 64deg,
+          rgba(0, 0, 0, 0.22) 74deg,
+          rgba(0, 0, 0, 0.06) 82deg,
+          transparent 92deg
+        ),
+        linear-gradient(
+          to right,
+          black 0%,
+          black 10%,
+          rgba(0, 0, 0, 0.85) 22%,
+          rgba(0, 0, 0, 0.60) 36%,
+          rgba(0, 0, 0, 0.32) 52%,
+          rgba(0, 0, 0, 0.10) 70%,
+          transparent 82%
+        );
+      -webkit-mask-image:
+        conic-gradient(
+          from 43deg at -0.75rem 50%,
+          transparent 0deg,
+          rgba(0, 0, 0, 0.06) 8deg,
+          rgba(0, 0, 0, 0.22) 16deg,
+          rgba(0, 0, 0, 0.55) 26deg,
+          black 35deg,
+          black 55deg,
+          rgba(0, 0, 0, 0.55) 64deg,
+          rgba(0, 0, 0, 0.22) 74deg,
+          rgba(0, 0, 0, 0.06) 82deg,
+          transparent 92deg
+        ),
+        linear-gradient(
+          to right,
+          black 0%,
+          black 10%,
+          rgba(0, 0, 0, 0.85) 22%,
+          rgba(0, 0, 0, 0.60) 36%,
+          rgba(0, 0, 0, 0.32) 52%,
+          rgba(0, 0, 0, 0.10) 70%,
+          transparent 82%
+        );
+      mask-composite: intersect;
+      -webkit-mask-composite: source-in;
+      animation: explore-search-beam-pulse 4s ease-in-out infinite;
+    }
+  }
+  /* MOBILE — same effect as desktop, scaled down. White line + red cone beam,
+     same hue-6 navbar palette, same open-mouth conic mask, same focus-fade. */
+  @media (max-width: 767px) {
+    .explore-search-field-wrap:has(input)::before {
+      content: "";
+      position: absolute;
+      left: 2.35rem;
+      top: 20%;
+      bottom: 20%;
+      width: 2px;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 3;
+      border-radius: 999px;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        hsla(0, 0%, 100%, 0.4) 18%,
+        hsla(0, 0%, 100%, 0.95) 42%,
+        rgba(255, 255, 255, 1) 50%,
+        hsla(0, 0%, 100%, 0.95) 58%,
+        hsla(0, 0%, 100%, 0.4) 82%,
+        transparent 100%
+      );
+      box-shadow:
+        0 0 2px rgba(255, 255, 255, 0.35),
+        1px 0 3px hsla(355, 100%, 65%, 0.32);
+      transition: opacity 160ms ease;
+    }
+    /* Hide ONLY the white line while typing — red beam (::after) untouched */
+    .explore-search-field-wrap:has(input:focus)::before,
+    .explore-search-field-wrap:focus-within:has(input)::before {
+      opacity: 0;
+    }
+    .explore-search-field-wrap:has(input)::after {
+      content: "";
+      position: absolute;
+      left: 2.35rem;
+      top: 50%;
+      width: 52%;
+      height: 210%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      z-index: 2;
+      border-radius: inherit;
+      background:
+        radial-gradient(
+          ellipse 1.2rem 0.5rem at 0% 50%,
+          rgba(255, 255, 255, 0.16) 0%,
+          rgba(255, 245, 245, 0.075) 28%,
+          rgba(255, 235, 235, 0.025) 48%,
+          transparent 68%
+        ),
+        radial-gradient(
+          ellipse 6rem 2.7rem at 3% 50%,
+          hsla(6, 78%, 60%, 0.30) 0%,
+          hsla(6, 72%, 44%, 0.18) 22%,
+          hsla(6, 68%, 31%, 0.08) 46%,
+          transparent 72%
+        ),
+        radial-gradient(
+          ellipse 12rem 4.4rem at 0% 50%,
+          hsla(6, 78%, 60%, 0.16) 0%,
+          hsla(6, 72%, 44%, 0.09) 22%,
+          hsla(6, 62%, 24%, 0.04) 44%,
+          transparent 72%
+        );
+      filter: blur(15px);
+      opacity: 0.76;
+      mask-image:
+        conic-gradient(
+          from 43deg at -0.6rem 50%,
+          transparent 0deg,
+          rgba(0, 0, 0, 0.06) 8deg,
+          rgba(0, 0, 0, 0.22) 16deg,
+          rgba(0, 0, 0, 0.55) 26deg,
+          black 35deg,
+          black 55deg,
+          rgba(0, 0, 0, 0.55) 64deg,
+          rgba(0, 0, 0, 0.22) 74deg,
+          rgba(0, 0, 0, 0.06) 82deg,
+          transparent 92deg
+        ),
+        linear-gradient(
+          to right,
+          black 0%,
+          black 10%,
+          rgba(0, 0, 0, 0.85) 22%,
+          rgba(0, 0, 0, 0.60) 36%,
+          rgba(0, 0, 0, 0.32) 52%,
+          rgba(0, 0, 0, 0.10) 70%,
+          transparent 82%
+        );
+      -webkit-mask-image:
+        conic-gradient(
+          from 43deg at -0.6rem 50%,
+          transparent 0deg,
+          rgba(0, 0, 0, 0.06) 8deg,
+          rgba(0, 0, 0, 0.22) 16deg,
+          rgba(0, 0, 0, 0.55) 26deg,
+          black 35deg,
+          black 55deg,
+          rgba(0, 0, 0, 0.55) 64deg,
+          rgba(0, 0, 0, 0.22) 74deg,
+          rgba(0, 0, 0, 0.06) 82deg,
+          transparent 92deg
+        ),
+        linear-gradient(
+          to right,
+          black 0%,
+          black 10%,
+          rgba(0, 0, 0, 0.85) 22%,
+          rgba(0, 0, 0, 0.60) 36%,
+          rgba(0, 0, 0, 0.32) 52%,
+          rgba(0, 0, 0, 0.10) 70%,
+          transparent 82%
+        );
+      mask-composite: intersect;
+      -webkit-mask-composite: source-in;
+      animation: explore-search-beam-pulse 4s ease-in-out infinite;
+    }
+  }
+  /* opacity-only pulse: avoids fighting with the static translateY(-50%) on ::after.
+     Range dimmed from 0.82–1.0 to 0.66–0.82 so the pulse never lights brighter than
+     the new static opacity, keeping the beam subtler. */
+  @keyframes explore-search-beam-pulse {
+    0%, 100% { opacity: 0.66; }
+    50%      { opacity: 0.82; }
+  }
+
+  /* Explore filter glass cards (Festivals / Concerts / Organizers / Artists): minimal white wash from physical right (desktop only) */
+  @media (min-width: 768px) {
+    .explore-filters-shell {
+      position: relative;
+      isolation: isolate;
+    }
+    .explore-filters-shell::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(46%, 22rem);
+      z-index: 1;
+      pointer-events: none;
+      border-radius: inherit;
+      background: linear-gradient(
+        to left,
+        hsla(0, 0%, 100%, 0.1) 0%,
+        hsla(0, 0%, 100%, 0.05) 24%,
+        hsla(40, 32%, 98%, 0.03) 44%,
+        transparent 100%
+      );
+      opacity: 0.4;
+    }
+    .explore-filters-shell > * {
+      position: relative;
+      z-index: 2;
+    }
+
+    /* How it works — “Why Tazaker”: mirror the physical-right white wash on the physical left */
+    .explore-filters-shell.how-it-works-why-shell::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: min(46%, 22rem);
+      z-index: 1;
+      pointer-events: none;
+      border-radius: inherit;
+      background: linear-gradient(
+        to right,
+        hsla(0, 0%, 100%, 0.1) 0%,
+        hsla(0, 0%, 100%, 0.05) 24%,
+        hsla(40, 32%, 98%, 0.03) 44%,
+        transparent 100%
+      );
+      opacity: 0.4;
+    }
+  }
+
+  /* Subpages only (Navigation when pathname !== "/"): right-edge wash — inset shadows paint above nav bg but below content (a ::after behind .container was invisible). Desktop only. */
+  @media (min-width: 768px) {
+    nav.nav-bar-subpage-right-glow {
+      box-shadow:
+        0 1px 2px 0 rgb(0 0 0 / 0.05),
+        inset -80px 0 100px -40px hsla(0, 0%, 100%, 0.14),
+        inset -36px 0 56px -22px hsla(40, 28%, 98%, 0.07),
+        inset -12px 0 28px -10px hsla(0, 0%, 100%, 0.045);
+    }
   }
 
   .glow-hover {
@@ -275,7 +696,151 @@
     display: inline-block;
   }
 
-  /* Vendor dark mode classes */
+  /* Organizer console — warm rust control room (IAmOrganizer palette) */
+  .vendor-organizer-console {
+    --vendor-bg: 8 45% 6%;
+    --vendor-card: 8 28% 11%;
+    --vendor-border: 20 18% 22%;
+    /* Tailwind tokens — dark warm theme (fixes muted text + outline buttons) */
+    --background: 8 28% 11%;
+    --foreground: 30 22% 93%;
+    --card: 8 26% 13%;
+    --card-foreground: 30 22% 93%;
+    --muted: 8 20% 18%;
+    --muted-foreground: 22 14% 68%;
+    --border: 20 16% 28%;
+    --input: 8 22% 16%;
+    --ring: 10 65% 52%;
+    --secondary: 8 22% 16%;
+    --secondary-foreground: 30 20% 90%;
+    --accent: 8 30% 20%;
+    --accent-foreground: 30 22% 93%;
+    background: linear-gradient(165deg, #120808 0%, #1a0c0a 35%, #2a1210 70%, #1a0a08 100%);
+    color: #e5d4cc;
+    font-family: 'Inter', sans-serif;
+  }
+
+  .vendor-organizer-console main {
+    color: #e5d4cc;
+  }
+
+  .vendor-organizer-console h1,
+  .vendor-organizer-console h2,
+  .vendor-organizer-console h3,
+  .vendor-organizer-console .font-semibold,
+  .vendor-organizer-console .font-medium {
+    color: #f5ede8;
+  }
+
+  .vendor-organizer-console .text-muted-foreground {
+    color: #b8a098 !important;
+  }
+
+  .vendor-organizer-console label,
+  .vendor-organizer-console [data-radix-collection-item] {
+    color: #d4c4bc;
+  }
+
+  .vendor-organizer-console input,
+  .vendor-organizer-console textarea,
+  .vendor-organizer-console select {
+    color: #f5ede8;
+    background-color: hsl(8 22% 14%);
+    border-color: hsl(20 16% 28%);
+  }
+
+  .vendor-organizer-console input::placeholder,
+  .vendor-organizer-console textarea::placeholder {
+    color: #8a7068;
+  }
+
+  .vendor-organizer-console button.border-input,
+  .vendor-organizer-console [class*="variant-outline"] {
+    color: #f5ede8 !important;
+    background-color: hsl(8 26% 16%) !important;
+    border-color: hsl(20 16% 32%) !important;
+  }
+
+  .vendor-organizer-console button.border-input:hover,
+  .vendor-organizer-console [class*="variant-outline"]:hover {
+    background-color: hsl(8 30% 22%) !important;
+    color: #fff !important;
+  }
+
+  .vendor-organizer-console .bg-background,
+  .vendor-organizer-console .bg-background\/50 {
+    background-color: hsl(8 26% 13% / 0.85) !important;
+  }
+
+  .vendor-organizer-console .bg-muted {
+    background-color: hsl(8 20% 18%) !important;
+  }
+
+  .vendor-organizer-console th,
+  .vendor-organizer-console thead {
+    color: #b8a098;
+  }
+
+  .vendor-organizer-console td {
+    color: #e5d4cc;
+  }
+
+  .vendor-organizer-console [role="tablist"] button {
+    color: #c4b0a8;
+  }
+
+  .vendor-organizer-console [role="tablist"] button[data-state="active"] {
+    color: #f5ede8;
+  }
+
+  .vendor-organizer-console .vendor-console-glow {
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 55% 45% at 12% 8%, rgba(224, 74, 47, 0.22), transparent 55%),
+      radial-gradient(ellipse 40% 35% at 88% 92%, rgba(170, 44, 31, 0.14), transparent 50%);
+  }
+
+  .vendor-organizer-console main {
+    position: relative;
+    z-index: 1;
+  }
+
+  .vendor-panel,
+  .vendor-organizer-console .glass-card {
+    background: linear-gradient(145deg, rgba(42, 22, 18, 0.92), rgba(24, 12, 10, 0.88));
+    border: 1px solid rgba(229, 212, 204, 0.1);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(12px);
+  }
+
+  .vendor-stat-card {
+    background: linear-gradient(145deg, rgba(58, 28, 22, 0.75), rgba(28, 14, 12, 0.9));
+    border: 1px solid rgba(229, 212, 204, 0.08);
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.25);
+  }
+
+  .vendor-loading-ring {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 2px solid rgba(229, 212, 204, 0.15);
+    border-top-color: #e04a2f;
+    animation: vendor-spin 0.9s linear infinite;
+  }
+
+  @keyframes vendor-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .vendor-sidebar-link-active {
+    background: linear-gradient(90deg, rgba(170, 44, 31, 0.35), rgba(224, 74, 47, 0.12));
+    border: 1px solid rgba(224, 74, 47, 0.25);
+    color: #f5ede8;
+  }
+
   .vendor-dark {
     background: hsl(var(--vendor-bg));
     color: hsl(0, 0%, 90%);
@@ -287,69 +852,531 @@
   }
 }
 
-/* Hero gloss sweep animation — bottom to top */
-@keyframes gloss-sweep {
-  0% {
-    transform: translateY(100%) rotate(-15deg);
-    opacity: 0;
+/*
+ * Desktop: visible, draggable main scrollbar (OUTSIDE @layer so it wins over Tailwind).
+ * Windows/Chrome often shows a white track with an invisible thumb; this forces contrast.
+ */
+@media (min-width: 768px) {
+  html {
+    /* Prefer classic scrollbar over overlay so thumb stays visible */
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+    color-scheme: dark;
+    scrollbar-width: auto;
+    scrollbar-color: hsl(0 0% 52%) hsl(0 0% 10%);
   }
-  30% {
-    opacity: 1;
+
+  /* WebKit (Chrome, Edge, Safari): thick thumb, dark track */
+  html::-webkit-scrollbar {
+    width: 16px;
   }
-  100% {
-    transform: translateY(-100%) rotate(-15deg);
-    opacity: 0;
+
+  html::-webkit-scrollbar-track {
+    background: hsl(0 0% 10%);
+    border-left: 1px solid hsl(0 0% 22%);
+  }
+
+  html::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, hsl(0 0% 52%), hsl(0 0% 38%));
+    border-radius: 8px;
+    border: 2px solid hsl(0 0% 10%);
+    min-height: 72px;
+  }
+
+  html::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, hsl(0 0% 64%), hsl(0 0% 48%));
+  }
+
+  html::-webkit-scrollbar-thumb:active {
+    background: hsl(0 0% 72%);
+  }
+
+  html::-webkit-scrollbar-corner {
+    background: hsl(0 0% 10%);
   }
 }
 
-.hero-gloss {
-  /* Wider than viewport so rotated band still spans full width */
-  width: 200%;
-  left: 50%;
-  margin-left: -100%;
+/*
+ * HOME HERO FOLD (desktop) — LOCKED: max-height peek + fusion ::after blend. Do not change for desktop
+ * without user override; see `.cursor/rules/home-desktop-hero-lock.mdc`.
+ *
+ * Short desktop viewports (typical 16" laptops): cap hero block height so ~8rem of
+ * the viewport shows the next section (upcoming events) while scrolled to top.
+ * Tall monitors (>1200px height) stay uncapped so layout matches large displays.
+ */
+@media (min-width: 1024px) and (max-height: 1200px) {
+  .home-hero-fold {
+    max-height: calc(100svh - 8rem);
+    overflow: hidden;
+  }
+
+  /*
+   * ~1536×730: default fold cap + short-wide peek scale shrinks the bow-tie too much.
+   * Taller cap only when Home adds `home-hero-fold--relaxed-short-wide-max` (720–800px height,
+   * 1490–1560px width). Skips h > 800 (e.g. 1536×826) so that layout stays on the 8rem peek rule.
+   */
+  .home-hero-fold.home-hero-fold--relaxed-short-wide-max {
+    max-height: calc(100svh - 4.5rem);
+  }
+}
+
+@media (min-width: 1500px) and (max-width: 1599px) and (min-height: 700px) and (max-height: 760px) {
+  .home-hero-fold.home-hero-fold--monitor-grow-1521 {
+    max-height: calc(100svh - 4.5rem);
+  }
+}
+
+/*
+ * Hero → upcoming events: frosted blur above sun/backdrop only, color fusion on top — both z-1 under hero banner (z-2).
+ * Placement matches ::after strip (same box).
+ */
+.home-hero-fold::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: clamp(9rem, 40vh, 20rem);
+  pointer-events: none;
+  z-index: 1;
+  transform: translateZ(0);
+  -webkit-backdrop-filter: blur(22px) saturate(1.08);
+  backdrop-filter: blur(22px) saturate(1.08);
+  /* Mist ramps gently from the top so it doesn’t stack a second hard edge on the color fade */
+  background: linear-gradient(
+    to bottom in oklab,
+    transparent 0%,
+    hsla(220, 14%, 98%, 0.008) 22%,
+    hsla(220, 14%, 98%, 0.022) 48%,
+    hsla(210, 22%, 100%, 0.07) 100%
+  );
+  /* Long soft mask ramp so blur/mist doesn’t read as a horizontal “cut” at the top of the strip */
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.22) 12%,
+    rgba(0, 0, 0, 0.58) 24%,
+    rgba(0, 0, 0, 0.88) 36%,
+    rgb(0 0 0) 48%,
+    rgb(0 0 0) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.22) 12%,
+    rgba(0, 0, 0, 0.58) 24%,
+    rgba(0, 0, 0, 0.88) 36%,
+    rgb(0 0 0) 48%,
+    rgb(0 0 0) 100%
+  );
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+}
+
+@media (max-width: 1023px) {
+  .home-hero-fold::before {
+    -webkit-backdrop-filter: blur(14px) saturate(1.06);
+    backdrop-filter: blur(14px) saturate(1.06);
+  }
+}
+
+/*
+ * Hero → upcoming events: long soft fusion (black → neutral grey → white) on top of blur plate, still behind banner.
+ * Dense lightness steps = smoother banding; layout unchanged (absolute bottom strip).
+ */
+.home-hero-fold::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* Taller strip = fewer px per gradient step (less posterization) + grain filter dithers bands. */
+  height: clamp(9rem, 40vh, 20rem);
+  pointer-events: none;
+  z-index: 1;
+  /* Avoid subpixel compositing seam vs Tailwind bg-black */
+  transform: translateZ(0);
+  /* Micro-grain breaks 8-bit-ish banding; SVG lives in index.html */
+  filter: url(#hero-fusion-grain);
+  /* Smoother stop-to-stop blending where supported (falls back gracefully). */
+  color-interpolation-method: oklab;
+  /* Fallback = legacy sRGB interpolation; next line same stops in oklab (smoother curved blend at extremes). */
+  background-image: linear-gradient(
+    to bottom,
+    #0a0a0a 0%,
+    #0a0a0a 15.5%,
+    #313131 23%,
+    #5a595a 31%,
+    #868586 42%,
+    #b6b3b4 54%,
+    #ccc9ca 66%,
+    #e3e0e1 77%,
+    #faf7f8 87%,
+    #fbf9fa 91%,
+    #fcfbfc 95%,
+    #fdfdfe 98%,
+    #ffffff 100%
+  );
+  background-image: linear-gradient(
+    to bottom in oklab,
+    #0a0a0a 0%,
+    #0a0a0a 15.5%,
+    #313131 23%,
+    #5a595a 31%,
+    #868586 42%,
+    #b6b3b4 54%,
+    #ccc9ca 66%,
+    #e3e0e1 77%,
+    #faf7f8 87%,
+    #fbf9fa 91%,
+    #fcfbfc 95%,
+    #fdfdfe 98%,
+    #ffffff 100%
+  );
+}
+
+/*
+ * Mobile only (`<lg`): hero → white fusion uses a dedicated multi-stop HSL ramp (starts near black for smooth handoff).
+ * Desktop keeps the oklab fusion pair above; see `.cursor/rules/home-desktop-hero-lock.mdc`.
+ */
+@media (max-width: 1023px) {
+  .home-hero-fold::after {
+    color-interpolation-method: hsl;
+    background-image: linear-gradient(
+      180deg,
+      hsl(0deg 0% 0%) -1%,
+      hsl(0deg 100% 1%) -1%,
+      hsl(0deg 94% 1%) 0%,
+      hsl(0deg 77% 2%) 3%,
+      hsl(0deg 65% 2%) 7%,
+      hsl(360deg 5% 13%) 12%,
+      hsl(360deg 2% 32%) 19%,
+      hsl(360deg 1% 53%) 29%,
+      hsl(360deg 1% 76%) 45%,
+      hsl(0deg 0% 100%) 86%
+    );
+  }
+}
+
+/* Home hero: pure black field + minimal rust “sun” from top-left — lives inside `.home-hero-fold` (absolute inset-0); see `.cursor/rules/home-desktop-hero-lock.mdc` */
+.hero-sun-backdrop {
+  background-color: #000000;
+}
+.hero-sun-backdrop__glow {
+  background:
+    radial-gradient(closest-side at 3% 4%, hsla(6, 74%, 96%, 0.2) 0%, hsla(6, 72%, 88%, 0.08) 45%, transparent 100%),
+    radial-gradient(ellipse 58% 52% at 0% 0%, hsla(6, 69%, 39%, 0.48) 0%, hsla(6, 64%, 26%, 0.12) 40%, transparent 72%),
+    radial-gradient(ellipse 100% 95% at -12% -12%, hsla(6, 58%, 17%, 0.4) 0%, transparent 58%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-sun-backdrop__glow--pulse {
+    animation: hero-sun-breathe 10s ease-in-out infinite;
+  }
+}
+@keyframes hero-sun-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+/* Home: rusty-orange neon from top-left, sits behind nav (z-49 < nav z-50); mirrors with logo/curve in RTL */
+.home-nav-neon-sun {
+  left: 0;
+  right: auto;
   top: 0;
-  height: 100%;
-  background: linear-gradient(
-    105deg,
-    transparent 30%,
-    hsla(30, 90%, 60%, 0.08) 45%,
-    hsla(25, 95%, 65%, 0.15) 50%,
-    hsla(30, 90%, 60%, 0.08) 55%,
-    transparent 70%
-  );
-  animation: gloss-sweep 4s ease-in-out infinite;
-  animation-delay: 1s;
+  width: min(120vw, 820px);
+  height: min(72vh, 640px);
+  transform: translate(-18%, -32%);
+  background:
+    radial-gradient(closest-side at 28% 32%, hsla(6, 78%, 60%, 0.13) 0%, transparent 100%),
+    radial-gradient(ellipse 85% 75% at 12% 8%, hsla(6, 72%, 44%, 0.18) 0%, hsla(6, 68%, 31%, 0.09) 38%, transparent 68%),
+    radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.15) 0%, transparent 55%);
+  filter: blur(0.5px) saturate(1.28);
+  will-change: opacity;
 }
 
-/* Hero gloss sweep v2 — original left to right, 25° tilt */
-@keyframes gloss-sweep-v2 {
-  0% {
-    transform: translateX(-100%) rotate(-25deg);
-    opacity: 0;
+/* Grain only on the nav neon wash (Home); mask keeps texture on the glow hotspot, not the full fixed box */
+.home-nav-neon-sun::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.12;
+  mix-blend-mode: soft-light;
+  -webkit-mask-image: radial-gradient(
+    ellipse 95% 85% at 14% 10%,
+    rgb(0 0 0) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    transparent 72%
+  );
+  mask-image: radial-gradient(
+    ellipse 95% 85% at 14% 10%,
+    rgb(0 0 0) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    transparent 72%
+  );
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 140px 140px;
+}
+
+html[dir="rtl"] .home-nav-neon-sun {
+  left: auto;
+  right: 0;
+  transform: translate(18%, -32%);
+}
+
+html[dir="rtl"] .home-nav-neon-sun::after {
+  -webkit-mask-image: radial-gradient(
+    ellipse 95% 85% at 86% 10%,
+    rgb(0 0 0) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    transparent 72%
+  );
+  mask-image: radial-gradient(
+    ellipse 95% 85% at 86% 10%,
+    rgb(0 0 0) 0%,
+    rgba(0, 0, 0, 0.45) 42%,
+    transparent 72%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-nav-neon-sun--pulse {
+    animation: home-nav-neon-sun-breathe 11s ease-in-out infinite;
   }
-  30% {
+}
+@keyframes home-nav-neon-sun-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    filter: blur(0.5px) saturate(1.28);
+  }
+  50% {
+    opacity: 0.94;
+    filter: blur(1px) saturate(1.38);
+  }
+}
+
+/* Home nav sun — phones only: same placement/pulse, slightly weaker wash (desktop + hero lock unchanged) */
+@media (max-width: 767px) {
+  .home-nav-neon-sun {
+    background:
+      radial-gradient(closest-side at 28% 32%, hsla(6, 78%, 60%, 0.08) 0%, transparent 100%),
+      radial-gradient(ellipse 85% 75% at 12% 8%, hsla(6, 72%, 44%, 0.11) 0%, hsla(6, 68%, 31%, 0.05) 38%, transparent 68%),
+      radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.08) 0%, transparent 55%);
+    filter: blur(0.5px) saturate(1.12);
+  }
+
+  .home-nav-neon-sun::after {
+    opacity: 0.09;
+  }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .home-nav-neon-sun--pulse {
+    animation: home-nav-neon-sun-breathe-mobile 11s ease-in-out infinite;
+  }
+}
+@keyframes home-nav-neon-sun-breathe-mobile {
+  0%,
+  100% {
+    opacity: 0.9;
+    filter: blur(0.5px) saturate(1.1);
+  }
+  50% {
+    opacity: 0.84;
+    filter: blur(1px) saturate(1.2);
+  }
+}
+
+/*
+ * Event detail (desktop / lg+): same rust palette + placement as `.home-nav-neon-sun` (hue 6°).
+ * Stronger than the first pass so it reads on white; still ~⅔ of home alphas so home stays bolder.
+ */
+@media (min-width: 1024px) {
+  .event-detail-nav-neon-sun {
+    left: 0;
+    right: auto;
+    top: 0;
+    width: min(120vw, 820px);
+    height: min(72vh, 640px);
+    transform: translate(-18%, -32%);
+    background:
+      radial-gradient(closest-side at 28% 32%, hsla(6, 78%, 60%, 0.22) 0%, transparent 100%),
+      radial-gradient(ellipse 85% 75% at 12% 8%, hsla(6, 72%, 44%, 0.28) 0%, hsla(6, 68%, 31%, 0.15) 38%, transparent 68%),
+      radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.22) 0%, transparent 55%);
+    filter: blur(0.5px) saturate(1.28);
+    will-change: opacity, filter;
+  }
+  html[dir="rtl"] .event-detail-nav-neon-sun {
+    left: auto;
+    right: 0;
+    transform: translate(18%, -32%);
+  }
+  /* Artists / Festivals / Concerts / Organizers only — same placement, slightly softer wash */
+  .event-detail-nav-neon-sun.event-detail-nav-neon-sun--explore {
+    background:
+      radial-gradient(closest-side at 28% 32%, hsla(6, 78%, 60%, 0.17) 0%, transparent 100%),
+      radial-gradient(ellipse 85% 75% at 12% 8%, hsla(6, 72%, 44%, 0.22) 0%, hsla(6, 68%, 31%, 0.12) 38%, transparent 68%),
+      radial-gradient(ellipse 120% 100% at -8% -10%, hsla(6, 62%, 24%, 0.17) 0%, transparent 55%);
+    filter: blur(0.5px) saturate(1.2);
+  }
+
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+  .event-detail-nav-neon-sun--pulse {
+    animation: event-detail-nav-neon-sun-breathe 11s ease-in-out infinite;
+  }
+  .event-detail-nav-neon-sun--explore.event-detail-nav-neon-sun--pulse {
+    animation: event-detail-nav-neon-sun-explore-breathe 11s ease-in-out infinite;
+  }
+}
+@keyframes event-detail-nav-neon-sun-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    filter: blur(0.5px) saturate(1.28);
+  }
+  50% {
+    opacity: 0.94;
+    filter: blur(0.85px) saturate(1.34);
+  }
+}
+@keyframes event-detail-nav-neon-sun-explore-breathe {
+  0%,
+  100% {
+    opacity: 1;
+    filter: blur(0.5px) saturate(1.2);
+  }
+  50% {
+    opacity: 0.94;
+    filter: blur(0.75px) saturate(1.26);
+  }
+}
+
+/* Home: soft white “neon” uplight from below (light from the white section under the fold) */
+.hero-bottom-neon {
+  height: min(46vh, 420px);
+  background:
+    radial-gradient(ellipse 110% 90% at 50% 100%, hsla(210, 100%, 99%, 0.22) 0%, hsla(0, 0%, 100%, 0.08) 32%, transparent 68%),
+    radial-gradient(ellipse 140% 70% at 50% 100%, hsla(0, 0%, 100%, 0.12) 0%, transparent 55%),
+    linear-gradient(to top, hsla(0, 0%, 100%, 0.14) 0%, hsla(0, 0%, 100%, 0.03) 45%, transparent 100%);
+  mask-image: linear-gradient(to top, black 0%, black 28%, transparent 92%);
+  -webkit-mask-image: linear-gradient(to top, black 0%, black 28%, transparent 92%);
+  filter: saturate(1.05);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-bottom-neon--pulse {
+    animation: hero-bottom-neon-breathe 12s ease-in-out infinite;
+  }
+}
+@keyframes hero-bottom-neon-breathe {
+  0%,
+  100% {
     opacity: 1;
   }
-  100% {
-    transform: translateX(200%) rotate(-25deg);
-    opacity: 0;
+  50% {
+    opacity: 0.88;
   }
-}
-
-.hero-gloss-v2 {
-  background: linear-gradient(
-    105deg,
-    transparent 30%,
-    hsla(30, 90%, 60%, 0.08) 45%,
-    hsla(25, 95%, 65%, 0.15) 50%,
-    hsla(30, 90%, 60%, 0.08) 55%,
-    transparent 70%
-  );
-  animation: gloss-sweep-v2 4s ease-in-out infinite;
-  animation-delay: 3s;
 }
 
 /* Below hero: white background — text turns black, branding colors preserved */
+/* Overlap hero fusion strip slightly so no hairline between gradient tail and solid white */
+.below-hero-light {
+  position: relative;
+  border-top: none;
+  margin-top: -2px;
+  background-color: #ffffff;
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(248, 248, 250, 0.2) 30px,
+    rgba(255, 255, 255, 0.68) 70px,
+    #ffffff 102px,
+    #ffffff 100%
+  );
+  background-image: linear-gradient(
+    to bottom in oklab,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(248, 248, 250, 0.2) 30px,
+    rgba(255, 255, 255, 0.68) 70px,
+    #ffffff 102px,
+    #ffffff 100%
+  );
+}
+
+/* Seam softener: blur-washed white veil over hero->content handoff, no layout shift. */
+.below-hero-light::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -24px;
+  height: 64px;
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.44) 42%,
+    rgba(255, 255, 255, 0.18) 74%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  background: linear-gradient(
+    to bottom in oklab,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(255, 255, 255, 0.44) 42%,
+    rgba(255, 255, 255, 0.18) 74%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  filter: blur(10px);
+}
+
+/*
+ * Mobile one-layer handoff:
+ * - Hero (`.home-hero-fold::after`) owns the full black->white transition.
+ * - Below section starts as plain white with no extra top veil/gradient.
+ * Revert by removing this media block.
+ */
+@media (max-width: 1023px) {
+  .below-hero-light {
+    margin-top: 0;
+    background-image: none;
+    background-color: #ffffff;
+  }
+
+  .below-hero-light::before {
+    content: none;
+  }
+}
+
+/*
+ * ~1536×730: no solid white over the hero fusion — transparent → white gradient at top so the
+ * black→white hero ::after blend stays smooth (replaces pulling the block up with negative margin).
+ */
+.below-hero-light.below-hero-light--1536x730-soft-top {
+  background-color: transparent;
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(248, 248, 250, 0.24) 18px,
+    rgba(255, 255, 255, 0.78) 40px,
+    #ffffff 64px,
+    #ffffff 100%
+  );
+  background-image: linear-gradient(
+    to bottom in oklab,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(248, 248, 250, 0.24) 18px,
+    rgba(255, 255, 255, 0.78) 40px,
+    #ffffff 64px,
+    #ffffff 100%
+  );
+}
 .below-hero-light .font-heading.text-white,
 .below-hero-light h2.text-white,
 .below-hero-light h4.text-white {
@@ -457,12 +1484,12 @@
 .vendor-auth-slider.right-panel-active .auth-overlay-container {
   transform: translateX(-100%);
 }
-/* Vendor auth uses brand red #AA2C1F (170, 44, 31) */
+/* Vendor auth: brand red #AA2C1F — --primary matches for buttons/focus; overlay uses exact hex on desktop */
 .vendor-auth-page {
-  --primary: 6 69% 39%;
+  --primary: 5.61 69.2% 39.4%;
 }
 .vendor-auth-slider .auth-overlay {
-  background: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(6 69% 28%) 100%);
+  background: linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
   position: relative;
   left: -100%;
   height: 100%;
@@ -475,6 +1502,7 @@
 }
 .vendor-auth-slider .auth-overlay-panel {
   position: absolute;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -498,6 +1526,103 @@
 }
 .vendor-auth-slider.right-panel-active .auth-overlay-right {
   transform: translateX(20%);
+}
+
+/*
+ * Desktop: white + muted rusty-orange corner glow (same anchors as white; larger ellipse under white).
+ * Rust = lower chroma, deeper than bright orange; alphas kept subtle vs the prior punchy ember layer.
+ * Black “neon” on the *inner* vertical edge of the visible red face: `.auth-overlay` is 200% wide and
+ * clipped to one half — that inner seam is always 50% / 50% (mid-height), opposite the outer corner
+ * whites (0% or 100% corners). Glow blooms into the red, above the base gradient, under rust/white.
+ */
+@media (min-width: 768px) {
+  .vendor-auth-slider .auth-overlay {
+    background:
+      radial-gradient(ellipse 82% 62% at 100% 0%, rgba(255, 255, 255, 0.13) 0%, transparent 64%),
+      radial-gradient(ellipse 82% 62% at 100% 100%, rgba(255, 255, 255, 0.088) 0%, transparent 64%),
+      radial-gradient(ellipse 108% 88% at 100% 0%, hsla(18, 48%, 44%, 0.3) 0%, hsla(14, 42%, 30%, 0.102) 40%, transparent 62%),
+      radial-gradient(ellipse 108% 88% at 100% 100%, hsla(16, 44%, 38%, 0.26) 0%, hsla(12, 38%, 26%, 0.082) 36%, transparent 62%),
+      radial-gradient(ellipse 92% 125% at 50% 50%, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.2) 28%, rgba(0, 0, 0, 0.06) 48%, transparent 68%),
+      linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
+  }
+  .vendor-auth-slider.right-panel-active .auth-overlay {
+    background:
+      radial-gradient(ellipse 82% 62% at 0% 0%, rgba(255, 255, 255, 0.13) 0%, transparent 64%),
+      radial-gradient(ellipse 82% 62% at 0% 100%, rgba(255, 255, 255, 0.088) 0%, transparent 64%),
+      radial-gradient(ellipse 108% 88% at 0% 0%, hsla(18, 48%, 44%, 0.3) 0%, hsla(14, 42%, 30%, 0.102) 40%, transparent 62%),
+      radial-gradient(ellipse 108% 88% at 0% 100%, hsla(16, 44%, 38%, 0.26) 0%, hsla(12, 38%, 26%, 0.082) 36%, transparent 62%),
+      radial-gradient(ellipse 92% 125% at 50% 50%, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0.2) 28%, rgba(0, 0, 0, 0.06) 48%, transparent 68%),
+      linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
+  }
+
+  /* Subtle film grain over the red promo face (above gradients, under copy/buttons). */
+  .vendor-auth-slider .auth-overlay::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.085;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%2296%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.72%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url(%23n)%22%2F%3E%3C%2Fsvg%3E");
+    background-repeat: repeat;
+    background-size: 96px 96px;
+  }
+}
+
+/*
+ * Vendor auth: submit buttons under forms — same layered treatment as `.auth-overlay` (scaled to button).
+ * `--start`: left column (login / mobile) — white+rust on outer-left corners, black bloom from inner-right mid.
+ * `--end`: right column (signup) — mirrored (white+rust on outer-right, black from inner-left mid).
+ */
+.vendor-auth-slider button.vendor-auth-form-btn-glow--end,
+.vendor-auth-slider button.vendor-auth-form-btn-glow--start,
+.vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: none;
+}
+/* Same feTurbulence tile as `.auth-overlay::before`, scaled for pill-shaped buttons. */
+.vendor-auth-slider button.vendor-auth-form-btn-glow--start::before,
+.vendor-auth-slider button.vendor-auth-form-btn-glow--end::before,
+.vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.085;
+  mix-blend-mode: overlay;
+  border-radius: inherit;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%2296%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%220.72%22%20numOctaves%3D%223%22%20stitchTiles%3D%22stitch%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20filter%3D%22url(%23n)%22%2F%3E%3C%2Fsvg%3E");
+  background-repeat: repeat;
+  background-size: 72px 72px;
+}
+.vendor-auth-slider button.vendor-auth-form-btn-glow--start,
+.vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start {
+  background:
+    radial-gradient(ellipse 72% 130% at 0% 0%, rgba(255, 255, 255, 0.108) 0%, transparent 55%),
+    radial-gradient(ellipse 72% 130% at 0% 100%, rgba(255, 255, 255, 0.073) 0%, transparent 55%),
+    radial-gradient(ellipse 95% 120% at 0% 0%, hsla(18, 48%, 44%, 0.3) 0%, hsla(14, 42%, 30%, 0.102) 40%, transparent 62%),
+    radial-gradient(ellipse 95% 120% at 0% 100%, hsla(16, 44%, 38%, 0.26) 0%, hsla(12, 38%, 26%, 0.082) 36%, transparent 62%),
+    radial-gradient(ellipse 70% 140% at 100% 50%, rgba(0, 0, 0, 0.41) 0%, rgba(0, 0, 0, 0.165) 28%, rgba(0, 0, 0, 0.05) 48%, transparent 68%),
+    linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
+}
+.vendor-auth-slider button.vendor-auth-form-btn-glow--end {
+  background:
+    radial-gradient(ellipse 72% 130% at 100% 0%, rgba(255, 255, 255, 0.108) 0%, transparent 55%),
+    radial-gradient(ellipse 72% 130% at 100% 100%, rgba(255, 255, 255, 0.073) 0%, transparent 55%),
+    radial-gradient(ellipse 95% 120% at 100% 0%, hsla(18, 48%, 44%, 0.3) 0%, hsla(14, 42%, 30%, 0.102) 40%, transparent 62%),
+    radial-gradient(ellipse 95% 120% at 100% 100%, hsla(16, 44%, 38%, 0.26) 0%, hsla(12, 38%, 26%, 0.082) 36%, transparent 62%),
+    radial-gradient(ellipse 70% 140% at 0% 50%, rgba(0, 0, 0, 0.41) 0%, rgba(0, 0, 0, 0.165) 28%, rgba(0, 0, 0, 0.05) 48%, transparent 68%),
+    linear-gradient(135deg, #aa2c1f 0%, #791f16 100%);
+}
+.vendor-auth-slider button.vendor-auth-form-btn-glow--start:hover:not(:disabled),
+.vendor-auth-slider button.vendor-auth-form-btn-glow--end:hover:not(:disabled),
+.vendor-auth-page .vendor-auth-mobile button.vendor-auth-form-btn-glow--start:hover:not(:disabled) {
+  filter: brightness(1.06);
 }
 
 /* Vendor auth mobile — tabs + expand/collapse fields (testlogin-mini style) */
@@ -561,8 +1686,11 @@
   max-height: 100px;
   opacity: 1;
   margin-bottom: 12px;
+  /* Let focus rings / borders paint fully (parent no longer clips them). */
+  overflow: visible;
 }
-.vendor-auth-mobile-field.visible:nth-child(3) {
+/* Password row (4th field): eye button + slightly tighter max-height */
+.vendor-auth-mobile-field.visible:nth-child(4) {
   max-height: 90px;
 }
 .vendor-auth-mobile-field.visible .vendor-auth-mobile-input {
@@ -573,12 +1701,204 @@
   border-radius: 6px;
   height: 40px;
   padding: 0 12px;
-  font-size: 14px;
+  /* 16px+ prevents iOS auto-zoom on focus */
+  font-size: 16px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   transition: border-color 0.3s ease;
+}
+
+/* One pill for country + number: no inner borders / inset focus — only the outer ring highlights */
+.vendor-auth-phone-combo .vendor-auth-phone-segment:focus,
+.vendor-auth-phone-combo .vendor-auth-phone-segment:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+}
+
+/*
+ * Card uses overflow-hidden for rounded corners; shadcn Input uses an outward ring+offset that gets clipped.
+ * Inset focus treatment keeps the full red stroke visible inside the field.
+ */
+.vendor-auth-mobile .vendor-auth-mobile-input:focus,
+.vendor-auth-mobile .vendor-auth-mobile-input:focus-visible {
+  outline: none !important;
+  border-color: hsl(var(--primary)) !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+  box-shadow: inset 0 0 0 2px hsl(var(--primary)) !important;
+  position: relative;
+  z-index: 1;
+}
+
+/* Mobile Signup ONLY: First name + Last name inputs.
+   Match the dark style of email/phone/password and add a subtle white inset glow.
+   Scoped to .vendor-auth-mobile so it cannot leak to desktop or VendorAuth's desktop tree.
+   Focus state (red inset ring) is inherited from the .vendor-auth-mobile-input:focus
+   rule above — the inset white glow naturally clears on focus via that override. */
+.vendor-auth-mobile .vendor-auth-mobile-name-input {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: rgb(255, 255, 255);
+  box-shadow: inset 0 0 14px rgba(255, 255, 255, 0.08);
+}
+.vendor-auth-mobile .vendor-auth-mobile-name-input::placeholder {
+  color: rgba(255, 255, 255, 0.38);
 }
 .vendor-auth-mobile-field:nth-child(1).visible { transition-delay: 0.05s; }
 .vendor-auth-mobile-field:nth-child(2).visible { transition-delay: 0.15s; }
 .vendor-auth-mobile-field:nth-child(3).visible { transition-delay: 0.25s; }
 .vendor-auth-mobile-field:nth-child(4).visible { transition-delay: 0.35s; }
 .vendor-auth-mobile-field:not(.visible) { transition-delay: 0s; }
+
+/* Signup-only email verification AREA (mobile + desktop).
+   Two-layer animation:
+     1) Outer area expands/collapses VERTICALLY (max-height + opacity + margin-top)
+        when the user has typed an email — pushes adjacent fields down/up.
+     2) Inner slider switches HORIZONTALLY (translateX + opacity) between two
+        absolutely-positioned panels: "hint" (Verify! | send code) and "otp"
+        (input + confirm). Mode is driven by a class: .mode-hint / .mode-otp.
+   Class scoped to JSX-rendered tree only — won't affect any unrelated form. */
+
+/* Outer area — vertical expand/collapse */
+.vendor-auth-email-verify-area {
+  max-height: 0;
+  opacity: 0;
+  margin-top: 0;
+  overflow: hidden;
+  transition: max-height 0.32s ease, opacity 0.32s ease, margin-top 0.32s ease;
+}
+.vendor-auth-email-verify-area.visible {
+  max-height: 36px;
+  opacity: 1;
+  margin-top: 6px;
+}
+
+/* Inner slider viewport — clips off-screen panels */
+.vendor-auth-email-verify-slider {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  overflow: hidden;
+}
+
+/* Each panel is absolutely positioned; only one is on-screen at a time */
+.vendor-auth-email-verify-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: #facc15; /* yellow-400 inherits to "Verify!" and separator */
+  letter-spacing: 0.01em;
+  transition: transform 0.42s ease, opacity 0.32s ease;
+  will-change: transform, opacity;
+}
+/* Default rest positions: hint visible, otp parked off to the right */
+.vendor-auth-email-verify-panel.hint {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+.vendor-auth-email-verify-panel.otp {
+  transform: translateX(100%);
+  opacity: 0;
+  pointer-events: none;
+}
+/* Switched-state: hint slides off left, otp slides into view */
+.vendor-auth-email-verify-slider.mode-otp .vendor-auth-email-verify-panel.hint {
+  transform: translateX(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+.vendor-auth-email-verify-slider.mode-otp .vendor-auth-email-verify-panel.otp {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Hint panel: muted pipe separator */
+.vendor-auth-email-verify-separator {
+  color: rgba(250, 204, 21, 0.55);
+  user-select: none;
+}
+
+/* Shared text-button look for "send code" and "confirm" — plain red text, no chrome */
+.vendor-auth-email-verify-action,
+.vendor-auth-email-verify-confirm {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 500;
+  color: hsl(var(--primary)); /* auth page's rusty brand red */
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 0.18s ease, opacity 0.18s ease;
+  flex-shrink: 0;
+}
+.vendor-auth-email-verify-action:hover,
+.vendor-auth-email-verify-confirm:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: 0.9;
+}
+.vendor-auth-email-verify-action:focus-visible,
+.vendor-auth-email-verify-confirm:focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* OTP row: compact input + confirm button on the right */
+.vendor-auth-email-verify-otp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.vendor-auth-email-verify-otp-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  transition: border-color 0.2s ease;
+}
+.vendor-auth-email-verify-otp-input::placeholder {
+  color: rgba(244, 244, 245, 0.4);
+}
+.vendor-auth-email-verify-otp-input:focus,
+.vendor-auth-email-verify-otp-input:focus-visible {
+  outline: none;
+  border-color: hsl(var(--primary) / 0.5);
+}
+
+/* When the verification area is visible on mobile, expand the email row's
+   max-height cap so the phone row below shifts down naturally. Uses :has()
+   so we don't have to add a positional class that would shift the nth-child
+   stagger sequence used by the mobile accordion. */
+.vendor-auth-mobile-field.visible:has(.vendor-auth-email-verify-area.visible) {
+  max-height: 150px;
+}
+
+/*
+ * Mobile input zoom (iOS Safari, some Android): focused fields zoom if font-size < 16px.
+ * Enforce a 16px minimum on form controls below lg so Tailwind text-sm on inputs does not trigger zoom.
+ */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="image"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 1rem !important;
+  }
+}
