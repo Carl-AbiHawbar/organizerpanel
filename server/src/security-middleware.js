@@ -47,7 +47,10 @@ function extraConnectSrc() {
 }
 
 /**
- * Helmet defaults + CSP that matches the Vite-built SPA (inline boot script in index.html).
+ * Helmet defaults + CSP that matches the Vite-built SPA. The built index.html has
+ * no inline scripts, so script-src stays strict; style 'unsafe-inline' is required
+ * by React/Radix inline style attributes. Google Fonts (stylesheet + woff2) must be
+ * allowlisted or fonts break when Node serves the SPA fallback instead of nginx.
  * Tighten CSP_CONNECT_SRC_EXTRA if the app calls APIs on another host.
  */
 export function helmetMiddleware() {
@@ -58,14 +61,14 @@ export function helmetMiddleware() {
       directives: {
         defaultSrc: ["'self'"],
         baseUri: ["'self'"],
-        fontSrc: ["'self'"],
+        fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
         imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
         mediaSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
         objectSrc: ["'none'"],
-        scriptSrc: ["'self'", "'unsafe-inline'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
         workerSrc: ["'self'", 'blob:'],
         connectSrc: ["'self'", 'blob:', 'data:', ...extraConnectSrc()],
       },
@@ -83,6 +86,34 @@ export function authCredentialsLimiter() {
     legacyHeaders: false,
     skipSuccessfulRequests: true,
     message: { message: 'Too many failed attempts. Try again in a few minutes.' },
+  });
+}
+
+/** Media uploads: 8MB base64 bodies are expensive — cap per IP, far above any real usage. */
+export function uploadsLimiter() {
+  const max = Number(process.env.RL_UPLOADS_MAX) || 300;
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many uploads. Try again in a few minutes.' },
+  });
+}
+
+/**
+ * Auto-login endpoint: counts ALL requests (not just failed ones) because it always
+ * returns 200 — the skipSuccessfulRequests of authCredentialsLimiter would never fire.
+ * 30/15-min is far above any real organizer panel usage; blocks session-flood scripting.
+ */
+export function autoLoginLimiter() {
+  const max = Number(process.env.RL_AUTO_LOGIN_MAX) || 30;
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many requests. Try again in a few minutes.' },
   });
 }
 

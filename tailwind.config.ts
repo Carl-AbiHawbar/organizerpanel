@@ -14,6 +14,32 @@ export default {
     },
     extend: {
       colors: {
+        // Monochrome theme: legacy palette names remapped into the #F6F6D6 cream
+        // family so every existing amber/zinc/red/emerald class stays on-palette.
+        amber: {
+          100: "#26261C", // dark chip background (was light amber)
+          400: "#E8E8C0",
+          500: "#F6F6D6",
+          600: "#E2E2B4",
+          700: "#E8E8C0", // text on the dark chip
+        },
+        zinc: {
+          200: "#E9E9C9",
+          300: "#D8D8B4",
+          400: "#B5B592",
+          500: "#9A9A78",
+          600: "#7B7B60",
+        },
+        red: {
+          50: "#F6F6D6",
+          200: "#D9D9AC",
+          300: "#C9C99B",
+          400: "#B9B98C",
+        },
+        emerald: {
+          400: "#E8E8C0",
+          500: "#CFCF9E",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

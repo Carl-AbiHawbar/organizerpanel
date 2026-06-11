@@ -12,6 +12,8 @@ const DB_CONFIG = {
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
+  // DECIMAL columns (buyer_orders totals, venue lat/lng) come back as numbers, not strings.
+  decimalNumbers: true,
 };
 
 let pool = null;

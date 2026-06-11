@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useOrganizerDemoBackend, isOrganizerDemoSessionActive } from '@/config/organizerDemo';
+import { shouldUseDemoBackend, isOrganizerDemoSessionActive } from '@/config/organizerDemo';
 import { getOrganizerToken, ORGANIZER_SESSION_STARTED_EVENT } from '@/services/api';
 import { fetchOrganizerMe, type OrganizerMeResponse, type PermissionLevel } from '@/services/organizerApi';
 
@@ -54,7 +54,7 @@ export function OrganizerProvider({ children }: { children: ReactNode }) {
 
   const can = useCallback(
     (module: string, min: PermissionLevel = 'view') => {
-      if (!me) return isOrganizerDemoSessionActive() || useOrganizerDemoBackend(getOrganizerToken());
+      if (!me) return isOrganizerDemoSessionActive() || shouldUseDemoBackend(getOrganizerToken());
       if (me.user.isRoot) return true;
       const p = me.permissions[module] || 'none';
       return LEVEL[p] >= LEVEL[min];
@@ -77,6 +77,7 @@ export function moduleForVendorPath(pathname: string): string | null {
   if (pathname.startsWith('/vendor/dashboard') || pathname === '/vendor' || pathname === '/vendor/') return 'dashboard';
   if (pathname.startsWith('/vendor/events')) return 'events';
   if (pathname.startsWith('/vendor/orders')) return 'orders';
+  if (pathname.startsWith('/vendor/refunds')) return 'orders';
   if (pathname.startsWith('/vendor/attendees')) return 'attendees';
   if (pathname.startsWith('/vendor/checkin')) return 'checkin';
   if (pathname.startsWith('/vendor/pr')) return 'pr';

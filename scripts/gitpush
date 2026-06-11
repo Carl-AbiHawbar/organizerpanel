@@ -7,8 +7,9 @@ if [ $# -lt 1 ] || [ -z "$1" ]; then
 fi
 
 PREFIX="$1"
-REPO_DIR="/home/ubuntu/emerhej/tzkr-em-cah/Tazaker-Elio"
-KEY="$REPO_DIR/testkey"
+REPO_DIR="/home/ubuntu/root-elio/org-panel"
+# Private key lives OUTSIDE the repo so it can never be committed/leaked again.
+KEY="/home/ubuntu/.ssh/tazaker_elio"
 
 cd "$REPO_DIR"
 

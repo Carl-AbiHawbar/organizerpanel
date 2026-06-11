@@ -1,8 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -10,37 +8,65 @@ import {
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Plus, Search, ChevronDown, Eye, Copy, Link2, Upload, X as XIcon } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Banknote,
+  Calendar,
+  CalendarCheck,
+  CalendarX,
+  ChevronDown,
+  ClipboardCopy,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  Link2,
+  ListChecks,
+  Loader2,
+  MapPin,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  ScanLine,
+  SearchX,
+  ShoppingCart,
+  Ticket,
+  Trash2,
+  Upload,
+  Users,
+  X as XIcon,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { fetchOrganizerEvents, organizerEventsBulk } from "@/services/organizerApi";
+import {
+  deleteOrganizerEvent,
+  fetchOrganizerEvents,
+  organizerEventsBulk,
+  updateOrganizerEvent,
+  type OrganizerEventRow,
+} from "@/services/organizerApi";
 import { useOrganizer } from "@/contexts/OrganizerContext";
+import { TagChips } from "@/components/vendor/TagInput";
+import {
+  Bar,
+  EmptyState,
+  ErrorState,
+  FilterChips,
+  PageHeader,
+  RefreshControl,
+  SearchInput,
+  SortMenu,
+  StatCard,
+  StatStrip,
+  StatusBadge,
+} from "@/components/vendor/VendorKit";
+import { ResponsiveConfirm } from "@/components/vendor/ResponsiveModal";
+import { useOrganizerData } from "@/hooks/useOrganizerData";
+import { downloadCsv } from "@/lib/csv";
+import { fmtDate, fmtMoney, fmtNumber, fmtTimeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
-type EventRow = {
-  id: string;
-  title: string;
-  pendingNote?: string;
-  date: string;
-  time: string;
-  venue: string;
-  city: string;
-  status: string;
-  rejectionNote?: string;
-  ticketingMode: string;
-  ticketsSold: number;
-  capacity: number;
-  grossRevenue: number;
-  checkins: number;
-  lastUpdated: string;
-};
-
-const statusStyles: Record<string, string> = {
-  draft: "bg-muted text-muted-foreground",
-  pending: "bg-amber-100 text-amber-700",
-  live: "bg-success/10 text-success",
-  rejected: "bg-destructive/10 text-destructive",
-  unpublished: "bg-muted text-muted-foreground",
-  archived: "bg-muted text-muted-foreground",
-};
+type EventRow = OrganizerEventRow;
 
 const modeLabels: Record<string, string> = {
   normal: "Normal",
@@ -48,54 +74,230 @@ const modeLabels: Record<string, string> = {
   pass: "Pass Mode",
 };
 
+const STATUS_VALUES = ["draft", "pending", "live", "rejected", "unpublished", "archived"] as const;
+
+const SORT_OPTIONS = [
+  { value: "date", label: "Event date" },
+  { value: "revenue", label: "Revenue" },
+  { value: "sold", label: "Sold %" },
+  { value: "updated", label: "Last updated" },
+];
+
+type BulkConfirmAction = "Delete" | "Archive" | "Unpublish";
+
+const BULK_CONFIRM_COPY: Record<BulkConfirmAction, { title: (n: number) => string; description: string; confirmLabel: string; busyLabel: string }> = {
+  Delete: {
+    title: (n) => `Delete ${n} selected event${n === 1 ? "" : "s"}?`,
+    description:
+      "They are removed permanently from your panel and the public site. Events with paid orders are skipped automatically — archive those instead. This cannot be undone.",
+    confirmLabel: "Delete events",
+    busyLabel: "Deleting…",
+  },
+  Archive: {
+    title: (n) => `Archive ${n} selected event${n === 1 ? "" : "s"}?`,
+    description:
+      "Archived events leave the public site and move under the Archived filter. You can unarchive them later — they come back as drafts.",
+    confirmLabel: "Archive events",
+    busyLabel: "Archiving…",
+  },
+  Unpublish: {
+    title: (n) => `Unpublish ${n} selected event${n === 1 ? "" : "s"}?`,
+    description:
+      "They are removed from the public site immediately. Only live events are affected — others are skipped. Tickets already sold remain valid.",
+    confirmLabel: "Unpublish events",
+    busyLabel: "Unpublishing…",
+  },
+};
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export default function VendorEvents() {
   const navigate = useNavigate();
-  const { can } = useOrganizer();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [events, setEvents] = useState<EventRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { can, me } = useOrganizer();
+  const isRoot = Boolean(me?.user.isRoot);
   const { toast } = useToast();
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const rows = await fetchOrganizerEvents();
-      setEvents(
-        rows.map((e) => ({
-          ...e,
-          ticketingMode: e.ticketingMode === "seat_map" ? "seat-map" : e.ticketingMode,
-        }))
-      );
-    } catch (err) {
-      toast({ title: err instanceof Error ? err.message : "Failed to load events", variant: "destructive" });
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [timeFilter, setTimeFilter] = useState<string>("all");
+  const [tagFilter, setTagFilter] = useState<string>("");
+  const [sortKey, setSortKey] = useState<string>("date");
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<EventRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [bulkConfirm, setBulkConfirm] = useState<BulkConfirmAction | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  /** Per-row in-flight flags — the row's kebab shows a spinner, nothing global reloads. */
+  const [rowBusy, setRowBusy] = useState<Record<string, boolean>>({});
 
-  useEffect(() => {
-    void load();
+  const { data, loading, refreshing, error, refresh, lastUpdated } = useOrganizerData(async () => {
+    const rows = await fetchOrganizerEvents();
+    return rows.map((e) => ({
+      ...e,
+      ticketingMode: e.ticketingMode === "seat_map" ? "seat-map" : e.ticketingMode,
+    }));
   }, []);
+  const events: EventRow[] = useMemo(() => data ?? [], [data]);
 
-  const filtered = useMemo(() => {
-    return events.filter((e) => {
-      const matchSearch = e.title.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchStatus = statusFilter === "all" || e.status === statusFilter;
-      return matchSearch && matchStatus;
+  const setBusyFor = (id: string, busy: boolean) =>
+    setRowBusy((prev) => ({ ...prev, [id]: busy }));
+
+  const allTags = useMemo(() => {
+    const s = new Set<string>();
+    events.forEach((e) => (e.tags || []).forEach((t) => s.add(t)));
+    return [...s].sort((a, b) => a.localeCompare(b));
+  }, [events]);
+
+  const todayStart = useMemo(() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime();
+  }, [events]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const { filtered, statusCounts, timeCounts } = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    const eventTime = (e: EventRow) => {
+      const t = e.date ? new Date(e.date).getTime() : NaN;
+      return Number.isNaN(t) ? null : t;
+    };
+    // Undated drafts count as upcoming — they're future work, not history.
+    const isUpcoming = (e: EventRow) => {
+      const t = eventTime(e);
+      return t == null || t >= todayStart;
+    };
+    const matchSearch = (e: EventRow) =>
+      e.title.toLowerCase().includes(q) ||
+      (e.venue || "").toLowerCase().includes(q) ||
+      (e.city || "").toLowerCase().includes(q) ||
+      (e.tags || []).some((t) => t.toLowerCase().includes(q));
+    const matchTag = (e: EventRow) =>
+      !tagFilter || (e.tags || []).some((t) => t.toLowerCase() === tagFilter.toLowerCase());
+    const matchTime = (e: EventRow) =>
+      timeFilter === "all" || (timeFilter === "upcoming" ? isUpcoming(e) : !isUpcoming(e));
+    const matchStatus = (e: EventRow) => statusFilter === "all" || e.status === statusFilter;
+
+    // Faceted counts: each chip row reflects every OTHER active filter.
+    const counts: Record<string, number> = {};
+    let statusAll = 0;
+    events.forEach((e) => {
+      if (matchSearch(e) && matchTag(e) && matchTime(e)) {
+        counts[e.status] = (counts[e.status] || 0) + 1;
+        statusAll += 1;
+      }
     });
-  }, [events, searchQuery, statusFilter]);
+    counts.all = statusAll;
 
-  const allSelected = filtered.length > 0 && filtered.every((e) => selectedIds.includes(e.id));
+    let upcoming = 0;
+    let timeAll = 0;
+    events.forEach((e) => {
+      if (matchSearch(e) && matchTag(e) && matchStatus(e)) {
+        timeAll += 1;
+        if (isUpcoming(e)) upcoming += 1;
+      }
+    });
+
+    const result = events.filter((e) => matchSearch(e) && matchTag(e) && matchTime(e) && matchStatus(e));
+    return {
+      filtered: result,
+      statusCounts: counts,
+      timeCounts: { upcoming, past: timeAll - upcoming, all: timeAll },
+    };
+  }, [events, searchQuery, statusFilter, tagFilter, timeFilter, todayStart]);
+
+  const sorted = useMemo(() => {
+    const eventTime = (e: EventRow) => {
+      const t = e.date ? new Date(e.date).getTime() : NaN;
+      return Number.isNaN(t) ? null : t;
+    };
+    const isUpcoming = (e: EventRow) => {
+      const t = eventTime(e);
+      return t == null || t >= todayStart;
+    };
+    const soldPct = (e: EventRow) => (e.capacity > 0 ? e.ticketsSold / e.capacity : 0);
+    const arr = [...filtered];
+    switch (sortKey) {
+      case "revenue":
+        arr.sort((a, b) => b.grossRevenue - a.grossRevenue);
+        break;
+      case "sold":
+        arr.sort((a, b) => soldPct(b) - soldPct(a) || b.ticketsSold - a.ticketsSold);
+        break;
+      case "updated":
+        arr.sort(
+          (a, b) =>
+            (b.lastUpdated ? new Date(b.lastUpdated).getTime() : 0) -
+            (a.lastUpdated ? new Date(a.lastUpdated).getTime() : 0)
+        );
+        break;
+      default:
+        // Soonest upcoming first, then past events (most recent first).
+        arr.sort((a, b) => {
+          const au = isUpcoming(a);
+          const bu = isUpcoming(b);
+          if (au !== bu) return au ? -1 : 1;
+          const at = eventTime(a) ?? Number.MAX_SAFE_INTEGER;
+          const bt = eventTime(b) ?? Number.MAX_SAFE_INTEGER;
+          return au ? at - bt : bt - at;
+        });
+    }
+    return arr;
+  }, [filtered, sortKey, todayStart]);
+
+  // Reconcile selection when filters change — never act on rows the user can't see.
+  const visibleIdsKey = useMemo(() => sorted.map((e) => e.id).join("|"), [sorted]);
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      if (prev.length === 0) return prev;
+      const visible = new Set(visibleIdsKey.split("|"));
+      const next = prev.filter((id) => visible.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [visibleIdsKey]);
+
+  const stats = useMemo(() => {
+    let live = 0;
+    let sold = 0;
+    let gross = 0;
+    let checkins = 0;
+    events.forEach((e) => {
+      if (e.status === "live") live += 1;
+      sold += e.ticketsSold || 0;
+      gross += e.grossRevenue || 0;
+      checkins += e.checkins || 0;
+    });
+    return { live, sold, gross, checkins };
+  }, [events]);
+
+  const selectedEvents = useMemo(() => events.filter((e) => selectedIds.includes(e.id)), [events, selectedIds]);
+  const canPublishSel = selectedEvents.some((e) => ["draft", "rejected", "unpublished"].includes(e.status));
+  const canUnpublishSel = selectedEvents.some((e) => e.status === "live");
+  const canArchiveSel = selectedEvents.some((e) => e.status !== "archived");
+
+  const allSelected = sorted.length > 0 && sorted.every((e) => selectedIds.includes(e.id));
 
   const toggleAll = () => {
     if (allSelected) setSelectedIds([]);
-    else setSelectedIds(filtered.map((e) => e.id));
+    else setSelectedIds(sorted.map((e) => e.id));
   };
 
   const toggleOne = (id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
+  };
+
+  const toggleSelectMode = () => {
+    if (selectMode) setSelectedIds([]);
+    setSelectMode(!selectMode);
+  };
+
+  const filtersActive =
+    searchQuery.trim() !== "" || statusFilter !== "all" || tagFilter !== "" || timeFilter !== "all";
+
+  const clearFilters = () => {
+    setSearchQuery("");
+    setStatusFilter("all");
+    setTagFilter("");
+    setTimeFilter("all");
   };
 
   const mapAction = (label: string): string | null => {
@@ -103,29 +305,50 @@ export default function VendorEvents() {
     if (label === "Unpublish") return "unpublish";
     if (label === "Duplicate") return "duplicate";
     if (label === "Create Linked Edition") return "linked_edition";
+    if (label === "Archive") return "archive";
+    if (label === "Delete") return "delete";
     return null;
   };
 
   const handleBulkAction = async (label: string) => {
     const action = mapAction(label);
     if (!action || selectedIds.length === 0) return;
-    if ((label === "Publish" || label === "Duplicate" || label === "Create Linked Edition") && !can("events", "edit")) {
+    if (!can("events", "edit")) {
       toast({ title: "You need edit access on Events.", variant: "destructive" });
       return;
     }
+    setBulkBusy(true);
     try {
       const { results } = await organizerEventsBulk(selectedIds, action);
-      const errs = results.filter((r) => r.error).map((r) => r.error);
-      if (errs.length) toast({ title: errs[0] || "Some actions failed", variant: "destructive" });
-      else toast({ title: `${label} completed` });
+      const failures = results.filter((r) => r.error);
+      if (failures.length) {
+        const titleById = new Map(events.map((e) => [e.id, e.title] as const));
+        const names = failures
+          .slice(0, 3)
+          .map((f) => titleById.get(f.id) || f.id)
+          .join(", ");
+        toast({
+          title: `${label}: ${results.length - failures.length} of ${results.length} done`,
+          description: `Failed for ${names}${failures.length > 3 ? ` +${failures.length - 3} more` : ""}${
+            failures[0]?.error ? ` — ${failures[0].error}` : ""
+          }`,
+          variant: "destructive",
+        });
+        // Keep the failed ones selected so they're easy to retry.
+        setSelectedIds(failures.map((f) => f.id));
+      } else {
+        toast({ title: `${label} completed`, description: `${results.length} event${results.length === 1 ? "" : "s"}` });
+        setSelectedIds([]);
+      }
       const firstNew = results.find((r) => r.newId)?.newId;
       if (firstNew && (action === "duplicate" || action === "linked_edition")) {
         navigate(`/vendor/events/create?edit=${encodeURIComponent(firstNew)}`);
       }
-      setSelectedIds([]);
-      await load();
+      await refresh();
     } catch (e) {
       toast({ title: e instanceof Error ? e.message : "Bulk action failed", variant: "destructive" });
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -133,170 +356,653 @@ export default function VendorEvents() {
     navigate(`/vendor/events/${encodeURIComponent(id)}`);
   };
 
-  return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-heading font-bold">Events</h1>
-          <p className="text-muted-foreground">Manage and track your events</p>
-        </div>
-        {can("events", "edit") && (
-          <Link to="/vendor/events/create">
-            <Button className="bg-primary hover:bg-primary/90">
-              <Plus className="h-4 w-4 mr-2" /> Create Event
-            </Button>
-          </Link>
-        )}
-      </div>
+  // Single-row action via the same bulk endpoint (submit/unpublish/duplicate/linked_edition/archive).
+  const runRowAction = async (event: EventRow, action: string, doneTitle: string) => {
+    if (!can("events", "edit")) {
+      toast({ title: "You need edit access on Events.", variant: "destructive" });
+      return;
+    }
+    setBusyFor(event.id, true);
+    try {
+      const { results } = await organizerEventsBulk([event.id], action);
+      const err = results.find((r) => r.error)?.error;
+      if (err) {
+        toast({ title: err, variant: "destructive" });
+      } else {
+        toast({ title: doneTitle, description: event.title });
+        const newId = results.find((r) => r.newId)?.newId;
+        if (newId) navigate(`/vendor/events/create?edit=${encodeURIComponent(newId)}`);
+      }
+      await refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Action failed", variant: "destructive" });
+    } finally {
+      setBusyFor(event.id, false);
+    }
+  };
 
-      <div className="glass-card rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search events..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
-          />
-        </div>
-        <div className="flex gap-1.5 flex-wrap">
-          {["all", "draft", "pending", "live", "rejected", "unpublished"].map((s) => (
-            <Button key={s} variant={statusFilter === s ? "default" : "ghost"} size="sm" className="text-xs h-8" onClick={() => setStatusFilter(s)}>
-              {s === "all" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}
-            </Button>
-          ))}
-        </div>
-        {selectedIds.length > 0 && can("events", "edit") && (
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-sm text-muted-foreground">{selectedIds.length} selected</span>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="h-8">
-                  Actions <ChevronDown className="h-3 w-3 ml-1" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  onClick={() => {
-                    const id = selectedIds[0];
-                    if (id) openRow(id);
-                  }}
-                >
-                  <Eye className="h-4 w-4 mr-2" /> Open / Edit
+  // Unarchive = forceStatus 'draft' (supported by server + demo backend).
+  const unarchiveEvent = async (event: EventRow) => {
+    if (!can("events", "edit")) {
+      toast({ title: "You need edit access on Events.", variant: "destructive" });
+      return;
+    }
+    setBusyFor(event.id, true);
+    try {
+      await updateOrganizerEvent(event.id, { forceStatus: "draft" });
+      toast({ title: "Event unarchived", description: `${event.title} is back as a draft.` });
+      await refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not unarchive event", variant: "destructive" });
+    } finally {
+      setBusyFor(event.id, false);
+    }
+  };
+
+  const copyPublicLink = async (event: EventRow) => {
+    if (!event.publicUrl) return;
+    try {
+      await navigator.clipboard.writeText(event.publicUrl);
+      toast({ title: "Public link copied", description: event.title });
+    } catch {
+      toast({ title: "Could not copy link", variant: "destructive" });
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    if (deleteTarget.ticketsSold > 0 && !isRoot) {
+      toast({
+        title: "Only the owner can delete events with sales",
+        description: "Archive it instead to keep the records.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setDeleting(true);
+    try {
+      // Events with paid orders are protected server-side; the owner force-deletes.
+      await deleteOrganizerEvent(deleteTarget.id, isRoot && deleteTarget.ticketsSold > 0);
+      toast({ title: "Event deleted", description: deleteTarget.title });
+      setDeleteTarget(null);
+      setSelectedIds((prev) => prev.filter((i) => i !== deleteTarget.id));
+      await refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not delete event", variant: "destructive" });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const exportCsv = () => {
+    const rows: unknown[][] = [
+      ["Title", "Date", "Time", "Venue", "City", "Status", "Mode", "Tags", "Tickets sold", "Capacity", "Gross revenue", "Check-ins", "Last updated", "Public URL"],
+      ...sorted.map((e) => [
+        e.title,
+        e.date || "",
+        e.time || "",
+        e.venue || "",
+        e.city || "",
+        e.status,
+        modeLabels[e.ticketingMode] || e.ticketingMode,
+        (e.tags || []).join("; "),
+        e.ticketsSold,
+        e.capacity > 0 ? e.capacity : "Unlimited",
+        e.grossRevenue,
+        e.checkins,
+        e.lastUpdated || "",
+        e.publicUrl || "",
+      ]),
+    ];
+    downloadCsv(`events-${new Date().toISOString().slice(0, 10)}`, rows);
+    toast({ title: `Exported ${sorted.length} event${sorted.length === 1 ? "" : "s"}` });
+  };
+
+  const hasDeepLinks = can("orders") || can("attendees") || can("checkin");
+
+  const rowMenu = (event: EventRow) => {
+    const busy = Boolean(rowBusy[event.id]);
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-11 w-11 md:h-8 md:w-8"
+            disabled={busy}
+            aria-label={busy ? `Working on ${event.title}` : `Actions for ${event.title}`}
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuItem onClick={() => openRow(event.id)}>
+            <Eye className="h-4 w-4 mr-2" /> Open
+          </DropdownMenuItem>
+          {can("events", "edit") && (
+            <DropdownMenuItem onClick={() => navigate(`/vendor/events/create?edit=${encodeURIComponent(event.id)}`)}>
+              <Pencil className="h-4 w-4 mr-2" /> Edit
+            </DropdownMenuItem>
+          )}
+          {event.publicUrl && (
+            <DropdownMenuItem onClick={() => window.open(event.publicUrl, "_blank", "noopener,noreferrer")}>
+              <ExternalLink className="h-4 w-4 mr-2" /> View public page
+            </DropdownMenuItem>
+          )}
+          {event.status === "live" && event.publicUrl && (
+            <DropdownMenuItem onClick={() => void copyPublicLink(event)}>
+              <ClipboardCopy className="h-4 w-4 mr-2" /> Copy public link
+            </DropdownMenuItem>
+          )}
+          {hasDeepLinks && (
+            <>
+              <DropdownMenuSeparator />
+              {can("orders") && (
+                <DropdownMenuItem onClick={() => navigate(`/vendor/orders?eventId=${encodeURIComponent(event.id)}`)}>
+                  <ShoppingCart className="h-4 w-4 mr-2" /> Orders
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void handleBulkAction("Publish")}>
-                  <Upload className="h-4 w-4 mr-2" /> Publish
+              )}
+              {can("attendees") && (
+                <DropdownMenuItem onClick={() => navigate(`/vendor/attendees?eventId=${encodeURIComponent(event.id)}`)}>
+                  <Users className="h-4 w-4 mr-2" /> Attendees
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void handleBulkAction("Unpublish")}>
+              )}
+              {can("checkin") && (
+                <DropdownMenuItem onClick={() => navigate(`/vendor/checkin?eventId=${encodeURIComponent(event.id)}`)}>
+                  <ScanLine className="h-4 w-4 mr-2" /> Check-in
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
+          {can("events", "edit") && (
+            <>
+              <DropdownMenuSeparator />
+              {["draft", "rejected", "unpublished"].includes(event.status) && (
+                <DropdownMenuItem onClick={() => void runRowAction(event, "submit", "Submitted for approval")}>
+                  <Upload className="h-4 w-4 mr-2" /> Submit for approval
+                </DropdownMenuItem>
+              )}
+              {event.status === "live" && (
+                <DropdownMenuItem onClick={() => void runRowAction(event, "unpublish", "Event unpublished")}>
                   <XIcon className="h-4 w-4 mr-2" /> Unpublish
                 </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => void handleBulkAction("Duplicate")}>
-                  <Copy className="h-4 w-4 mr-2" /> Duplicate
+              )}
+              {event.status === "archived" && (
+                <DropdownMenuItem onClick={() => void unarchiveEvent(event)}>
+                  <ArchiveRestore className="h-4 w-4 mr-2" /> Unarchive
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => void handleBulkAction("Create Linked Edition")}>
-                  <Link2 className="h-4 w-4 mr-2" /> Create Linked Edition
+              )}
+              <DropdownMenuItem onClick={() => void runRowAction(event, "duplicate", "Event duplicated")}>
+                <Copy className="h-4 w-4 mr-2" /> Duplicate
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void runRowAction(event, "linked_edition", "Linked edition created")}>
+                <Link2 className="h-4 w-4 mr-2" /> Create linked edition
+              </DropdownMenuItem>
+              {event.status !== "archived" && (
+                <DropdownMenuItem onClick={() => void runRowAction(event, "archive", "Event archived")}>
+                  <Archive className="h-4 w-4 mr-2" /> Archive
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="text-destructive focus:text-destructive"
+                onClick={() => setDeleteTarget(event)}
+              >
+                <Trash2 className="h-4 w-4 mr-2" /> Delete
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
+
+  const statusOptions = [
+    { value: "all", label: "All", count: statusCounts.all || 0 },
+    ...STATUS_VALUES.map((s) => ({ value: s, label: capitalize(s), count: statusCounts[s] || 0 })),
+  ];
+
+  const timeOptions = [
+    { value: "upcoming", label: "Upcoming", count: timeCounts.upcoming },
+    { value: "past", label: "Past", count: timeCounts.past },
+    { value: "all", label: "All dates", count: timeCounts.all },
+  ];
+
+  const deleteBlocked = Boolean(deleteTarget && deleteTarget.ticketsSold > 0 && !isRoot);
+
+  return (
+    <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
+      <PageHeader
+        title="Events"
+        subtitle="Manage and track your events"
+        actions={
+          <>
+            <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} lastUpdated={lastUpdated} />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 bg-[#F6F6D6]/5 border-[#F6F6D6]/10 text-[#C9C9A4] hover:bg-[#F6F6D6]/10 hover:text-[#F6F6D6]"
+              onClick={exportCsv}
+              disabled={loading || sorted.length === 0}
+            >
+              <Download className="h-4 w-4" />
+              <span className="ml-1.5">Export ({sorted.length})</span>
+            </Button>
+            {can("events", "edit") && (
+              <Link to="/vendor/events/create" className="hidden sm:block">
+                <Button className="bg-primary hover:bg-primary/90 h-9">
+                  <Plus className="h-4 w-4 mr-2" /> Create Event
+                </Button>
+              </Link>
+            )}
+          </>
+        }
+      />
+
+      {/* Stats from loaded rows */}
+      <StatStrip>
+        <StatCard
+          label="Live events"
+          value={fmtNumber(stats.live)}
+          hint={`of ${fmtNumber(events.length)} total`}
+          icon={CalendarCheck}
+          loading={loading}
+        />
+        <StatCard label="Tickets sold" value={fmtNumber(stats.sold)} icon={Ticket} loading={loading} />
+        <StatCard label="Gross revenue" value={fmtMoney(stats.gross)} icon={Banknote} loading={loading} />
+        <StatCard
+          label="Check-ins"
+          value={fmtNumber(stats.checkins)}
+          hint={stats.sold > 0 ? `${Math.round((stats.checkins / stats.sold) * 100)}% of sold tickets` : undefined}
+          icon={ScanLine}
+          loading={loading}
+        />
+      </StatStrip>
+
+      <div className="glass-card rounded-xl p-3 sm:p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search events, venues, cities, tags…"
+            className="flex-1 lg:max-w-sm"
+          />
+          <div className="flex items-center gap-2 flex-wrap">
+            <SortMenu value={sortKey} onChange={setSortKey} options={SORT_OPTIONS} />
+            {can("events", "edit") && (
+              <Button variant="outline" className="h-11 sm:h-10 md:hidden" onClick={toggleSelectMode}>
+                <ListChecks className="h-4 w-4 mr-1.5" />
+                {selectMode ? "Done" : "Select"}
+              </Button>
+            )}
+            {selectedIds.length > 0 && can("events", "edit") && (
+              <div className="flex items-center gap-2 lg:ml-auto">
+                <span className="text-sm text-muted-foreground tabular-nums">{selectedIds.length} selected</span>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-11 sm:h-9" disabled={bulkBusy}>
+                      {bulkBusy ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : null}
+                      Actions <ChevronDown className="h-3 w-3 ml-1" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-56">
+                    <DropdownMenuItem
+                      onClick={() => {
+                        const id = selectedIds[0];
+                        if (id) openRow(id);
+                      }}
+                    >
+                      <Eye className="h-4 w-4 mr-2" /> Open / Edit
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={!canPublishSel} onClick={() => void handleBulkAction("Publish")}>
+                      <Upload className="h-4 w-4 mr-2" /> Publish
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={!canUnpublishSel} onClick={() => setBulkConfirm("Unpublish")}>
+                      <XIcon className="h-4 w-4 mr-2" /> Unpublish
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => void handleBulkAction("Duplicate")}>
+                      <Copy className="h-4 w-4 mr-2" /> Duplicate
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => void handleBulkAction("Create Linked Edition")}>
+                      <Link2 className="h-4 w-4 mr-2" /> Create Linked Edition
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={!canArchiveSel} onClick={() => setBulkConfirm("Archive")}>
+                      <Archive className="h-4 w-4 mr-2" /> Archive
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      className="text-destructive focus:text-destructive"
+                      onClick={() => setBulkConfirm("Delete")}
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" /> Delete
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 text-muted-foreground"
+                  onClick={() => setSelectedIds([])}
+                >
+                  Clear
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <FilterChips aria-label="Filter by date" value={timeFilter} onChange={setTimeFilter} options={timeOptions} />
+        <FilterChips
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={statusOptions}
+        />
+
+        {/* Tag filter — appears once any event is tagged */}
+        {allTags.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <span className="text-[11px] uppercase tracking-wider text-muted-foreground shrink-0 mr-1">Tags</span>
+            {allTags.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTagFilter(tagFilter === t ? "" : t)}
+                className={`shrink-0 rounded-full border px-3 py-1 text-xs transition-colors ${
+                  tagFilter === t
+                    ? "border-[#AA2C1F]/50 bg-[#3A0D0A]/60 text-[#E5D4CC]"
+                    : "border-[#E8E8C4]/15 bg-[#F6F6D6]/[0.05] text-[#C9C9A4] hover:text-[#F6F6D6]"
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+            {tagFilter && (
+              <button
+                type="button"
+                className="shrink-0 text-xs text-muted-foreground underline ml-1"
+                onClick={() => setTagFilter("")}
+              >
+                clear
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      <div className="glass-card rounded-xl overflow-hidden">
+      {filtersActive && !loading && (
+        <p className="text-xs text-muted-foreground tabular-nums">
+          Showing {fmtNumber(sorted.length)} of {fmtNumber(events.length)} events
+        </p>
+      )}
+
+      <div className={cn("glass-card rounded-xl overflow-hidden transition-opacity", refreshing && "opacity-60")}>
         {loading ? (
-          <p className="p-8 text-sm text-muted-foreground text-center">Loading events…</p>
+          <div className="p-4 space-y-3" aria-hidden>
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-16 rounded-xl bg-[#F6F6D6]/[0.06] animate-pulse" />
+            ))}
+          </div>
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => void refresh()} />
+        ) : sorted.length === 0 ? (
+          events.length === 0 ? (
+            <EmptyState
+              icon={CalendarX}
+              title="No events yet"
+              hint="Create your first event to start selling tickets."
+              action={
+                can("events", "edit") ? (
+                  <Link to="/vendor/events/create">
+                    <Button className="bg-primary hover:bg-primary/90 h-11 sm:h-10">
+                      <Plus className="h-4 w-4 mr-2" /> Create Event
+                    </Button>
+                  </Link>
+                ) : undefined
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={SearchX}
+              title="No events match your filters"
+              hint="Try a different search, status or date range."
+              action={
+                <Button variant="outline" className="h-11 sm:h-10" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              }
+            />
+          )
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-border hover:bg-transparent">
-                  <TableHead className="w-10">
-                    <Checkbox checked={allSelected} onCheckedChange={toggleAll} disabled={!can("events", "edit")} />
-                  </TableHead>
-                  <TableHead>Event</TableHead>
-                  <TableHead className="hidden md:table-cell">Date/Time</TableHead>
-                  <TableHead className="hidden lg:table-cell">Venue/City</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="hidden xl:table-cell">Mode</TableHead>
-                  <TableHead className="hidden sm:table-cell">Sold</TableHead>
-                  <TableHead className="hidden md:table-cell">Revenue</TableHead>
-                  <TableHead className="hidden xl:table-cell">Check-ins</TableHead>
-                  <TableHead className="hidden lg:table-cell">Updated</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((event) => (
-                  <TableRow
-                    key={event.id}
-                    className="border-border cursor-pointer hover:bg-muted/30"
-                    onClick={() => openRow(event.id)}
-                  >
-                    <TableCell onClick={(e) => e.stopPropagation()}>
+          <>
+            {/* Mobile cards */}
+            <div className="md:hidden divide-y divide-border/60">
+              {sorted.map((event) => (
+                <div
+                  key={event.id}
+                  className="p-4 flex gap-3 active:bg-muted/20"
+                  onClick={() => (selectMode ? toggleOne(event.id) : openRow(event.id))}
+                >
+                  {selectMode && (
+                    <div className="pt-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
+                        className="h-5 w-5"
                         checked={selectedIds.includes(event.id)}
                         onCheckedChange={() => toggleOne(event.id)}
-                        disabled={!can("events", "edit")}
+                        aria-label={`Select ${event.title}`}
                       />
-                    </TableCell>
-                    <TableCell>
-                      <Link
-                        to={`/vendor/events/${event.id}`}
-                        className="font-medium hover:text-primary transition-colors"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {event.title}
-                      </Link>
-                      {event.status === "pending" && <p className="text-xs text-amber-600 mt-0.5">Pending approval</p>}
-                      {event.status === "rejected" && event.rejectionNote && (
-                        <p className="text-xs text-destructive mt-0.5">{event.rejectionNote}</p>
-                      )}
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
-                      {event.date ? new Date(event.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
-                      <br />
-                      <span className="text-xs">{event.time || ""}</span>
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell text-sm">
-                      {event.venue || "—"}
-                      <br />
-                      <span className="text-xs text-muted-foreground">{event.city}</span>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary" className={statusStyles[event.status] || "bg-muted"}>
-                        {event.status.charAt(0).toUpperCase() + event.status.slice(1)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="hidden xl:table-cell text-sm text-muted-foreground">
-                      {modeLabels[event.ticketingMode] || event.ticketingMode}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      <div className="flex items-center gap-2">
-                        <div className="w-12 h-1.5 bg-muted rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-primary rounded-full"
-                            style={{ width: `${event.capacity ? (event.ticketsSold / event.capacity) * 100 : 0}%` }}
-                          />
-                        </div>
-                        <span className="text-xs">
-                          {event.ticketsSold}/{event.capacity}
-                        </span>
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm leading-snug">{event.title}</p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-2.5 mt-1 flex-wrap">
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="h-3 w-3" />
+                            {event.date ? fmtDate(event.date) : "No date"}
+                          </span>
+                          {event.venue && (
+                            <span className="inline-flex items-center gap-1 min-w-0">
+                              <MapPin className="h-3 w-3 shrink-0" />
+                              <span className="truncate max-w-[140px]">{event.venue}</span>
+                            </span>
+                          )}
+                        </p>
                       </div>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell font-medium text-sm">
-                      ${event.grossRevenue.toLocaleString()}
-                    </TableCell>
-                    <TableCell className="hidden xl:table-cell text-sm text-muted-foreground">{event.checkins}</TableCell>
-                    <TableCell className="hidden lg:table-cell text-xs text-muted-foreground">
-                      {event.lastUpdated ? new Date(event.lastUpdated).toLocaleDateString() : "—"}
-                    </TableCell>
+                      <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <StatusBadge status={event.status} />
+                        {rowMenu(event)}
+                      </div>
+                    </div>
+                    <TagChips tags={event.tags} />
+                    <div className="flex items-center gap-2.5">
+                      <Bar value={event.ticketsSold} max={event.capacity} className="flex-1" />
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {fmtNumber(event.ticketsSold)}/{event.capacity > 0 ? fmtNumber(event.capacity) : "∞"}
+                      </span>
+                      <span className="text-xs font-semibold tabular-nums">{fmtMoney(event.grossRevenue)}</span>
+                    </div>
+                    {event.status === "pending" && (
+                      <p className="text-xs text-amber-500">
+                        Pending approval{event.pendingNote ? ` — ${event.pendingNote}` : ""}
+                      </p>
+                    )}
+                    {event.status === "rejected" && event.rejectionNote && (
+                      <p className="text-xs text-destructive">{event.rejectionNote}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-border hover:bg-transparent">
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={allSelected}
+                        onCheckedChange={toggleAll}
+                        disabled={!can("events", "edit")}
+                        aria-label="Select all events"
+                      />
+                    </TableHead>
+                    <TableHead>Event</TableHead>
+                    <TableHead className="hidden md:table-cell">Date/Time</TableHead>
+                    <TableHead className="hidden lg:table-cell">Venue/City</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="hidden xl:table-cell">Mode</TableHead>
+                    <TableHead className="hidden sm:table-cell">Sold</TableHead>
+                    <TableHead className="hidden md:table-cell">Revenue</TableHead>
+                    <TableHead className="hidden xl:table-cell">Check-ins</TableHead>
+                    <TableHead className="hidden lg:table-cell">Updated</TableHead>
+                    <TableHead className="w-10 text-right"></TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {sorted.map((event) => (
+                    <TableRow
+                      key={event.id}
+                      className="border-border cursor-pointer hover:bg-muted/30"
+                      onClick={() => openRow(event.id)}
+                    >
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.includes(event.id)}
+                          onCheckedChange={() => toggleOne(event.id)}
+                          disabled={!can("events", "edit")}
+                          aria-label={`Select ${event.title}`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Link
+                            to={`/vendor/events/${event.id}`}
+                            className="font-medium hover:text-primary transition-colors"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {event.title}
+                          </Link>
+                          {event.publicUrl && (
+                            <a
+                              href={event.publicUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-muted-foreground hover:text-primary transition-colors"
+                              title="Open public page"
+                              aria-label={`Open public page for ${event.title}`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                        </span>
+                        {event.status === "pending" && (
+                          <p className="text-xs text-amber-600 mt-0.5">
+                            Pending approval{event.pendingNote ? ` — ${event.pendingNote}` : ""}
+                          </p>
+                        )}
+                        {event.status === "rejected" && event.rejectionNote && (
+                          <p className="text-xs text-destructive mt-0.5">{event.rejectionNote}</p>
+                        )}
+                        <TagChips tags={event.tags} className="mt-1" />
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
+                        {event.date ? fmtDate(event.date) : "—"}
+                        <br />
+                        <span className="text-xs">{event.time || ""}</span>
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-sm">
+                        {event.venue || "—"}
+                        <br />
+                        <span className="text-xs text-muted-foreground">{event.city}</span>
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={event.status} />
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-sm text-muted-foreground">
+                        {modeLabels[event.ticketingMode] || event.ticketingMode}
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell">
+                        <div className="flex items-center gap-2">
+                          <Bar value={event.ticketsSold} max={event.capacity} className="w-12" />
+                          <span className="text-xs tabular-nums">
+                            {fmtNumber(event.ticketsSold)}/{event.capacity > 0 ? fmtNumber(event.capacity) : "∞"}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell font-medium text-sm tabular-nums">
+                        {fmtMoney(event.grossRevenue)}
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell text-sm text-muted-foreground tabular-nums">
+                        {fmtNumber(event.checkins)}
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground whitespace-nowrap">
+                        {event.lastUpdated ? fmtTimeAgo(event.lastUpdated) : "—"}
+                      </TableCell>
+                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                        {rowMenu(event)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
       </div>
+
+      {/* Bulk action confirmation (Delete / Archive / Unpublish) */}
+      <ResponsiveConfirm
+        open={bulkConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open && !bulkBusy) setBulkConfirm(null);
+        }}
+        title={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].title(selectedIds.length) : ""}
+        description={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].description : undefined}
+        confirmLabel={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].confirmLabel : "Confirm"}
+        busyLabel={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].busyLabel : undefined}
+        destructive
+        busy={bulkBusy}
+        onConfirm={async () => {
+          if (!bulkConfirm) return;
+          const label = bulkConfirm;
+          await handleBulkAction(label);
+          setBulkConfirm(null);
+        }}
+      />
+
+      {/* Single delete confirmation */}
+      <ResponsiveConfirm
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+        title={`Delete "${deleteTarget?.title ?? ""}"?`}
+        description={
+          <>
+            The event is removed permanently from your panel
+            {deleteTarget?.status === "live" ? " and from the public site" : ""}. This cannot be undone.
+            {deleteTarget && deleteTarget.ticketsSold > 0 && (
+              <>
+                {" "}
+                This event has <strong>{deleteTarget.ticketsSold} sold ticket(s)</strong> —
+                {isRoot
+                  ? " deleting hides its orders and revenue from the panel. Consider archiving instead to keep the records."
+                  : " only the owner can delete it. Archive it instead to keep the records."}
+              </>
+            )}
+          </>
+        }
+        confirmLabel={deleteBlocked ? "Owner only" : "Delete event"}
+        busyLabel="Deleting…"
+        destructive
+        busy={deleting}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

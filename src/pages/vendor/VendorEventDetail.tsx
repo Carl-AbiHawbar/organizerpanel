@@ -1,125 +1,64 @@
-import { useEffect, useMemo, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  ArrowLeft, Calendar, MapPin, Users, Ticket, DollarSign, Edit, Share2, Download, Clock, CheckCircle, XCircle, ScanLine, Upload, Plus, Megaphone,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import {
+  AlertTriangle, Archive, ArrowLeft, Calendar, CheckCircle, ClipboardList, Clock, Copy, DollarSign, Download,
+  Edit, ExternalLink, Link2, MapPin, Megaphone, MoreHorizontal, Plus, ScanLine, Share2,
+  ShoppingCart, Ticket, Trash2, Upload, Users, XCircle,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { fetchOrganizerEvent, fetchOrganizerOrders, organizerPublishFlow } from "@/services/organizerApi";
+import {
+  fetchOrganizerEvent,
+  fetchOrganizerOrders,
+  fetchOrganizerAttendees,
+  fetchPrLinks,
+  fetchPrAccounts,
+  fetchScanners,
+  fetchAnalytics,
+  createPrLink,
+  patchPrLink,
+  deletePrLink,
+  setAttendeeCheckin,
+  updateOrganizerEvent,
+  uploadMedia,
+  organizerPublishFlow,
+  organizerEventsBulk,
+  deleteOrganizerEvent,
+  type OrganizerOrder,
+  type OrganizerAttendee,
+  type PrLink,
+  type EventTicketTypeStat,
+} from "@/services/organizerApi";
 import { useOrganizer } from "@/contexts/OrganizerContext";
+import { useOrganizerData, useSoftData } from "@/hooks/useOrganizerData";
+import { isOrganizerDemoMode } from "@/config/organizerDemo";
+import { TagInput, TagChips } from "@/components/vendor/TagInput";
+import { ResponsiveModal, ResponsiveConfirm } from "@/components/vendor/ResponsiveModal";
+import {
+  Bar, CopyButton, DetailRow, DetailSheet, EmptyState, ErrorState, FilterChips, RefreshControl,
+  SearchInput, SortMenu, StatCard, StatStrip, StatusBadge, statusLabel,
+} from "@/components/vendor/VendorKit";
+import { fmtDate, fmtDateTime, fmtMoney, fmtNumber, fmtTimeAgo } from "@/lib/format";
+import { downloadCsv } from "@/lib/csv";
+import { cn } from "@/lib/utils";
 
-type TicketRow = { id: string; name: string; price: number; sold: number; capacity: number; visibility: string; holds: number };
-type OrderRow = { id: string; buyerName: string; email: string; ticketType: string; quantity: number; amount: number; date: string; status: string };
-type AttendeeRow = { id: string; name: string; email: string; ticketType: string; checkedIn: boolean; source: "paid" | "guestlist" };
-type PrRow = { id: string; name: string; ticketTypes: string[]; quota: number; sold: number; commission: number; expiry: string; active: boolean };
-type WaitRow = { id: string; name: string; email: string; date: string };
-type ScannerRow = { id: string; name: string; tag: string; lastActive: string };
-
-type UiEvent = {
-  id: string;
-  title: string;
-  description: string;
-  date: string;
-  time: string;
-  venue: string;
-  address: string;
-  status: string;
-  grossRevenue: number;
-  ticketsSold: number;
-  ticketTypes: TicketRow[];
-  orders: OrderRow[];
-  attendees: AttendeeRow[];
-  prLinks: PrRow[];
-  waitlist: WaitRow[];
-  scannerAccounts: ScannerRow[];
-};
-
-function buildUi(ev: Awaited<ReturnType<typeof fetchOrganizerEvent>>, orderRows: Awaited<ReturnType<typeof fetchOrganizerOrders>>): UiEvent {
-  const w = (ev.wizard || {}) as Record<string, unknown>;
-  const basics = (w.basics || {}) as { description?: string };
-  const tickets = (Array.isArray(w.tickets) ? w.tickets : []) as {
-    id: string;
-    name: string;
-    price: number;
-    capacity: number;
-    visibility?: string;
-  }[];
-  const ticketTypes: TicketRow[] = tickets.map((t) => ({
-    id: t.id,
-    name: t.name,
-    price: Number(t.price) || 0,
-    sold: 0,
-    capacity: Number(t.capacity) || 0,
-    visibility: t.visibility || "public",
-    holds: 0,
-  }));
-  const soldTotal = ev.ticketsSold ?? 0;
-  if (ticketTypes.length) {
-    ticketTypes[0] = { ...ticketTypes[0], sold: soldTotal };
-  }
-  const orders: OrderRow[] = orderRows.map((o) => ({
-    id: o.id,
-    buyerName: o.buyerName,
-    email: o.email || "",
-    ticketType: "—",
-    quantity: 1,
-    amount: o.amount,
-    date: o.date,
-    status: o.status,
-  }));
-  const attendees: AttendeeRow[] = orders.map((o, i) => ({
-    id: `a-${i}`,
-    name: o.buyerName,
-    email: o.email,
-    ticketType: o.ticketType,
-    checkedIn: false,
-    source: "paid",
-  }));
-  const rawPr = (Array.isArray(w.prLinks) ? w.prLinks : []) as { name?: string; commission?: number }[];
-  const names = ticketTypes.map((t) => t.name);
-  const prLinks: PrRow[] = rawPr.map((p, i) => ({
-    id: `pr-${i}`,
-    name: p.name || "PR Link",
-    ticketTypes: names.length ? names : ["General"],
-    quota: 0,
-    sold: 0,
-    commission: Number(p.commission) || 0,
-    expiry: "—",
-    active: true,
-  }));
-  return {
-    id: ev.id,
-    title: ev.title,
-    description: String(basics.description || ""),
-    date: ev.date || "",
-    time: ev.time || "",
-    venue: ev.venue || "",
-    address: ev.city || "",
-    status: ev.status,
-    grossRevenue: ev.grossRevenue ?? 0,
-    ticketsSold: ev.ticketsSold ?? 0,
-    ticketTypes,
-    orders,
-    attendees,
-    prLinks,
-    waitlist: [],
-    scannerAccounts: [],
-  };
-}
-
-const statusColors: Record<string, string> = {
-  live: "bg-success/10 text-success",
-  draft: "bg-muted text-muted-foreground",
-  pending: "bg-amber-100 text-amber-700",
-  rejected: "bg-destructive/10 text-destructive",
-  unpublished: "bg-muted text-muted-foreground",
-  archived: "bg-muted text-muted-foreground",
-};
+type EventData = Awaited<ReturnType<typeof fetchOrganizerEvent>>;
+type GuestEntry = { name: string; email?: string };
 
 const statusActions: Record<string, { label: string; available: boolean }> = {
   live: { label: "Unpublish", available: true },
@@ -127,322 +66,1683 @@ const statusActions: Record<string, { label: string; available: boolean }> = {
   pending: { label: "Pending…", available: false },
   rejected: { label: "Republish", available: true },
   unpublished: { label: "Republish", available: true },
-  archived: { label: "Archived", available: false },
+  archived: { label: "Unarchive", available: true },
 };
+
+/** Quote-safe split of one CSV line ("Doe, Jane",jane@x.com works). */
+function parseCsvLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; }
+        else inQuotes = false;
+      } else cur += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ",") { out.push(cur); cur = ""; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map((s) => s.trim());
+}
+
+const guestKey = (g: GuestEntry) => `${g.name.trim().toLowerCase()}|${(g.email || "").trim().toLowerCase()}`;
+
+function SparkTooltip({ active, payload }: { active?: boolean; payload?: { payload: { label: string; revenue: number; tickets: number } }[] }) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload;
+  return (
+    <div className="rounded-lg border border-[#E8E8C4]/15 bg-[#13130D] px-3 py-2 text-xs shadow-xl">
+      <p className="text-[#9C9C78]">{p.label}</p>
+      <p className="text-[#F6F6D6] font-medium tabular-nums">{fmtMoney(p.revenue)} · {fmtNumber(p.tickets)} tickets</p>
+    </div>
+  );
+}
 
 export default function VendorEventDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { toast } = useToast();
   const { can, me } = useOrganizer();
-  const [raw, setRaw] = useState<Awaited<ReturnType<typeof fetchOrganizerEvent>> | null>(null);
-  const [orderRows, setOrderRows] = useState<Awaited<ReturnType<typeof fetchOrganizerOrders>>>([]);
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  /* ───────────── data (skeleton on first load, dim + keep on refetch) ───────────── */
+  const eventQ = useOrganizerData<EventData>(() => {
+    if (!id) throw new Error("Event not found");
+    return fetchOrganizerEvent(id);
+  }, [id]);
+  const ordersQ = useSoftData(() => fetchOrganizerOrders(id), [id]);
+  const attendeesQ = useSoftData(() => fetchOrganizerAttendees(id), [id]);
+  const prLinksQ = useSoftData(() => fetchPrLinks(id), [id]);
+  const scannersQ = useSoftData(() => fetchScanners(), [id]);
+  const analyticsQ = useSoftData(() => fetchAnalytics("last-30", id), [id]);
+  const prAccountsQ = useSoftData(() => fetchPrAccounts(), []);
+
+  // Local copies that allow optimistic updates (check-in toggle, tags, PR active…).
+  const [ev, setEv] = useState<EventData | null>(null);
+  useEffect(() => { if (eventQ.data) setEv(eventQ.data); }, [eventQ.data]);
+  const [attendees, setAttendees] = useState<OrganizerAttendee[]>([]);
+  useEffect(() => { if (attendeesQ.data) setAttendees(attendeesQ.data); }, [attendeesQ.data]);
+  const [prLinks, setPrLinks] = useState<PrLink[]>([]);
+  useEffect(() => { if (prLinksQ.data) setPrLinks(prLinksQ.data); }, [prLinksQ.data]);
+
+  const orders = ordersQ.data ?? [];
+  const scanners = useMemo(
+    () => (scannersQ.data ?? []).filter((sc) => !sc.eventId || sc.eventId === id),
+    [scannersQ.data, id]
+  );
+
+  const anyRefreshing =
+    eventQ.refreshing || ordersQ.refreshing || attendeesQ.refreshing ||
+    prLinksQ.refreshing || scannersQ.refreshing || analyticsQ.refreshing;
+
+  const refreshAll = () => {
+    void eventQ.refresh();
+    void ordersQ.refresh();
+    void attendeesQ.refresh();
+    void prLinksQ.refresh();
+    void scannersQ.refresh();
+    void analyticsQ.refresh();
+  };
+
+  /* ───────────── ui state ───────────── */
+  const [busyAttendee, setBusyAttendee] = useState<string | null>(null);
+  const [dupWarn, setDupWarn] = useState<string | null>(null);
+
+  // Orders tab
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderStatus, setOrderStatus] = useState("all");
+  const [orderSort, setOrderSort] = useState("date_desc");
+  const [orderDetail, setOrderDetail] = useState<OrganizerOrder | null>(null);
+
+  // Attendees tab
+  const [attSearch, setAttSearch] = useState("");
+  const [attFilter, setAttFilter] = useState("all");
+
+  // Guestlist
+  const [guestOpen, setGuestOpen] = useState(false);
+  const [guestForm, setGuestForm] = useState({ name: "", email: "" });
+  const [guestBusy, setGuestBusy] = useState(false);
+  const [guestPreview, setGuestPreview] = useState<{ entries: GuestEntry[]; duplicates: number } | null>(null);
+  const [removeGuestIdx, setRemoveGuestIdx] = useState<number | null>(null);
+  const guestFileRef = useRef<HTMLInputElement>(null);
+
+  // PR link dialog + row actions
+  const [prOpen, setPrOpen] = useState(false);
+  const [prForm, setPrForm] = useState({ name: "", commission: "10", quota: "", expiry: "", accountId: "none", tags: [] as string[] });
+  const [prBusy, setPrBusy] = useState(false);
+  const [prRowBusy, setPrRowBusy] = useState<string | null>(null);
+  const [prDelete, setPrDelete] = useState<PrLink | null>(null);
+  const [prDeleteBusy, setPrDeleteBusy] = useState(false);
+
+  // Media
+  const coverFileRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+
+  // Status / lifecycle confirms
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
+
+  /* ───────────── derived ───────────── */
+  const wizard = (ev?.wizard || {}) as Record<string, unknown>;
+  const basics = (wizard.basics || {}) as { description?: string; coverImage?: string };
+  const guestlist = (Array.isArray(wizard.guestlist) ? wizard.guestlist : []) as GuestEntry[];
+
+  // Real per-type stats from the API; fallback to wizard tickets for old drafts.
+  const ticketTypes: EventTicketTypeStat[] =
+    ev?.ticketTypes ??
+    ((Array.isArray(wizard.tickets) ? wizard.tickets : []) as { id: string; name: string; price: number; capacity: number; visibility?: string }[]).map(
+      (t) => ({ id: t.id, name: t.name, price: Number(t.price) || 0, capacity: Number(t.capacity) || 0, visibility: t.visibility || "public", sold: 0, holds: 0 })
+    );
+
+  const currency = orders[0]?.currency;
+
+  const orderStatusOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const o of orders) counts.set(o.status, (counts.get(o.status) || 0) + 1);
+    const known = ["confirmed", "pending", "refund_requested", "refunded", "cancelled"];
+    const keys = [...known.filter((k) => counts.has(k)), ...[...counts.keys()].filter((k) => !known.includes(k))];
+    return [
+      { value: "all", label: "All", count: orders.length },
+      ...keys.map((k) => ({ value: k, label: statusLabel(k), count: counts.get(k) })),
+    ];
+  }, [orders]);
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    const list = orders.filter((o) => {
+      if (orderStatus !== "all" && o.status !== orderStatus) return false;
+      if (!q) return true;
+      return [o.id, o.buyerName, o.email, o.phone, o.ticketCode, o.ticketType]
+        .some((v) => (v || "").toLowerCase().includes(q));
+    });
+    const sorted = [...list];
+    switch (orderSort) {
+      case "date_asc": sorted.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()); break;
+      case "amount_desc": sorted.sort((a, b) => b.amount - a.amount); break;
+      case "amount_asc": sorted.sort((a, b) => a.amount - b.amount); break;
+      default: sorted.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    }
+    return sorted;
+  }, [orders, orderSearch, orderStatus, orderSort]);
+
+  const filteredAttendees = useMemo(() => {
+    const q = attSearch.trim().toLowerCase();
+    return attendees.filter((a) => {
+      if (attFilter === "pending" && a.checkedIn) return false;
+      if (attFilter === "checked" && !a.checkedIn) return false;
+      if (!q) return true;
+      return [a.name, a.email, a.phone, a.ticketCode].some((v) => (v || "").toLowerCase().includes(q));
+    });
+  }, [attendees, attSearch, attFilter]);
+
+  const checkedQty = attendees.filter((a) => a.checkedIn).reduce((s, a) => s + a.quantity, 0);
+  const totalQuantity = attendees.reduce((s, a) => s + a.quantity, 0);
+
+  // Sales today, derived client-side from confirmed orders (— when orders unavailable).
+  const salesToday = useMemo(() => {
+    if (!ordersQ.data) return null;
+    const today = new Date().toDateString();
+    let amount = 0;
+    let tickets = 0;
+    for (const o of ordersQ.data) {
+      if (o.status !== "confirmed" || !o.date) continue;
+      if (new Date(o.date).toDateString() !== today) continue;
+      amount += o.amount;
+      tickets += o.quantity;
+    }
+    return { amount, tickets };
+  }, [ordersQ.data]);
+
+  const sparkSeries = analyticsQ.data?.series ?? [];
+
+  /* ───────────── mutations ───────────── */
+  const persistWizard = async (patch: Record<string, unknown>) => {
+    if (!id || !ev) return;
+    const nextWizard = { ...(ev.wizard || {}), ...patch };
+    await updateOrganizerEvent(id, { wizard: nextWizard });
+    setEv((cur) => (cur ? { ...cur, wizard: nextWizard } : cur));
+    void eventQ.refresh();
+  };
+
+  // Optimistic tag save — instant chips, rolled back on failure.
+  const handleTagsChange = async (tags: string[]) => {
+    if (!id || !ev) return;
+    const prev = ev.tags || [];
+    setEv({ ...ev, tags });
+    try {
+      await updateOrganizerEvent(id, { tags });
+    } catch (e) {
+      setEv((cur) => (cur ? { ...cur, tags: prev } : cur));
+      toast({ title: e instanceof Error ? e.message : "Could not save tags", variant: "destructive" });
+    }
+  };
+
+  const doUnpublish = async () => {
     if (!id) return;
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const [ev, orders] = await Promise.all([fetchOrganizerEvent(id), fetchOrganizerOrders(id)]);
-        if (!cancelled) {
-          setRaw(ev);
-          setOrderRows(orders);
-        }
-      } catch (e) {
-        if (!cancelled) toast({ title: e instanceof Error ? e.message : "Failed to load event", variant: "destructive" });
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, toast]);
+    setStatusBusy(true);
+    try {
+      await organizerPublishFlow(id, "unpublish");
+      toast({ title: "Event unpublished (removed from the public site)" });
+      setUnpublishOpen(false);
+      await eventQ.refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Action failed", variant: "destructive" });
+    } finally {
+      setStatusBusy(false);
+    }
+  };
 
-  const event = useMemo(() => (raw ? buildUi(raw, orderRows) : null), [raw, orderRows]);
+  const doUnarchive = async () => {
+    if (!id) return;
+    setStatusBusy(true);
+    try {
+      await updateOrganizerEvent(id, { forceStatus: "draft" });
+      toast({ title: "Event unarchived", description: "It's back in your list as a draft." });
+      await eventQ.refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Action failed", variant: "destructive" });
+    } finally {
+      setStatusBusy(false);
+    }
+  };
 
   const runPrimaryAction = async () => {
-    if (!id || !event) return;
-    const st = event.status;
+    if (!id || !ev) return;
+    if (ev.status === "live") { setUnpublishOpen(true); return; }
+    if (ev.status === "archived") { await doUnarchive(); return; }
+    if (!["draft", "rejected", "unpublished"].includes(ev.status)) return;
+    setStatusBusy(true);
     try {
-      if (st === "live") {
-        await organizerPublishFlow(id, "unpublish");
-        toast({ title: "Event unpublished (sales paused)" });
-      } else if (st === "draft" || st === "rejected" || st === "unpublished") {
-        await organizerPublishFlow(id, "submit");
-        toast({ title: "Submitted for approval" });
+      await organizerPublishFlow(id, "submit");
+      toast({ title: "Submitted for approval" });
+      await eventQ.refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Action failed", variant: "destructive" });
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
+  // Less-used actions live in the "More" menu; duplicate/linked go through the bulk endpoint.
+  const runMoreAction = async (action: string, doneTitle: string) => {
+    if (!id) return;
+    try {
+      const { results } = await organizerEventsBulk([id], action);
+      const err = results.find((r) => r.error)?.error;
+      if (err) {
+        toast({ title: err, variant: "destructive" });
+        return;
       }
-      const ev = await fetchOrganizerEvent(id);
-      const orders = await fetchOrganizerOrders(id);
-      setRaw(ev);
-      setOrderRows(orders);
+      const newId = results.find((r) => r.newId)?.newId;
+      toast({ title: doneTitle });
+      if (newId) {
+        navigate(`/vendor/events/create?edit=${encodeURIComponent(newId)}`);
+        return;
+      }
+      await eventQ.refresh();
     } catch (e) {
       toast({ title: e instanceof Error ? e.message : "Action failed", variant: "destructive" });
     }
   };
 
-  if (loading || !event) {
+  const doArchive = async () => {
+    if (!id) return;
+    setArchiving(true);
+    try {
+      const { results } = await organizerEventsBulk([id], "archive");
+      const err = results.find((r) => r.error)?.error;
+      if (err) {
+        toast({ title: err, variant: "destructive" });
+        return;
+      }
+      toast({ title: "Event archived", description: "Records are kept — you can unarchive any time." });
+      setArchiveOpen(false);
+      setDeleteOpen(false);
+      await eventQ.refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Action failed", variant: "destructive" });
+    } finally {
+      setArchiving(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!id || !ev) return;
+    setDeleting(true);
+    try {
+      await deleteOrganizerEvent(id, Boolean(me?.user.isRoot) && ev.ticketsSold > 0);
+      toast({ title: "Event deleted", description: ev.title });
+      navigate("/vendor/events");
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not delete event", variant: "destructive" });
+      setDeleting(false);
+    }
+  };
+
+  const handleShare = async () => {
+    if (ev?.publicUrl) {
+      await navigator.clipboard.writeText(ev.publicUrl).catch(() => {});
+      toast({ title: "Public link copied", description: ev.publicUrl });
+    } else {
+      toast({ title: "Event is not live yet", description: "Publish it first to get a public link.", variant: "destructive" });
+    }
+  };
+
+  const handleToggleCheckin = async (a: OrganizerAttendee) => {
+    setBusyAttendee(a.orderId);
+    setDupWarn(null);
+    try {
+      const res = await setAttendeeCheckin(a.orderId, !a.checkedIn);
+      if (res.duplicate && !a.checkedIn) {
+        setDupWarn(a.orderId);
+        toast({ title: "Already scanned", description: `${a.name} was checked in earlier.` });
+      }
+      setAttendees((prev) => prev.map((x) => (x.orderId === a.orderId ? { ...x, checkedIn: !a.checkedIn, checkInTime: !a.checkedIn ? new Date().toISOString() : null } : x)));
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Check-in failed", variant: "destructive" });
+    } finally {
+      setBusyAttendee(null);
+    }
+  };
+
+  const handleAddGuest = async () => {
+    if (!guestForm.name.trim()) {
+      toast({ title: "Guest name is required", variant: "destructive" });
+      return;
+    }
+    const entry: GuestEntry = { name: guestForm.name.trim(), email: guestForm.email.trim() || undefined };
+    if (guestlist.some((g) => guestKey(g) === guestKey(entry))) {
+      toast({ title: "Already on the guestlist", description: entry.name, variant: "destructive" });
+      return;
+    }
+    setGuestBusy(true);
+    try {
+      await persistWizard({ guestlist: [...guestlist, entry] });
+      setGuestOpen(false);
+      setGuestForm({ name: "", email: "" });
+      toast({ title: "Guest added" });
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not add guest", variant: "destructive" });
+    } finally {
+      setGuestBusy(false);
+    }
+  };
+
+  // Parse + dedupe, then show a preview count before committing anything.
+  const handleGuestCsv = async (file: File) => {
+    const text = await file.text();
+    const seen = new Set(guestlist.map(guestKey));
+    const entries: GuestEntry[] = [];
+    let duplicates = 0;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const [name, email] = parseCsvLine(line);
+      if (!name || name.toLowerCase() === "name") continue; // header row
+      const entry: GuestEntry = { name, email: email || undefined };
+      const key = guestKey(entry);
+      if (seen.has(key)) { duplicates++; continue; }
+      seen.add(key);
+      entries.push(entry);
+    }
+    if (!entries.length) {
+      toast({
+        title: duplicates ? "Everyone in that file is already on the guestlist" : "No rows found — expected lines of: name,email",
+        variant: "destructive",
+      });
+      return;
+    }
+    setGuestPreview({ entries, duplicates });
+  };
+
+  const confirmGuestImport = async () => {
+    if (!guestPreview) return;
+    setGuestBusy(true);
+    try {
+      await persistWizard({ guestlist: [...guestlist, ...guestPreview.entries] });
+      toast({
+        title: `${guestPreview.entries.length} guest${guestPreview.entries.length === 1 ? "" : "s"} added`,
+        description: guestPreview.duplicates ? `${guestPreview.duplicates} duplicate(s) skipped.` : undefined,
+      });
+      setGuestPreview(null);
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Upload failed", variant: "destructive" });
+    } finally {
+      setGuestBusy(false);
+    }
+  };
+
+  const confirmRemoveGuest = async () => {
+    if (removeGuestIdx === null) return;
+    setGuestBusy(true);
+    try {
+      await persistWizard({ guestlist: guestlist.filter((_, j) => j !== removeGuestIdx) });
+      toast({ title: "Guest removed" });
+      setRemoveGuestIdx(null);
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Failed", variant: "destructive" });
+    } finally {
+      setGuestBusy(false);
+    }
+  };
+
+  const handleCreatePrLink = async () => {
+    if (!prForm.name.trim() || !id) {
+      toast({ title: "Link name is required", variant: "destructive" });
+      return;
+    }
+    setPrBusy(true);
+    try {
+      const res = await createPrLink({
+        name: prForm.name.trim(),
+        commission: Number(prForm.commission) || 0,
+        eventId: id,
+        quota: Number(prForm.quota) > 0 ? Number(prForm.quota) : undefined,
+        expiry: prForm.expiry || undefined,
+        prAccountId: prForm.accountId !== "none" ? prForm.accountId : undefined,
+        tags: prForm.tags.length ? prForm.tags : undefined,
+      });
+      setPrOpen(false);
+      setPrForm({ name: "", commission: "10", quota: "", expiry: "", accountId: "none", tags: [] });
+      toast({ title: `PR link created — code ${res.code}` });
+      await prLinksQ.refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not create link", variant: "destructive" });
+    } finally {
+      setPrBusy(false);
+    }
+  };
+
+  const handleTogglePrLink = async (link: PrLink) => {
+    const next = !link.active;
+    setPrRowBusy(link.id);
+    setPrLinks((prev) => prev.map((l) => (l.id === link.id ? { ...l, active: next } : l)));
+    try {
+      await patchPrLink(link.id, { active: next });
+    } catch (e) {
+      setPrLinks((prev) => prev.map((l) => (l.id === link.id ? { ...l, active: link.active } : l)));
+      toast({ title: e instanceof Error ? e.message : "Could not update link", variant: "destructive" });
+    } finally {
+      setPrRowBusy(null);
+    }
+  };
+
+  const confirmPrDelete = async () => {
+    if (!prDelete) return;
+    setPrDeleteBusy(true);
+    try {
+      await deletePrLink(prDelete.id);
+      setPrLinks((prev) => prev.filter((l) => l.id !== prDelete.id));
+      toast({ title: "PR link deleted", description: prDelete.name });
+      setPrDelete(null);
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not delete link", variant: "destructive" });
+    } finally {
+      setPrDeleteBusy(false);
+    }
+  };
+
+  const handleCoverUpload = async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      toast({ title: "Not an image", description: "Use png, jpg, webp or gif.", variant: "destructive" });
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      toast({ title: "File too large", description: "Cover images must be 8 MB or less.", variant: "destructive" });
+      return;
+    }
+    setUploading(true);
+    try {
+      const res = await uploadMedia(file);
+      await persistWizard({ basics: { ...basics, coverImage: res.url } });
+      toast({ title: "Cover image updated", description: "The public site shows this image." });
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Upload failed", variant: "destructive" });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  /* ───────────── first load / not found ───────────── */
+  if (eventQ.loading) {
     return (
-      <div className="p-8 text-center text-muted-foreground text-sm">
-        {loading ? "Loading event…" : "Event not found."}
+      <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-lg bg-[#F6F6D6]/10 animate-pulse" aria-hidden />
+          <div className="space-y-2">
+            <div className="h-6 w-52 rounded-md bg-[#F6F6D6]/10 animate-pulse" aria-hidden />
+            <div className="h-3 w-72 max-w-[60vw] rounded-md bg-[#F6F6D6]/10 animate-pulse" aria-hidden />
+          </div>
+        </div>
+        <StatStrip>
+          <StatCard label="Sold" value="" loading />
+          <StatCard label="Revenue" value="" loading />
+          <StatCard label="Attendees" value="" loading />
+          <StatCard label="Check-ins" value="" loading />
+        </StatStrip>
+        <div className="glass-card rounded-xl p-5 space-y-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-10 rounded-lg bg-[#F6F6D6]/[0.06] animate-pulse" aria-hidden />
+          ))}
+        </div>
       </div>
     );
   }
 
-  const totalSold = event.ticketsSold;
-  const totalCapacity = event.ticketTypes.reduce((s, t) => s + t.capacity, 0);
-  const totalRevenue = event.grossRevenue;
-  const checkedIn = event.attendees.filter((a) => a.checkedIn).length;
+  if (!ev) {
+    return (
+      <div className="p-4 sm:p-6 space-y-3">
+        <ErrorState message={eventQ.error || "Event not found."} onRetry={() => void eventQ.refresh()} />
+        <div className="text-center">
+          <Button asChild variant="outline" className="h-11 sm:h-10">
+            <Link to="/vendor/events"><ArrowLeft className="h-4 w-4 mr-2" /> Back to events</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
-  const action = statusActions[event.status] || { label: "—", available: false };
+  const totalSold = ev.ticketsSold;
+  const totalCapacity = ticketTypes.reduce((s, t) => s + t.capacity, 0) || ev.capacity;
+  const action = statusActions[ev.status] || { label: "—", available: false };
+  const canEdit = can("events", "edit");
+  const orderFiltersActive = Boolean(orderSearch.trim()) || orderStatus !== "all";
+  const attFiltersActive = Boolean(attSearch.trim()) || attFilter !== "all";
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-        <div className="flex items-center gap-3 flex-1">
-          <Link to="/vendor/events"><Button variant="ghost" size="icon"><ArrowLeft className="h-5 w-5" /></Button></Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-heading font-bold">{event.title}</h1>
-              <Badge variant="secondary" className={statusColors[event.status]}>{event.status}</Badge>
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          <Link to="/vendor/events"><Button variant="ghost" size="icon" aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Button></Link>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-2xl font-heading font-bold truncate">{ev.title}</h1>
+              <StatusBadge status={ev.status} />
             </div>
             <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1 flex-wrap">
-              <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{event.date ? new Date(event.date).toLocaleDateString() : "—"}</span>
-              <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{event.time}</span>
-              <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{event.venue}</span>
+              <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{ev.date ? fmtDate(ev.date) : "—"}</span>
+              <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{ev.time}</span>
+              <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{ev.venue}</span>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <Button variant="outline" size="sm"><Share2 className="h-4 w-4 mr-1" /> Share</Button>
-          <Link to={`/vendor/events/create?edit=${encodeURIComponent(id || "")}`}>
-            <Button variant="outline" size="sm"><Edit className="h-4 w-4 mr-1" /> Edit</Button>
-          </Link>
-          {can("events", "edit") && (
-          <Button
-            size="sm"
-            className={action.available ? "bg-amber-500 hover:bg-amber-600 text-white" : "bg-muted text-muted-foreground cursor-not-allowed"}
-            disabled={!action.available}
-            onClick={() => void runPrimaryAction()}
-          >
-            {action.label}
-          </Button>
+        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+          <RefreshControl refreshing={anyRefreshing} onRefresh={refreshAll} lastUpdated={eventQ.lastUpdated} />
+          <Button variant="outline" size="sm" className="h-9" onClick={() => void handleShare()}><Share2 className="h-4 w-4 mr-1" /> Share</Button>
+          {canEdit && (
+            <Link to={`/vendor/events/create?edit=${encodeURIComponent(id || "")}`}>
+              <Button variant="outline" size="sm" className="h-9"><Edit className="h-4 w-4 mr-1" /> Edit</Button>
+            </Link>
           )}
-          {me?.user.isRoot && id && (
-            <Button size="sm" variant="secondary" className="text-xs" onClick={async () => {
+          {canEdit && (
+            <Button
+              size="sm"
+              className={cn(
+                "h-9",
+                action.available
+                  ? "bg-amber-500 hover:bg-amber-600 text-[#13130D] font-semibold shadow-[inset_0_-3px_8px_rgba(0,0,0,0.28),0_6px_18px_rgba(0,0,0,0.6)]"
+                  : "bg-muted text-muted-foreground cursor-not-allowed"
+              )}
+              disabled={!action.available || statusBusy}
+              onClick={() => void runPrimaryAction()}
+            >
+              {statusBusy ? "Working…" : action.label}
+            </Button>
+          )}
+          {isOrganizerDemoMode() && me?.user.isRoot && id && ev.status === "pending" && (
+            <Button size="sm" variant="secondary" className="text-xs h-9" onClick={async () => {
               try {
-                await organizerPublishFlow(id, "approve_sim");
-                toast({ title: "Approved (dev)" });
-                setRaw(await fetchOrganizerEvent(id));
+                const res = await organizerPublishFlow(id, "approve_sim");
+                if (res.publicUrl) {
+                  await navigator.clipboard.writeText(res.publicUrl).catch(() => {});
+                  toast({ title: "Live! Public link copied", description: res.publicUrl });
+                } else {
+                  toast({ title: "Approved" });
+                }
+                await eventQ.refresh();
               } catch (e) {
                 toast({ title: e instanceof Error ? e.message : "Failed", variant: "destructive" });
               }
             }}>Approve (dev)</Button>
           )}
+          {canEdit && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="px-2 h-9" aria-label="More actions">
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                {ev.publicUrl && (
+                  <DropdownMenuItem onClick={() => window.open(ev.publicUrl, "_blank", "noopener,noreferrer")}>
+                    <ExternalLink className="h-4 w-4 mr-2" /> View public page
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem onClick={() => void runMoreAction("duplicate", "Event duplicated")}>
+                  <Copy className="h-4 w-4 mr-2" /> Duplicate
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void runMoreAction("linked_edition", "Linked edition created")}>
+                  <Link2 className="h-4 w-4 mr-2" /> Create linked edition
+                </DropdownMenuItem>
+                {ev.status !== "archived" && (
+                  <DropdownMenuItem onClick={() => setArchiveOpen(true)}>
+                    <Archive className="h-4 w-4 mr-2" /> Archive
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteOpen(true)}>
+                  <Trash2 className="h-4 w-4 mr-2" /> Delete event
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 
+      {/* Status banner */}
+      {ev.status === "rejected" && (
+        <div className="rounded-xl border border-[#AA2C1F]/40 bg-[#3A0D0A]/60 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-start gap-3 flex-1 min-w-0">
+            <XCircle className="h-5 w-5 text-[#E5D4CC] shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#E5D4CC]">This event was rejected</p>
+              <p className="text-sm text-[#E5D4CC]/80 mt-0.5 break-words">
+                {ev.rejectionNote || "No reason was provided. Review the details and resubmit."}
+              </p>
+            </div>
+          </div>
+          {canEdit && (
+            <Button
+              className="h-11 sm:h-10 shrink-0 bg-[#E5D4CC] text-[#3A0D0A] hover:bg-[#F0E4DD] font-semibold"
+              onClick={() => navigate(`/vendor/events/create?edit=${encodeURIComponent(id || "")}`)}
+            >
+              <Edit className="h-4 w-4 mr-2" /> Fix & resubmit
+            </Button>
+          )}
+        </div>
+      )}
+      {ev.status === "pending" && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-start gap-3">
+          <Clock className="h-5 w-5 text-amber-300 shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-amber-200">Pending review</p>
+            <p className="text-sm text-amber-200/80 mt-0.5 break-words">
+              {ev.pendingNote || "The Tazaker team is reviewing this event. It goes live on the public site once approved — no further action needed from you."}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><Ticket className="h-4 w-4 text-primary" /><span className="text-xs text-muted-foreground">Sold</span></div><p className="text-xl font-bold">{totalSold}/{totalCapacity}</p></div>
-        <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><DollarSign className="h-4 w-4 text-success" /><span className="text-xs text-muted-foreground">Revenue</span></div><p className="text-xl font-bold">${totalRevenue.toLocaleString()}</p></div>
-        <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><Users className="h-4 w-4 text-accent" /><span className="text-xs text-muted-foreground">Attendees</span></div><p className="text-xl font-bold">{event.attendees.length}</p></div>
-        <div className="glass-card rounded-xl p-4"><div className="flex items-center gap-2 mb-1"><ScanLine className="h-4 w-4 text-success" /><span className="text-xs text-muted-foreground">Check-ins</span></div><p className="text-xl font-bold">{checkedIn}/{Math.max(event.attendees.length, 1)}</p></div>
+      <div className={cn(anyRefreshing && "opacity-60 transition-opacity")}>
+        <StatStrip>
+          <StatCard
+            icon={Ticket}
+            label="Sold"
+            value={`${fmtNumber(totalSold)} / ${totalCapacity > 0 ? fmtNumber(totalCapacity) : "∞"}`}
+            hint={totalCapacity > 0 ? `${Math.min(100, Math.round((totalSold / totalCapacity) * 100))}% of capacity` : "No capacity limit"}
+          />
+          <StatCard
+            icon={DollarSign}
+            label="Revenue"
+            value={fmtMoney(ev.grossRevenue, currency)}
+            hint={typeof ev.netRevenue === "number" ? `Net ${fmtMoney(ev.netRevenue, currency)}` : undefined}
+          />
+          <StatCard
+            icon={Users}
+            label="Attendees"
+            value={fmtNumber(attendees.length)}
+            hint={totalQuantity > 0 ? `${fmtNumber(totalQuantity)} tickets` : undefined}
+            loading={attendeesQ.loading}
+          />
+          <StatCard
+            icon={ScanLine}
+            label="Check-ins"
+            value={`${fmtNumber(ev.checkins)} / ${fmtNumber(Math.max(totalQuantity, 1))}`}
+            hint={totalQuantity > 0 ? `${Math.min(100, Math.round((ev.checkins / totalQuantity) * 100))}% in` : undefined}
+            loading={attendeesQ.loading}
+          />
+        </StatStrip>
       </div>
 
       {/* Tabs */}
       <Tabs defaultValue="overview" className="space-y-4">
-        <TabsList className="flex-wrap h-auto gap-1">
-          {["overview","tickets","guestlist","pr","orders","attendees","waitlist","checkin","media","publish"].map(t => (
-            <TabsTrigger key={t} value={t} className="text-xs capitalize">{t === "pr" ? "PR Links" : t === "checkin" ? "Check-in" : t}</TabsTrigger>
+        {/* One horizontally-scrollable row with an edge fade — thumb-swipable on phones. */}
+        <TabsList
+          className="w-full justify-start h-auto gap-1 overflow-x-auto flex-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          style={{ WebkitMaskImage: "linear-gradient(90deg, #000 92%, transparent)" }}
+        >
+          {["overview", "tickets", "guestlist", "pr", "orders", "attendees", "checkin", "media", "publish"].map((t) => (
+            <TabsTrigger key={t} value={t} className="text-xs capitalize shrink-0 min-h-[2.25rem]">
+              {t === "pr" ? "PR Links" : t === "checkin" ? "Check-in" : t}
+            </TabsTrigger>
           ))}
         </TabsList>
 
         {/* Overview */}
-        <TabsContent value="overview" className="glass-card rounded-xl p-5 space-y-3">
-          <h3 className="font-semibold">Overview</h3>
-          <p className="text-sm text-muted-foreground">{event.description}</p>
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div><span className="text-muted-foreground">Venue:</span> {event.venue}</div>
-            <div><span className="text-muted-foreground">Address:</span> {event.address}</div>
+        <TabsContent value="overview" className="space-y-4">
+          <div className={cn("glass-card rounded-xl p-5 space-y-4", anyRefreshing && "opacity-60 transition-opacity")}>
+            <h3 className="font-semibold">Summary</h3>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider">Gross revenue</p>
+                <p className="text-lg font-semibold tabular-nums mt-0.5">{fmtMoney(ev.grossRevenue, currency)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider">Net revenue</p>
+                <p className="text-lg font-semibold tabular-nums mt-0.5">
+                  {typeof ev.netRevenue === "number" ? fmtMoney(ev.netRevenue, currency) : "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider">Sales today</p>
+                <p className="text-lg font-semibold tabular-nums mt-0.5">
+                  {salesToday ? fmtMoney(salesToday.amount, currency) : "—"}
+                </p>
+                {salesToday && (
+                  <p className="text-xs text-muted-foreground">{fmtNumber(salesToday.tickets)} ticket{salesToday.tickets === 1 ? "" : "s"}</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider">Check-in progress</p>
+                <p className="text-sm font-medium tabular-nums mt-1">
+                  {fmtNumber(ev.checkins)} / {fmtNumber(Math.max(totalQuantity, ev.ticketsSold, 1))}
+                </p>
+                <Bar value={ev.checkins} max={Math.max(totalQuantity, ev.ticketsSold, 1)} className="mt-1.5" />
+              </div>
+            </div>
+            {sparkSeries.length > 1 && (
+              <div className="pt-1">
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mb-2">Revenue — last 30 days</p>
+                <div className="h-[120px] -mx-2">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={sparkSeries} margin={{ top: 4, right: 8, left: 8, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="evDetailSpark" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#F6F6D6" stopOpacity={0.22} />
+                          <stop offset="100%" stopColor="#F6F6D6" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <XAxis dataKey="label" hide />
+                      <Tooltip content={<SparkTooltip />} cursor={{ stroke: "#AA2C1F", strokeOpacity: 0.5 }} />
+                      <Area type="monotone" dataKey="revenue" stroke="#F6F6D6" strokeWidth={1.5} fill="url(#evDetailSpark)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className={cn("glass-card rounded-xl p-5 space-y-4", eventQ.refreshing && "opacity-60 transition-opacity")}>
+            <h3 className="font-semibold">About</h3>
+            <p className="text-sm text-muted-foreground">{String(basics.description || "No description yet.")}</p>
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div><span className="text-muted-foreground">Venue:</span> {ev.venue || "—"}</div>
+              <div><span className="text-muted-foreground">City:</span> {ev.city || "—"}</div>
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">Tags (up to 5)</p>
+              {canEdit ? (
+                <TagInput value={ev.tags || []} onChange={(tags) => void handleTagsChange(tags)} />
+              ) : (
+                <TagChips tags={ev.tags} />
+              )}
+            </div>
+            {ev.publicUrl && (
+              <p className="text-xs text-muted-foreground break-all">
+                Public page: <a href={ev.publicUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">{ev.publicUrl}</a>
+              </p>
+            )}
           </div>
         </TabsContent>
 
         {/* Tickets */}
         <TabsContent value="tickets" className="glass-card rounded-xl overflow-hidden">
-          <Table>
-            <TableHeader><TableRow className="border-border"><TableHead>Type</TableHead><TableHead>Price</TableHead><TableHead>Sold</TableHead><TableHead>Capacity</TableHead><TableHead>Visibility</TableHead><TableHead>Holds</TableHead><TableHead>Revenue</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {event.ticketTypes.map(t => (
-                <TableRow key={t.id} className="border-border">
-                  <TableCell className="font-medium">{t.name}</TableCell>
-                  <TableCell>${t.price}</TableCell>
-                  <TableCell>{t.sold}</TableCell>
-                  <TableCell>{t.capacity}</TableCell>
-                  <TableCell><Badge variant="outline" className="text-xs">{t.visibility}</Badge></TableCell>
-                  <TableCell>{t.holds}</TableCell>
-                  <TableCell className="font-medium">${(t.sold * t.price).toLocaleString()}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          {ticketTypes.length === 0 ? (
+            <EmptyState
+              icon={Ticket}
+              title="No ticket types yet"
+              hint="Add ticket types in the event wizard to start selling."
+              action={
+                canEdit ? (
+                  <Button asChild className="h-11 sm:h-10">
+                    <Link to={`/vendor/events/create?edit=${encodeURIComponent(id || "")}&step=4`}>
+                      <Plus className="h-4 w-4 mr-1.5" /> Add ticket types
+                    </Link>
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className={cn(eventQ.refreshing && "opacity-60 transition-opacity")}>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-border">
+                      <TableHead>Type</TableHead><TableHead>Price</TableHead><TableHead className="w-[220px]">Sell-through</TableHead>
+                      <TableHead>Visibility</TableHead><TableHead>Holds</TableHead><TableHead className="text-right">Revenue</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {ticketTypes.map((t) => (
+                      <TableRow key={t.id} className="border-border">
+                        <TableCell className="font-medium">{t.name}</TableCell>
+                        <TableCell className="tabular-nums">{fmtMoney(t.price, currency)}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2.5">
+                            <Bar value={t.sold} max={t.capacity} className="w-28" />
+                            <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                              {fmtNumber(t.sold)} / {t.capacity > 0 ? fmtNumber(t.capacity) : "∞"}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell><Badge variant="outline" className="text-xs">{t.visibility}</Badge></TableCell>
+                        <TableCell className="tabular-nums">{t.holds}</TableCell>
+                        <TableCell className="font-medium text-right tabular-nums">{fmtMoney(t.sold * t.price, currency)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {/* Mobile cards */}
+              <div className="md:hidden divide-y divide-border">
+                {ticketTypes.map((t) => (
+                  <div key={t.id} className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-medium text-sm truncate">{t.name}</p>
+                      <Badge variant="outline" className="text-xs shrink-0">{t.visibility}</Badge>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <Bar value={t.sold} max={t.capacity} className="flex-1" />
+                      <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                        {fmtNumber(t.sold)} / {t.capacity > 0 ? fmtNumber(t.capacity) : "∞"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                      <span>{fmtMoney(t.price, currency)} each{t.holds > 0 ? ` · ${t.holds} held` : ""}</span>
+                      <span className="text-sm font-medium text-foreground">{fmtMoney(t.sold * t.price, currency)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         {/* Guestlist */}
         <TabsContent value="guestlist" className="glass-card rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-semibold">Guestlist</h3>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm"><Plus className="h-3 w-3 mr-1" /> Add</Button>
-              <Button variant="outline" size="sm"><Upload className="h-3 w-3 mr-1" /> Upload</Button>
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <h3 className="font-semibold">Guestlist {guestlist.length > 0 && <span className="text-sm text-muted-foreground font-normal">({guestlist.length})</span>}</h3>
+            <div className="flex gap-2 flex-wrap">
+              {guestlist.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9"
+                  onClick={() => {
+                    downloadCsv(`guestlist-${ev.id}.csv`, [["Name", "Email"], ...guestlist.map((g) => [g.name, g.email || ""])]);
+                    toast({ title: `Exported ${guestlist.length} guest${guestlist.length === 1 ? "" : "s"}` });
+                  }}
+                >
+                  <Download className="h-3 w-3 mr-1" /> Export ({guestlist.length})
+                </Button>
+              )}
+              {canEdit && (
+                <>
+                  <Button variant="outline" size="sm" className="h-9" onClick={() => setGuestOpen(true)}><Plus className="h-3 w-3 mr-1" /> Add</Button>
+                  <Button variant="outline" size="sm" className="h-9" onClick={() => guestFileRef.current?.click()}><Upload className="h-3 w-3 mr-1" /> Upload CSV</Button>
+                  <input
+                    ref={guestFileRef}
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleGuestCsv(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </>
+              )}
             </div>
           </div>
-          <p className="text-sm text-muted-foreground">Guestlist entries appear in the Attendees tab alongside paid attendees.</p>
+          {guestlist.length === 0 ? (
+            <EmptyState
+              icon={ClipboardList}
+              title="No guests yet"
+              hint="Add names manually or upload a CSV (name,email per line). Duplicates are skipped automatically."
+              action={canEdit ? <Button className="h-11 sm:h-10" onClick={() => setGuestOpen(true)}><Plus className="h-4 w-4 mr-1.5" /> Add a guest</Button> : undefined}
+            />
+          ) : (
+            <div className={cn("space-y-2", eventQ.refreshing && "opacity-60 transition-opacity")}>
+              {guestlist.map((g, i) => (
+                <div key={`${g.name}-${i}`} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 gap-2">
+                  <div className="min-w-0"><p className="text-sm font-medium truncate">{g.name}</p><p className="text-xs text-muted-foreground truncate">{g.email || "—"}</p></div>
+                  {canEdit && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-destructive hover:text-destructive h-9 shrink-0"
+                      onClick={() => setRemoveGuestIdx(i)}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">Guestlist entries are stored with the event and visible to door staff.</p>
         </TabsContent>
 
         {/* PR Links */}
         <TabsContent value="pr" className="glass-card rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-border flex items-center justify-between">
-            <h3 className="font-semibold">PR Links</h3>
-            <Button variant="outline" size="sm"><Plus className="h-3 w-3 mr-1" /> Create Link</Button>
+          <div className="p-4 border-b border-border flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="font-semibold">PR Links {prLinks.length > 0 && <span className="text-sm text-muted-foreground font-normal">({prLinks.length})</span>}</h3>
+            {canEdit && (
+              <Button variant="outline" size="sm" className="h-9" onClick={() => setPrOpen(true)}><Plus className="h-3 w-3 mr-1" /> Create Link</Button>
+            )}
           </div>
-          <Table>
-            <TableHeader><TableRow className="border-border"><TableHead>PR Name</TableHead><TableHead>Ticket Types</TableHead><TableHead>Quota</TableHead><TableHead>Sold</TableHead><TableHead>Commission</TableHead><TableHead>Expiry</TableHead><TableHead>Active</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {event.prLinks.map(pr => (
-                <TableRow key={pr.id} className="border-border">
-                  <TableCell className="font-medium">{pr.name}</TableCell>
-                  <TableCell className="text-xs">{pr.ticketTypes.join(", ")}</TableCell>
-                  <TableCell>{pr.quota}</TableCell>
-                  <TableCell>{pr.sold}</TableCell>
-                  <TableCell>{pr.commission}%</TableCell>
-                  <TableCell className="text-xs">{pr.expiry}</TableCell>
-                  <TableCell><Badge variant="secondary" className={pr.active ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"}>{pr.active ? "Active" : "Inactive"}</Badge></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          {prLinks.length === 0 ? (
+            <EmptyState
+              icon={Megaphone}
+              title="No PR links yet"
+              hint="Create trackable promo links for your promoters — sales and commission are tracked per link."
+              action={canEdit ? <Button className="h-11 sm:h-10" onClick={() => setPrOpen(true)}><Plus className="h-4 w-4 mr-1.5" /> Create link</Button> : undefined}
+            />
+          ) : (
+            <div className={cn(prLinksQ.refreshing && "opacity-60 transition-opacity")}>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-border">
+                      <TableHead>PR Name</TableHead><TableHead>Code</TableHead><TableHead className="w-[200px]">Sold / Quota</TableHead>
+                      <TableHead>Commission</TableHead><TableHead>Expiry</TableHead><TableHead>Active</TableHead><TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {prLinks.map((pr) => (
+                      <TableRow key={pr.id} className="border-border">
+                        <TableCell>
+                          <p className="font-medium">{pr.name}</p>
+                          {pr.accountName && <p className="text-xs text-muted-foreground">{pr.accountName}</p>}
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{pr.code}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2.5">
+                            <Bar value={pr.sold} max={pr.quota} className="w-24" />
+                            <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                              {fmtNumber(pr.sold)} / {pr.quota > 0 ? fmtNumber(pr.quota) : "∞"}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="tabular-nums">{pr.commission}%</TableCell>
+                        <TableCell className="text-xs">{pr.expiry ? fmtDate(pr.expiry) : "—"}</TableCell>
+                        <TableCell>
+                          {canEdit ? (
+                            <Switch
+                              checked={pr.active}
+                              disabled={prRowBusy === pr.id}
+                              onCheckedChange={() => void handleTogglePrLink(pr)}
+                              aria-label={`${pr.active ? "Deactivate" : "Activate"} ${pr.name}`}
+                            />
+                          ) : (
+                            <Badge variant="secondary" className={pr.active ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"}>{pr.active ? "Active" : "Inactive"}</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            {pr.url && <CopyButton text={pr.url} label={`Copy URL for ${pr.name}`} toastTitle="Link copied" />}
+                            {canEdit && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-9 w-9 text-[#9C9C78] hover:text-destructive"
+                                aria-label={`Delete ${pr.name}`}
+                                onClick={() => setPrDelete(pr)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {/* Mobile cards */}
+              <div className="md:hidden divide-y divide-border">
+                {prLinks.map((pr) => (
+                  <div key={pr.id} className="p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm truncate">{pr.name}</p>
+                        <p className="text-xs text-muted-foreground font-mono">{pr.code}{pr.accountName ? ` · ${pr.accountName}` : ""}</p>
+                      </div>
+                      {canEdit && (
+                        <Switch
+                          checked={pr.active}
+                          disabled={prRowBusy === pr.id}
+                          onCheckedChange={() => void handleTogglePrLink(pr)}
+                          aria-label={`${pr.active ? "Deactivate" : "Activate"} ${pr.name}`}
+                        />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <Bar value={pr.sold} max={pr.quota} className="flex-1" />
+                      <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                        {fmtNumber(pr.sold)} / {pr.quota > 0 ? fmtNumber(pr.quota) : "∞"} sold
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {pr.commission}% commission{pr.expiry ? ` · expires ${fmtDate(pr.expiry)}` : ""}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {pr.url && <CopyButton text={pr.url} label={`Copy URL for ${pr.name}`} toastTitle="Link copied" className="h-11 w-11" />}
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-11 w-11 text-[#9C9C78] hover:text-destructive"
+                            aria-label={`Delete ${pr.name}`}
+                            onClick={() => setPrDelete(pr)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         {/* Orders */}
         <TabsContent value="orders" className="glass-card rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-border flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">{event.orders.length} orders</p>
-            <Button variant="outline" size="sm"><Download className="h-3 w-3 mr-1" /> Export</Button>
+          <div className="p-4 border-b border-border space-y-3">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <SearchInput
+                value={orderSearch}
+                onChange={setOrderSearch}
+                placeholder="Search buyer, email, code…"
+                className="flex-1"
+              />
+              <div className="flex gap-2">
+                <SortMenu
+                  value={orderSort}
+                  onChange={setOrderSort}
+                  options={[
+                    { value: "date_desc", label: "Newest first" },
+                    { value: "date_asc", label: "Oldest first" },
+                    { value: "amount_desc", label: "Amount: high to low" },
+                    { value: "amount_asc", label: "Amount: low to high" },
+                  ]}
+                  className="flex-1 sm:flex-none"
+                />
+                <Button
+                  variant="outline"
+                  className="h-11 sm:h-10"
+                  onClick={() => {
+                    if (!filteredOrders.length) {
+                      toast({ title: "No orders to export", variant: "destructive" });
+                      return;
+                    }
+                    downloadCsv(`orders-${ev.id}.csv`, [
+                      ["ID", "Customer", "Email", "Phone", "Ticket", "Code", "Qty", "Amount", "Currency", "Status", "Date"],
+                      ...filteredOrders.map((o) => [o.id, o.buyerName, o.email || "", o.phone || "", o.ticketType, o.ticketCode || "", o.quantity, o.amount, o.currency, o.status, o.date]),
+                    ]);
+                    toast({ title: `Exported ${filteredOrders.length} order${filteredOrders.length === 1 ? "" : "s"}` });
+                  }}
+                >
+                  <Download className="h-4 w-4 mr-1.5" /> Export ({filteredOrders.length})
+                </Button>
+              </div>
+            </div>
+            <FilterChips value={orderStatus} onChange={setOrderStatus} options={orderStatusOptions} aria-label="Order status filter" />
+            {orderFiltersActive && (
+              <p className="text-xs text-muted-foreground">Showing {filteredOrders.length} of {orders.length} orders</p>
+            )}
           </div>
-          <Table>
-            <TableHeader><TableRow className="border-border"><TableHead>ID</TableHead><TableHead>Customer</TableHead><TableHead>Ticket</TableHead><TableHead>Qty</TableHead><TableHead>Amount</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {event.orders.map(o => (
-                <TableRow key={o.id} className="border-border">
-                  <TableCell className="font-mono text-xs">{o.id}</TableCell>
-                  <TableCell><p className="font-medium text-sm">{o.buyerName}</p><p className="text-xs text-muted-foreground">{o.email}</p></TableCell>
-                  <TableCell className="text-sm">{o.ticketType}</TableCell>
-                  <TableCell>{o.quantity}</TableCell>
-                  <TableCell className="font-medium">${o.amount}</TableCell>
-                  <TableCell><Badge variant="secondary" className={o.status === "confirmed" ? "bg-success/10 text-success" : "bg-amber-100 text-amber-700"}>{o.status}</Badge></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          {filteredOrders.length === 0 ? (
+            orders.length === 0 ? (
+              <EmptyState icon={ShoppingCart} title="No orders yet" hint="Orders appear here as soon as tickets sell on the public site." />
+            ) : (
+              <EmptyState
+                icon={ShoppingCart}
+                title="No orders match"
+                hint="Try a different search or status filter."
+                action={<Button variant="outline" className="h-11 sm:h-10" onClick={() => { setOrderSearch(""); setOrderStatus("all"); }}>Clear filters</Button>}
+              />
+            )
+          ) : (
+            <div className={cn(ordersQ.refreshing && "opacity-60 transition-opacity")}>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-border">
+                      <TableHead>ID</TableHead><TableHead>Customer</TableHead><TableHead>Ticket</TableHead>
+                      <TableHead>Qty</TableHead><TableHead>Amount</TableHead><TableHead>Date</TableHead><TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredOrders.map((o) => (
+                      <TableRow
+                        key={o.id}
+                        className="border-border cursor-pointer hover:bg-[#F6F6D6]/[0.04]"
+                        onClick={() => setOrderDetail(o)}
+                      >
+                        <TableCell className="font-mono text-xs">{o.id}</TableCell>
+                        <TableCell><p className="font-medium text-sm">{o.buyerName}</p><p className="text-xs text-muted-foreground">{o.email || "—"}</p></TableCell>
+                        <TableCell className="text-sm">{o.ticketType}</TableCell>
+                        <TableCell className="tabular-nums">{o.quantity}</TableCell>
+                        <TableCell className="font-medium tabular-nums">{fmtMoney(o.amount, o.currency)}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{fmtDateTime(o.date)}</TableCell>
+                        <TableCell><StatusBadge status={o.status} /></TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {/* Mobile cards */}
+              <div className="md:hidden divide-y divide-border">
+                {filteredOrders.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    className="w-full text-left p-4 space-y-1.5 active:bg-[#F6F6D6]/5 min-h-[44px]"
+                    onClick={() => setOrderDetail(o)}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-medium text-sm truncate">{o.buyerName}</p>
+                      <StatusBadge status={o.status} className="shrink-0" />
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">{o.ticketType} × {o.quantity}{o.email ? ` · ${o.email}` : ""}</p>
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>{fmtDateTime(o.date)}</span>
+                      <span className="text-sm font-medium text-foreground tabular-nums">{fmtMoney(o.amount, o.currency)}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </TabsContent>
 
         {/* Attendees */}
         <TabsContent value="attendees" className="glass-card rounded-xl overflow-hidden">
-          <div className="p-4 border-b border-border flex items-center justify-between">
-            <p className="text-sm text-muted-foreground">{event.attendees.length} attendees</p>
-            <Button variant="outline" size="sm"><Download className="h-3 w-3 mr-1" /> Export</Button>
+          <div className="p-4 border-b border-border space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <p className="text-sm font-medium tabular-nums shrink-0">
+                {fmtNumber(checkedQty)} / {fmtNumber(totalQuantity)} in
+                <span className="text-muted-foreground font-normal"> · {attendees.length} attendee{attendees.length === 1 ? "" : "s"}</span>
+              </p>
+              <div className="flex-1" />
+              <Button
+                variant="outline"
+                className="h-11 sm:h-9"
+                onClick={() => {
+                  if (!filteredAttendees.length) {
+                    toast({ title: "No attendees to export", variant: "destructive" });
+                    return;
+                  }
+                  downloadCsv(`attendees-${ev.id}.csv`, [
+                    ["Name", "Email", "Phone", "Ticket", "Qty", "Code", "Order", "Checked in", "Check-in time"],
+                    ...filteredAttendees.map((a) => [a.name, a.email, a.phone, a.ticketType, a.quantity, a.ticketCode || "", a.orderId, a.checkedIn ? "yes" : "no", a.checkInTime || ""]),
+                  ]);
+                  toast({ title: `Exported ${filteredAttendees.length} attendee${filteredAttendees.length === 1 ? "" : "s"}` });
+                }}
+              >
+                <Download className="h-4 w-4 mr-1.5" /> Export ({filteredAttendees.length})
+              </Button>
+            </div>
+            <SearchInput value={attSearch} onChange={setAttSearch} placeholder="Search name, email, phone, code…" />
+            <FilterChips
+              value={attFilter}
+              onChange={setAttFilter}
+              aria-label="Attendee check-in filter"
+              options={[
+                { value: "all", label: "All", count: attendees.length },
+                { value: "pending", label: "Pending", count: attendees.filter((a) => !a.checkedIn).length },
+                { value: "checked", label: "Checked-in", count: attendees.filter((a) => a.checkedIn).length },
+              ]}
+            />
+            {attFiltersActive && (
+              <p className="text-xs text-muted-foreground">Showing {filteredAttendees.length} of {attendees.length} attendees</p>
+            )}
           </div>
-          <Table>
-            <TableHeader><TableRow className="border-border"><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Ticket</TableHead><TableHead>Source</TableHead><TableHead>Check-in</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {event.attendees.map(a => (
-                <TableRow key={a.id} className="border-border">
-                  <TableCell className="font-medium">{a.name}</TableCell>
-                  <TableCell className="text-muted-foreground text-sm">{a.email || "—"}</TableCell>
-                  <TableCell>{a.ticketType}</TableCell>
-                  <TableCell><Badge variant="outline" className="text-xs">{a.source}</Badge></TableCell>
-                  <TableCell>{a.checkedIn ? <span className="text-success flex items-center gap-1 text-sm"><CheckCircle className="h-3.5 w-3.5" /> Yes</span> : <span className="text-muted-foreground flex items-center gap-1 text-sm"><XCircle className="h-3.5 w-3.5" /> No</span>}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TabsContent>
-
-        {/* Waitlist */}
-        <TabsContent value="waitlist" className="glass-card rounded-xl p-5 space-y-4">
-          <h3 className="font-semibold">Waitlist</h3>
-          <p className="text-xs text-muted-foreground">Shows when sold out. First come first served. System sends time-limited buy link.</p>
-          {event.waitlist.length === 0 && (
-            <p className="text-sm text-muted-foreground">No waitlist entries (shows when event is sold out).</p>
-          )}
-          {event.waitlist.map(w => (
-            <div key={w.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50">
-              <div><p className="text-sm font-medium">{w.name}</p><p className="text-xs text-muted-foreground">{w.email}</p></div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">{w.date}</span>
-                <Button variant="outline" size="sm" className="text-xs">Send Link</Button>
+          {filteredAttendees.length === 0 ? (
+            attendees.length === 0 ? (
+              <EmptyState icon={Users} title="No attendees yet" hint="Attendees appear here once orders are confirmed." />
+            ) : (
+              <EmptyState
+                icon={Users}
+                title="No attendees match"
+                hint="Try a different search or filter."
+                action={<Button variant="outline" className="h-11 sm:h-10" onClick={() => { setAttSearch(""); setAttFilter("all"); }}>Clear filters</Button>}
+              />
+            )
+          ) : (
+            <div className={cn(attendeesQ.refreshing && "opacity-60 transition-opacity")}>
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-border">
+                      <TableHead>Name</TableHead><TableHead>Contact</TableHead><TableHead>Ticket</TableHead><TableHead>Check-in</TableHead><TableHead></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredAttendees.map((a) => (
+                      <TableRow key={a.orderId} className="border-border">
+                        <TableCell className="font-medium">{a.name}</TableCell>
+                        <TableCell className="text-muted-foreground text-sm">
+                          <p>{a.email || "—"}</p>
+                          {a.phone && <p className="text-xs">{a.phone}</p>}
+                        </TableCell>
+                        <TableCell>{a.ticketType}{a.quantity > 1 ? ` × ${a.quantity}` : ""}</TableCell>
+                        <TableCell>
+                          {a.checkedIn ? (
+                            <span className="text-success flex items-center gap-1 text-sm">
+                              <CheckCircle className="h-3.5 w-3.5" /> {a.checkInTime ? fmtTimeAgo(a.checkInTime) : "Yes"}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground flex items-center gap-1 text-sm"><XCircle className="h-3.5 w-3.5" /> No</span>
+                          )}
+                          {dupWarn === a.orderId && (
+                            <span className="flex items-center gap-1 text-xs text-amber-400 mt-1">
+                              <AlertTriangle className="h-3 w-3" /> Already scanned earlier
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {can("attendees", "edit") && (
+                            <Button variant="outline" size="sm" className="text-xs h-9" disabled={busyAttendee === a.orderId} onClick={() => void handleToggleCheckin(a)}>
+                              {busyAttendee === a.orderId ? "…" : a.checkedIn ? "Undo" : "Check In"}
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              {/* Mobile cards */}
+              <div className="md:hidden divide-y divide-border">
+                {filteredAttendees.map((a) => (
+                  <div key={a.orderId} className="p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-medium text-sm truncate">{a.name}</p>
+                      {a.checkedIn ? (
+                        <span className="text-success flex items-center gap-1 text-xs shrink-0">
+                          <CheckCircle className="h-3.5 w-3.5" /> In{a.checkInTime ? ` · ${fmtTimeAgo(a.checkInTime)}` : ""}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground text-xs shrink-0">Pending</span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {a.ticketType}{a.quantity > 1 ? ` × ${a.quantity}` : ""}{a.ticketCode ? ` · ${a.ticketCode}` : ""}
+                    </p>
+                    {(a.email || a.phone) && <p className="text-xs text-muted-foreground truncate">{[a.email, a.phone].filter(Boolean).join(" · ")}</p>}
+                    {dupWarn === a.orderId && (
+                      <p className="flex items-center gap-1.5 text-xs text-amber-400">
+                        <AlertTriangle className="h-3.5 w-3.5" /> Already scanned earlier — duplicate.
+                      </p>
+                    )}
+                    {can("attendees", "edit") && (
+                      <Button
+                        variant="outline"
+                        className="w-full h-11"
+                        disabled={busyAttendee === a.orderId}
+                        onClick={() => void handleToggleCheckin(a)}
+                      >
+                        {busyAttendee === a.orderId ? "Working…" : a.checkedIn ? "Undo check-in" : "Check In"}
+                      </Button>
+                    )}
+                  </div>
+                ))}
               </div>
             </div>
-          ))}
+          )}
         </TabsContent>
 
         {/* Check-in */}
         <TabsContent value="checkin" className="glass-card rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-semibold">Scanner Accounts</h3>
-            <Button variant="outline" size="sm"><Plus className="h-3 w-3 mr-1" /> Add Scanner</Button>
+            <Button asChild variant="outline" size="sm" className="h-9">
+              <Link to="/vendor/checkin"><ScanLine className="h-3 w-3 mr-1" /> Manage scanners & web check-in</Link>
+            </Button>
           </div>
-          {event.scannerAccounts.length === 0 && (
-            <p className="text-sm text-muted-foreground">No scanner accounts yet. Add staff for gate:vip, gate:main, etc.</p>
+          {scanners.length === 0 && (
+            <p className="text-sm text-muted-foreground">No scanner accounts yet — create them in the Check-in module.</p>
           )}
-          {event.scannerAccounts.map(s => (
-            <div key={s.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50">
-              <div><p className="text-sm font-medium">{s.name}</p><Badge variant="outline" className="text-xs mt-1">{s.tag}</Badge></div>
-              <span className="text-xs text-muted-foreground">Last active: {s.lastActive}</span>
-            </div>
-          ))}
+          <div className={cn("space-y-3", scannersQ.refreshing && "opacity-60 transition-opacity")}>
+            {scanners.map((s) => (
+              <div key={s.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 gap-2">
+                <div className="min-w-0"><p className="text-sm font-medium truncate">{s.name}</p><Badge variant="outline" className="text-xs mt-1">{s.tag}</Badge></div>
+                <span className="text-xs text-muted-foreground text-right shrink-0">
+                  {fmtNumber(s.scans)} scans · {s.lastActive ? `Active ${fmtTimeAgo(s.lastActive)}` : "Never active"}
+                </span>
+              </div>
+            ))}
+          </div>
         </TabsContent>
 
         {/* Media */}
         <TabsContent value="media" className="glass-card rounded-xl p-5 space-y-4">
           <h3 className="font-semibold">Media</h3>
-          <div className="border-2 border-dashed border-border rounded-xl p-8 text-center">
-            <p className="text-sm text-muted-foreground">Upload gallery images & promo video</p>
+          <p className="text-xs text-muted-foreground">The cover image is what buyers see on the public Tazaker site.</p>
+          <div
+            className="border-2 border-dashed border-border rounded-xl p-6 text-center cursor-pointer hover:border-primary/40 transition-colors"
+            onClick={() => canEdit && coverFileRef.current?.click()}
+          >
+            {basics.coverImage ? (
+              <div className="space-y-2">
+                <img src={String(basics.coverImage)} alt="Event cover" className="max-h-48 mx-auto rounded-lg object-cover" />
+                <p className="text-xs text-muted-foreground">{uploading ? "Uploading…" : "Click to replace the cover image"}</p>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">{uploading ? "Uploading…" : "Click to upload a cover image (png, jpg, webp — max 8 MB)"}</p>
+            )}
           </div>
+          <input
+            ref={coverFileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleCoverUpload(f);
+              e.target.value = "";
+            }}
+          />
         </TabsContent>
 
         {/* Publish */}
         <TabsContent value="publish" className="glass-card rounded-xl p-5 space-y-4">
           <h3 className="font-semibold">Publish Review</h3>
-          <p className="text-sm text-muted-foreground">PDF-style summary with inline edit links. Submit to go Pending approval.</p>
+          <p className="text-sm text-muted-foreground">Review the essentials, then submit for approval.</p>
           <div className="space-y-3">
             {[
-              { label: "Title", value: event.title },
-              { label: "Date", value: `${event.date} at ${event.time}` },
-              { label: "Venue", value: event.venue },
-              { label: "Tickets", value: `${event.ticketTypes.length} types, ${totalCapacity} capacity` },
-            ].map(item => (
-              <div key={item.label} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50">
-                <div><p className="text-xs text-muted-foreground">{item.label}</p><p className="text-sm font-medium">{item.value}</p></div>
-                <Button variant="ghost" size="sm" className="text-xs"><Edit className="h-3 w-3 mr-1" /> Edit</Button>
+              { label: "Title", value: ev.title, step: 0 },
+              { label: "Date", value: `${ev.date ? fmtDate(ev.date) : "—"} at ${ev.time || "—"}`, step: 1 },
+              { label: "Venue", value: ev.venue || "—", step: 1 },
+              { label: "Tickets", value: `${ticketTypes.length} types, ${totalCapacity > 0 ? fmtNumber(totalCapacity) : "unlimited"} capacity`, step: 4 },
+            ].map((item) => (
+              <div key={item.label} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 gap-2">
+                <div className="min-w-0"><p className="text-xs text-muted-foreground">{item.label}</p><p className="text-sm font-medium truncate">{item.value}</p></div>
+                {canEdit && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs h-9 shrink-0"
+                    onClick={() => navigate(`/vendor/events/create?edit=${encodeURIComponent(id || "")}&step=${item.step}`)}
+                  >
+                    <Edit className="h-3 w-3 mr-1" /> Edit
+                  </Button>
+                )}
               </div>
             ))}
           </div>
-          <Button className="bg-primary hover:bg-primary/90" disabled={!can("events", "edit") || !id} onClick={async () => {
+          <Button className="bg-primary hover:bg-primary/90 h-11 sm:h-10" disabled={!canEdit || !id || ev.status === "pending"} onClick={async () => {
             if (!id) return;
             try {
               await organizerPublishFlow(id, "submit");
               toast({ title: "Submitted for approval" });
-              setRaw(await fetchOrganizerEvent(id));
+              await eventQ.refresh();
             } catch (e) {
               toast({ title: e instanceof Error ? e.message : "Submit failed", variant: "destructive" });
             }
-          }}>Submit for Approval</Button>
+          }}>{ev.status === "pending" ? "Pending approval…" : "Submit for Approval"}</Button>
         </TabsContent>
       </Tabs>
+
+      {/* Order detail sheet */}
+      <DetailSheet
+        open={Boolean(orderDetail)}
+        onOpenChange={(o) => { if (!o) setOrderDetail(null); }}
+        title={orderDetail?.buyerName || "Order"}
+        description={orderDetail ? `Order ${orderDetail.id}` : undefined}
+        footer={
+          orderDetail?.ticketCode ? (
+            <CopyButton text={orderDetail.ticketCode} label="Copy ticket code" toastTitle="Ticket code copied" className="w-full h-11 sm:h-10 border border-[#E8E8C4]/15">
+              Copy ticket code
+            </CopyButton>
+          ) : undefined
+        }
+      >
+        {orderDetail && (
+          <div className="space-y-1">
+            <DetailRow label="Status"><StatusBadge status={orderDetail.status} /></DetailRow>
+            <DetailRow label="Date">{fmtDateTime(orderDetail.date)}</DetailRow>
+            <DetailRow label="Email">
+              {orderDetail.email ? <a className="underline underline-offset-2 break-all" href={`mailto:${orderDetail.email}`}>{orderDetail.email}</a> : "—"}
+            </DetailRow>
+            <DetailRow label="Phone">
+              {orderDetail.phone ? <a className="underline underline-offset-2" href={`tel:${orderDetail.phone}`}>{orderDetail.phone}</a> : "—"}
+            </DetailRow>
+            <DetailRow label="Ticket code">
+              {orderDetail.ticketCode ? (
+                <span className="inline-flex items-center gap-0.5 font-mono text-xs">
+                  {orderDetail.ticketCode}
+                  <CopyButton text={orderDetail.ticketCode} label="Copy ticket code" toastTitle="Ticket code copied" className="h-7 w-7" />
+                </span>
+              ) : "—"}
+            </DetailRow>
+            <DetailRow label="Zone">{orderDetail.zone || "—"}</DetailRow>
+            <div className="pt-3">
+              <p className="text-xs uppercase tracking-wider text-[#6E6E54] mb-2">Items</p>
+              <div className="space-y-2">
+                {orderDetail.items.length === 0 && <p className="text-sm text-muted-foreground">No line items.</p>}
+                {orderDetail.items.map((it, i) => (
+                  <div key={it.id || i} className="flex items-center justify-between gap-2 rounded-lg bg-black/20 border border-[#E8E8C4]/[0.06] px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-sm text-[#E8E8C4] truncate">{it.name} × {it.quantity}</p>
+                      {it.seat && <p className="text-xs text-muted-foreground">Seat {it.seat}</p>}
+                    </div>
+                    <span className="text-sm tabular-nums shrink-0">{fmtMoney(it.price * it.quantity, orderDetail.currency)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="pt-2">
+              <DetailRow label="Subtotal">{fmtMoney(orderDetail.subtotal, orderDetail.currency)}</DetailRow>
+              <DetailRow label="Fees">{fmtMoney(orderDetail.fees, orderDetail.currency)}</DetailRow>
+              <DetailRow label="Total"><span className="font-semibold">{fmtMoney(orderDetail.amount, orderDetail.currency)}</span></DetailRow>
+            </div>
+          </div>
+        )}
+      </DetailSheet>
+
+      {/* Guest add dialog */}
+      <ResponsiveModal
+        open={guestOpen}
+        onOpenChange={(o) => { if (!guestBusy) setGuestOpen(o); }}
+        title="Add guest"
+        description="Guests get free entry at the door."
+        dismissible={!guestBusy}
+        footer={
+          <>
+            <Button variant="outline" className="h-11 sm:h-10" disabled={guestBusy} onClick={() => setGuestOpen(false)}>Cancel</Button>
+            <Button className="bg-primary hover:bg-primary/90 h-11 sm:h-10" disabled={guestBusy} onClick={() => void handleAddGuest()}>
+              {guestBusy ? "Adding…" : "Add guest"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <Label htmlFor="guest-name">Name *</Label>
+            <Input id="guest-name" value={guestForm.name} onChange={(e) => setGuestForm({ ...guestForm, name: e.target.value })} />
+          </div>
+          <div>
+            <Label htmlFor="guest-email">Email (optional)</Label>
+            <Input id="guest-email" type="email" value={guestForm.email} onChange={(e) => setGuestForm({ ...guestForm, email: e.target.value })} />
+          </div>
+        </div>
+      </ResponsiveModal>
+
+      {/* Guest CSV import preview */}
+      <ResponsiveModal
+        open={Boolean(guestPreview)}
+        onOpenChange={(o) => { if (!o && !guestBusy) setGuestPreview(null); }}
+        title="Import guestlist"
+        description={
+          guestPreview
+            ? `${guestPreview.entries.length} new guest${guestPreview.entries.length === 1 ? "" : "s"} ready to add${guestPreview.duplicates ? ` — ${guestPreview.duplicates} duplicate${guestPreview.duplicates === 1 ? "" : "s"} skipped` : ""}.`
+            : undefined
+        }
+        dismissible={!guestBusy}
+        footer={
+          <>
+            <Button variant="outline" className="h-11 sm:h-10" disabled={guestBusy} onClick={() => setGuestPreview(null)}>Cancel</Button>
+            <Button className="bg-primary hover:bg-primary/90 h-11 sm:h-10" disabled={guestBusy} onClick={() => void confirmGuestImport()}>
+              {guestBusy ? "Adding…" : `Add ${guestPreview?.entries.length ?? 0} guests`}
+            </Button>
+          </>
+        }
+      >
+        <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+          {guestPreview?.entries.map((g, i) => (
+            <div key={`${g.name}-${i}`} className="flex items-center justify-between gap-2 rounded-lg bg-black/20 border border-[#E8E8C4]/[0.06] px-3 py-2">
+              <p className="text-sm truncate">{g.name}</p>
+              <p className="text-xs text-muted-foreground truncate">{g.email || "—"}</p>
+            </div>
+          ))}
+        </div>
+      </ResponsiveModal>
+
+      {/* Guest remove confirm */}
+      <ResponsiveConfirm
+        open={removeGuestIdx !== null}
+        onOpenChange={(o) => { if (!o && !guestBusy) setRemoveGuestIdx(null); }}
+        title="Remove guest?"
+        description={removeGuestIdx !== null && guestlist[removeGuestIdx] ? `${guestlist[removeGuestIdx].name} will lose free entry at the door.` : undefined}
+        confirmLabel="Remove"
+        busyLabel="Removing…"
+        destructive
+        busy={guestBusy}
+        onConfirm={() => void confirmRemoveGuest()}
+      />
+
+      {/* PR link dialog */}
+      <ResponsiveModal
+        open={prOpen}
+        onOpenChange={(o) => { if (!prBusy) setPrOpen(o); }}
+        title="Create PR link"
+        description="Generates a trackable promo code for this event."
+        dismissible={!prBusy}
+        footer={
+          <>
+            <Button variant="outline" className="h-11 sm:h-10" disabled={prBusy} onClick={() => setPrOpen(false)}>Cancel</Button>
+            <Button className="bg-primary hover:bg-primary/90 h-11 sm:h-10" disabled={prBusy} onClick={() => void handleCreatePrLink()}>
+              {prBusy ? "Creating…" : "Create link"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div>
+            <Label htmlFor="pr-name">Link name *</Label>
+            <Input id="pr-name" placeholder="e.g. Sara summer push" value={prForm.name} onChange={(e) => setPrForm({ ...prForm, name: e.target.value })} />
+          </div>
+          {(prAccountsQ.data?.length ?? 0) > 0 && (
+            <div>
+              <Label>PR account (optional)</Label>
+              <Select value={prForm.accountId} onValueChange={(v) => setPrForm({ ...prForm, accountId: v })}>
+                <SelectTrigger className="w-full h-11 sm:h-10"><SelectValue placeholder="No account" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No account</SelectItem>
+                  {prAccountsQ.data!.map((acc) => (
+                    <SelectItem key={acc.id} value={acc.id}>{acc.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <Label htmlFor="pr-commission">Commission %</Label>
+              <Input id="pr-commission" type="number" min={0} max={100} value={prForm.commission} onChange={(e) => setPrForm({ ...prForm, commission: e.target.value })} />
+            </div>
+            <div>
+              <Label htmlFor="pr-quota">Quota (optional)</Label>
+              <Input id="pr-quota" type="number" min={0} placeholder="Unlimited" value={prForm.quota} onChange={(e) => setPrForm({ ...prForm, quota: e.target.value })} />
+            </div>
+          </div>
+          <div>
+            <Label htmlFor="pr-expiry">Expiry (optional)</Label>
+            <Input id="pr-expiry" type="date" value={prForm.expiry} onChange={(e) => setPrForm({ ...prForm, expiry: e.target.value })} />
+          </div>
+          <div>
+            <Label>Tags (optional)</Label>
+            <TagInput value={prForm.tags} onChange={(tags) => setPrForm({ ...prForm, tags })} placeholder="Add a tag…" />
+          </div>
+        </div>
+      </ResponsiveModal>
+
+      {/* PR link delete confirm */}
+      <ResponsiveConfirm
+        open={Boolean(prDelete)}
+        onOpenChange={(o) => { if (!o && !prDeleteBusy) setPrDelete(null); }}
+        title={`Delete PR link "${prDelete?.name ?? ""}"?`}
+        description={
+          prDelete
+            ? `Code ${prDelete.code} stops working immediately${prDelete.sold > 0 ? ` — ${fmtNumber(prDelete.sold)} sale(s) already recorded stay on the books` : ""}. This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete link"
+        busyLabel="Deleting…"
+        destructive
+        busy={prDeleteBusy}
+        onConfirm={() => void confirmPrDelete()}
+      />
+
+      {/* Unpublish confirm (shows tickets sold) */}
+      <ResponsiveConfirm
+        open={unpublishOpen}
+        onOpenChange={(o) => { if (!statusBusy) setUnpublishOpen(o); }}
+        title={`Unpublish "${ev.title}"?`}
+        description={
+          ev.ticketsSold > 0
+            ? `The event is removed from the public site and ticket sales stop immediately. ${fmtNumber(ev.ticketsSold)} ticket${ev.ticketsSold === 1 ? "" : "s"} already sold — those buyers keep their tickets.`
+            : "The event is removed from the public site and ticket sales stop immediately. No tickets have been sold yet."
+        }
+        confirmLabel="Unpublish"
+        busyLabel="Unpublishing…"
+        destructive
+        busy={statusBusy}
+        onConfirm={() => void doUnpublish()}
+      />
+
+      {/* Archive confirm */}
+      <ResponsiveConfirm
+        open={archiveOpen}
+        onOpenChange={(o) => { if (!archiving) setArchiveOpen(o); }}
+        title={`Archive "${ev.title}"?`}
+        description="The event is removed from sale and hidden from your active list, but all orders and revenue records are kept. You can unarchive it later — it comes back as a draft."
+        confirmLabel="Archive"
+        busyLabel="Archiving…"
+        destructive
+        busy={archiving}
+        onConfirm={() => void doArchive()}
+      />
+
+      {/* Delete confirmation (with "Archive instead") */}
+      <ResponsiveModal
+        open={deleteOpen}
+        onOpenChange={(o) => { if (!deleting && !archiving) setDeleteOpen(o); }}
+        title={`Delete "${ev.title}"?`}
+        description={
+          <>
+            The event is removed permanently from your panel{ev.status === "live" ? " and from the public site" : ""}. This cannot be undone.
+            {ev.ticketsSold > 0 && (
+              <>
+                {" "}This event has <strong>{fmtNumber(ev.ticketsSold)} sold ticket(s)</strong> —
+                {me?.user.isRoot
+                  ? " deleting hides its orders and revenue from the panel. Consider archiving instead to keep the records."
+                  : " only the owner can delete it. Archive it instead to keep the records."}
+              </>
+            )}
+          </>
+        }
+        dismissible={!deleting && !archiving}
+        footer={
+          <>
+            <Button variant="outline" className="h-11 sm:h-10" disabled={deleting || archiving} onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            {ev.status !== "archived" && (
+              <Button variant="outline" className="h-11 sm:h-10" disabled={deleting || archiving} onClick={() => void doArchive()}>
+                <Archive className="h-4 w-4 mr-1.5" /> {archiving ? "Archiving…" : "Archive instead"}
+              </Button>
+            )}
+            <Button
+              className="h-11 sm:h-10 bg-[#3A0D0A] text-[#E5D4CC] border border-[#AA2C1F]/40 hover:bg-[#4A120E]"
+              disabled={deleting || archiving || (ev.ticketsSold > 0 && !me?.user.isRoot)}
+              onClick={() => void confirmDelete()}
+            >
+              {deleting ? "Deleting…" : "Delete event"}
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }

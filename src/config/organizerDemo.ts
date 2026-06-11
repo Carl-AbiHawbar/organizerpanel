@@ -31,7 +31,7 @@ export function isOrganizerDemoSessionActive(): boolean {
 }
 
 /** Demo API when env is demo-only OR the stored session is the demo token. */
-export function useOrganizerDemoBackend(token?: string | null): boolean {
+export function shouldUseDemoBackend(token?: string | null): boolean {
   if (!USE_ORGANIZER_API) return true;
   if (token !== undefined) return isOrganizerDemoSessionToken(token);
   if (typeof localStorage === 'undefined') return false;

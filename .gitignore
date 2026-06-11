@@ -12,6 +12,16 @@ dist
 dist-ssr
 *.local
 
+# Secrets — never commit. (.env.example and .env.production are safe: no secrets, needed for builds.)
+.env
+testkey
+*.pem
+id_rsa*
+id_ed25519*
+
+# User-uploaded media (served at /uploads, not source)
+uploads/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

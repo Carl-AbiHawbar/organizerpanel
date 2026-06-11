@@ -1,6 +1,14 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
+import { ensureOrganizerSession } from "@/services/api";
 import "./index.css";
+
+/**
+ * No-login organizer dashboard: establish a session up-front (real backend
+ * auto-login, or the demo token in demo builds). Components re-fetch when the
+ * session-started event fires, so rendering does not wait for this.
+ */
+void ensureOrganizerSession();
 
 /** Stop the browser from restoring scroll after refresh/back-forward cache. */
 if ("scrollRestoration" in history) {

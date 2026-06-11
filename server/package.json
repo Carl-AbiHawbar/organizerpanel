@@ -1,16 +1,18 @@
 {
-  "name": "tazaker-api",
+  "name": "org-panel-api",
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
-    "seed": "node src/seed.js"
+    "dev": "node --watch src/index.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
+    "compression": "^1.8.1",
     "cors": "^2.8.5",
     "express": "^4.21.0",
+    "express-rate-limit": "^8.5.2",
+    "helmet": "^8.2.0",
     "mysql2": "^3.11.0"
   }
 }

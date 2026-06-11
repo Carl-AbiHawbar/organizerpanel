@@ -1,165 +1,891 @@
-import { useState, useEffect } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Wallet, DollarSign, Download, Plus, CheckCircle, Clock, XCircle, AlertCircle } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Wallet, Download, Plus, CheckCircle, XCircle, AlertCircle, MoreHorizontal, Pencil, Trash2, Ban,
+  Landmark, Smartphone, ArrowLeftRight, CreditCard, TrendingUp, Banknote, Clock, Megaphone, History,
+  Loader2,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { fetchOrganizerWallet } from "@/services/organizerApi";
+import { useOrganizer } from "@/contexts/OrganizerContext";
+import { useOrganizerData, useSoftData } from "@/hooks/useOrganizerData";
+import {
+  PageHeader, StatCard, StatStrip, FilterChips, SearchInput, SortMenu,
+  EmptyState, ErrorState, RefreshControl, StatusBadge,
+} from "@/components/vendor/VendorKit";
+import { ResponsiveModal, ResponsiveConfirm } from "@/components/vendor/ResponsiveModal";
+import { fmtMoney, fmtDate } from "@/lib/format";
+import { downloadCsv } from "@/lib/csv";
+import { cn } from "@/lib/utils";
+import {
+  fetchOrganizerWallet,
+  fetchWithdrawals,
+  requestWithdrawal,
+  updateWithdrawalStatus,
+  fetchPayoutDestinations,
+  createPayoutDestination,
+  updatePayoutDestination,
+  deletePayoutDestination,
+  type Withdrawal,
+  type PayoutDestination,
+} from "@/services/organizerApi";
 
-const payoutDestinations = [
-  { id: "1", type: "Bank Transfer", details: "•••• 4567 - Chase Bank" },
-  { id: "2", type: "Wish Money", details: "wallet@wish.com" },
-  { id: "3", type: "Neo-to-Neo", details: "neo:org123" },
-];
+const DESTINATION_TYPES = ["Bank Transfer", "Wish Money", "Neo-to-Neo", "Other"];
 
-const withdrawals = [
-  { id: "W001", amount: 5000, destination: "Bank Transfer", phone: "+1555-0100", note: "Monthly payout", status: "paid", date: "2025-01-20" },
-  { id: "W002", amount: 3200, destination: "Wish Money", phone: "+1555-0100", note: "", status: "approved", date: "2025-01-25" },
-  { id: "W003", amount: 1500, destination: "Bank Transfer", phone: "+1555-0100", note: "Urgent", status: "pending", date: "2025-01-28" },
-  { id: "W004", amount: 800, destination: "Neo-to-Neo", phone: "+1555-0100", note: "", status: "rejected", date: "2025-01-15" },
-];
-
-const statusStyles: Record<string, { color: string; icon: typeof CheckCircle }> = {
-  paid: { color: "bg-success/10 text-success", icon: CheckCircle },
-  approved: { color: "bg-primary/10 text-primary", icon: AlertCircle },
-  pending: { color: "bg-amber-100 text-amber-700", icon: Clock },
-  rejected: { color: "bg-destructive/10 text-destructive", icon: XCircle },
+const DEST_TYPE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
+  "Bank Transfer": Landmark,
+  "Wish Money": Smartphone,
+  "Neo-to-Neo": ArrowLeftRight,
+  Other: CreditCard,
 };
+
+const HISTORY_STATUS_ORDER = ["pending", "approved", "paid", "rejected", "cancelled"];
+
+const SORT_OPTIONS = [
+  { value: "date-desc", label: "Newest first" },
+  { value: "date-asc", label: "Oldest first" },
+  { value: "amount-desc", label: "Highest amount" },
+  { value: "amount-asc", label: "Lowest amount" },
+];
+
+function SkeletonRows({ count = 3, className }: { count?: number; className?: string }) {
+  return (
+    <div className={cn("space-y-2", className)} aria-hidden>
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="h-14 rounded-lg bg-[#F6F6D6]/5 animate-pulse" />
+      ))}
+    </div>
+  );
+}
 
 export default function VendorFinance() {
   const { toast } = useToast();
-  const [availableBalance, setAvailableBalance] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const w = await fetchOrganizerWallet();
-        if (!cancelled) setAvailableBalance(w.balance);
-      } catch (e) {
-        if (!cancelled) toast({ title: e instanceof Error ? e.message : "Could not load wallet", variant: "destructive" });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [toast]);
+  const { can, me } = useOrganizer();
+  const canEdit = can("finance", "edit");
+  const isRoot = Boolean(me?.user.isRoot);
+
+  // Wallet has a demo branch — primary fetch. Withdrawals/destinations are finance
+  // subroutes with no demo branch — soft-fail so the page never breaks because of them.
+  const wallet = useOrganizerData(() => fetchOrganizerWallet(), []);
+  const withdrawals = useSoftData(() => fetchWithdrawals(), []);
+  const destinations = useSoftData(() => fetchPayoutDestinations(), []);
+
+  // Withdrawal form
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [selectedDest, setSelectedDest] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmWithdrawOpen, setConfirmWithdrawOpen] = useState(false);
 
-  const handleWithdraw = () => {
-    if (!withdrawAmount || !selectedDest) {
-      toast({ title: "Fill in amount and destination", variant: "destructive" });
-      return;
-    }
-    toast({ title: "Withdrawal requested", description: `$${withdrawAmount} to ${selectedDest}` });
-    setWithdrawAmount("");
-    setNote("");
+  // History controls
+  const [historyStatus, setHistoryStatus] = useState("all");
+  const [historySearch, setHistorySearch] = useState("");
+  const [historySort, setHistorySort] = useState("date-desc");
+
+  // Per-row in-flight withdrawal action + cancel confirm
+  const [rowBusyId, setRowBusyId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Withdrawal | null>(null);
+
+  // Add destination dialog
+  const [addOpen, setAddOpen] = useState(false);
+  const [addType, setAddType] = useState("Bank Transfer");
+  const [addDetails, setAddDetails] = useState("");
+  const [addSaving, setAddSaving] = useState(false);
+
+  // Edit destination dialog
+  const [editDest, setEditDest] = useState<PayoutDestination | null>(null);
+  const [editType, setEditType] = useState("Bank Transfer");
+  const [editDetails, setEditDetails] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
+
+  // Delete destination confirm
+  const [deleteDest, setDeleteDest] = useState<PayoutDestination | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const errToast = (e: unknown, fallback: string) => {
+    toast({ title: e instanceof Error ? e.message : fallback, variant: "destructive" });
   };
 
-  return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-heading font-bold">Finance</h1>
-          <p className="text-muted-foreground">Wallet, withdrawals, and payout destinations</p>
-        </div>
-        <Button variant="outline"><Download className="h-4 w-4 mr-2" /> Download Statement</Button>
-      </div>
+  const availableBalance = wallet.data?.balance ?? 0;
+  const destList = destinations.data ?? [];
+  const allWithdrawals = withdrawals.data ?? [];
 
-      {/* Wallet */}
-      <div className="glass-card rounded-xl p-6">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="p-3 rounded-lg bg-primary/10"><Wallet className="h-6 w-6 text-primary" /></div>
-          <div>
-            <p className="text-sm text-muted-foreground">Available Balance</p>
-            <p className="text-3xl font-bold">${availableBalance.toLocaleString()}</p>
-          </div>
+  const anyRefreshing = wallet.refreshing || withdrawals.refreshing || destinations.refreshing;
+  const lastUpdated = useMemo(() => {
+    const dates = [wallet.lastUpdated, withdrawals.lastUpdated, destinations.lastUpdated].filter(
+      (d): d is Date => d != null
+    );
+    if (dates.length === 0) return null;
+    return dates.sort((a, b) => b.getTime() - a.getTime())[0];
+  }, [wallet.lastUpdated, withdrawals.lastUpdated, destinations.lastUpdated]);
+
+  const refreshAll = () => {
+    void wallet.refresh();
+    void withdrawals.refresh();
+    void destinations.refresh();
+  };
+
+  /* ───────── Stats ───────── */
+
+  const pendingRows = useMemo(() => allWithdrawals.filter((w) => w.status === "pending"), [allWithdrawals]);
+  const pendingSum = useMemo(() => pendingRows.reduce((s, w) => s + (Number(w.amount) || 0), 0), [pendingRows]);
+  const prCommissionOwed = wallet.data?.prCommissionOwed ?? 0;
+  const prSales = wallet.data?.prSales ?? 0;
+
+  /* ───────── Withdrawal form validation (inline, no error toasts) ───────── */
+
+  const amountNum = Number(withdrawAmount);
+  const hasAmount = withdrawAmount.trim() !== "";
+  const amountPositive = hasAmount && Number.isFinite(amountNum) && amountNum > 0;
+  const amountWithinBalance = amountNum <= availableBalance;
+  const selectedDestObj = destList.find((d) => d.id === selectedDest);
+  const amountError = !hasAmount
+    ? null
+    : !amountPositive
+      ? "Enter an amount above zero."
+      : !amountWithinBalance
+        ? `That's more than your available balance (${fmtMoney(availableBalance)}).`
+        : null;
+  const formValid = amountPositive && amountWithinBalance && Boolean(selectedDestObj);
+
+  const handleWithdraw = async () => {
+    const dest = selectedDestObj;
+    if (!formValid || !dest) return;
+    setSubmitting(true);
+    try {
+      await requestWithdrawal({
+        amount: amountNum,
+        destination: `${dest.type} — ${dest.details}`,
+        destinationId: dest.id,
+        phone: phone || undefined,
+        note: note || undefined,
+      });
+      toast({ title: "Withdrawal requested", description: `${fmtMoney(amountNum)} to ${dest.type} — ${dest.details}` });
+      setConfirmWithdrawOpen(false);
+      setWithdrawAmount("");
+      setSelectedDest("");
+      setPhone("");
+      setNote("");
+      void withdrawals.refresh();
+      void wallet.refresh();
+    } catch (e) {
+      errToast(e, "Could not request withdrawal");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  /* ───────── Statement / exports ───────── */
+
+  const handleDownloadStatement = () => {
+    const rows: unknown[][] = [
+      ["Finance Statement"],
+      ["Generated", new Date().toISOString()],
+      ["Available Balance", availableBalance],
+      ["Gross Revenue (all time)", wallet.data?.grossRevenue ?? 0],
+      ["Net Revenue (all time)", wallet.data?.netRevenue ?? 0],
+      [],
+      ["ID", "Amount", "Destination", "Phone", "Note", "Status", "Date"],
+      ...allWithdrawals.map((w) => [w.id, w.amount, w.destination, w.phone, w.note, w.status, w.date]),
+    ];
+    downloadCsv(`finance-statement-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+    toast({ title: "Statement downloaded" });
+  };
+
+  /* ───────── Destinations CRUD ───────── */
+
+  const handleAddDestination = async () => {
+    if (!addDetails.trim()) return;
+    setAddSaving(true);
+    try {
+      await createPayoutDestination({ type: addType, details: addDetails.trim() });
+      toast({ title: "Destination added" });
+      setAddOpen(false);
+      setAddType("Bank Transfer");
+      setAddDetails("");
+      void destinations.refresh();
+    } catch (e) {
+      errToast(e, "Could not add destination");
+    } finally {
+      setAddSaving(false);
+    }
+  };
+
+  const openEdit = (d: PayoutDestination) => {
+    setEditDest(d);
+    setEditType(DESTINATION_TYPES.includes(d.type) ? d.type : "Other");
+    setEditDetails(d.details);
+  };
+
+  const handleEditDestination = async () => {
+    if (!editDest || !editDetails.trim()) return;
+    setEditSaving(true);
+    try {
+      await updatePayoutDestination(editDest.id, { type: editType, details: editDetails.trim() });
+      toast({ title: "Destination updated" });
+      setEditDest(null);
+      void destinations.refresh();
+    } catch (e) {
+      errToast(e, "Could not update destination");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleDeleteDestination = async () => {
+    if (!deleteDest) return;
+    setDeleting(true);
+    try {
+      await deletePayoutDestination(deleteDest.id);
+      toast({ title: "Destination deleted" });
+      if (selectedDest === deleteDest.id) setSelectedDest("");
+      setDeleteDest(null);
+      void destinations.refresh();
+    } catch (e) {
+      errToast(e, "Could not delete destination");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  /* ───────── Withdrawal status changes ───────── */
+
+  // Cancelling a pending request releases the reserved amount back into the balance;
+  // the owner (root) can also approve / mark paid / reject from here.
+  const handleWithdrawalStatus = async (w: Withdrawal, status: "cancelled" | "approved" | "paid" | "rejected") => {
+    setRowBusyId(w.id);
+    try {
+      await updateWithdrawalStatus(w.id, status);
+      toast({
+        title:
+          status === "cancelled" ? "Withdrawal cancelled — balance released"
+          : status === "paid" ? "Withdrawal marked as paid"
+          : status === "approved" ? "Withdrawal approved"
+          : "Withdrawal rejected",
+        description: `${w.id} · ${fmtMoney(w.amount)}`,
+      });
+      void withdrawals.refresh();
+      void wallet.refresh();
+    } catch (e) {
+      errToast(e, "Could not update withdrawal");
+    } finally {
+      setRowBusyId(null);
+    }
+  };
+
+  /* ───────── History filtering / sorting ───────── */
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const w of allWithdrawals) counts[w.status] = (counts[w.status] ?? 0) + 1;
+    return counts;
+  }, [allWithdrawals]);
+
+  const historyChips = useMemo(
+    () => [
+      { value: "all", label: "All", count: allWithdrawals.length },
+      ...HISTORY_STATUS_ORDER.filter((s) => (statusCounts[s] ?? 0) > 0).map((s) => ({
+        value: s,
+        label: s.charAt(0).toUpperCase() + s.slice(1),
+        count: statusCounts[s],
+      })),
+    ],
+    [allWithdrawals.length, statusCounts]
+  );
+
+  const filteredHistory = useMemo(() => {
+    let rows = allWithdrawals;
+    if (historyStatus !== "all") rows = rows.filter((w) => w.status === historyStatus);
+    const q = historySearch.trim().toLowerCase();
+    if (q) {
+      rows = rows.filter((w) =>
+        [w.id, w.destination, w.note, w.phone].some((v) => String(v ?? "").toLowerCase().includes(q))
+      );
+    }
+    const sorted = [...rows];
+    sorted.sort((a, b) => {
+      switch (historySort) {
+        case "date-asc":
+          return new Date(a.date).getTime() - new Date(b.date).getTime();
+        case "amount-desc":
+          return (b.amount ?? 0) - (a.amount ?? 0);
+        case "amount-asc":
+          return (a.amount ?? 0) - (b.amount ?? 0);
+        default:
+          return new Date(b.date).getTime() - new Date(a.date).getTime();
+      }
+    });
+    return sorted;
+  }, [allWithdrawals, historyStatus, historySearch, historySort]);
+
+  const historyFiltered = historyStatus !== "all" || historySearch.trim() !== "";
+
+  const handleExportHistory = () => {
+    const rows: unknown[][] = [
+      ["ID", "Amount", "Destination", "Phone", "Note", "Status", "Date"],
+      ...filteredHistory.map((w) => [w.id, w.amount, w.destination, w.phone, w.note, w.status, w.date]),
+    ];
+    downloadCsv(`withdrawals-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+    toast({ title: `Exported ${filteredHistory.length} withdrawal${filteredHistory.length === 1 ? "" : "s"}` });
+  };
+
+  const clearHistoryFilters = () => {
+    setHistoryStatus("all");
+    setHistorySearch("");
+  };
+
+  /* ───────── Render ───────── */
+
+  return (
+    <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
+      <PageHeader
+        title="Finance"
+        subtitle="Wallet, withdrawals, and payout destinations"
+        actions={
+          <>
+            <RefreshControl refreshing={anyRefreshing} onRefresh={refreshAll} lastUpdated={lastUpdated} />
+            <Button variant="outline" onClick={handleDownloadStatement} className="h-9 shrink-0" aria-label="Download statement">
+              <Download className="h-4 w-4 sm:mr-2" /> <span className="hidden sm:inline">Download Statement</span>
+            </Button>
+          </>
+        }
+      />
+
+      {/* KPI strip */}
+      {wallet.error && !wallet.data ? (
+        <div className="glass-card rounded-xl">
+          <ErrorState message={wallet.error} onRetry={() => void wallet.refresh()} />
         </div>
-      </div>
+      ) : (
+        <div className={cn("space-y-2 transition-opacity", wallet.refreshing && "opacity-60")}>
+          <StatStrip>
+            <StatCard label="Available balance" value={fmtMoney(availableBalance)} hint="Withdrawable now" icon={Wallet} loading={wallet.loading} />
+            <StatCard label="Gross (all time)" value={fmtMoney(wallet.data?.grossRevenue ?? 0)} hint="Before fees" icon={TrendingUp} loading={wallet.loading} />
+            <StatCard label="Net (all time)" value={fmtMoney(wallet.data?.netRevenue ?? 0)} hint="After fees" icon={Banknote} loading={wallet.loading} />
+            <StatCard
+              label="Pending withdrawals"
+              value={withdrawals.data ? fmtMoney(pendingSum) : "—"}
+              hint={
+                withdrawals.data
+                  ? `${pendingRows.length} request${pendingRows.length === 1 ? "" : "s"} awaiting review`
+                  : "Unavailable right now"
+              }
+              icon={Clock}
+              loading={withdrawals.loading}
+            />
+            {prCommissionOwed > 0 && (
+              <StatCard
+                label="PR commission owed"
+                value={fmtMoney(prCommissionOwed)}
+                hint="Settle with promoters →"
+                icon={Megaphone}
+                loading={wallet.loading}
+                to="/vendor/pr"
+              />
+            )}
+          </StatStrip>
+          {(prSales > 0 || prCommissionOwed > 0) && !wallet.loading && (
+            <p className="text-[11px] text-muted-foreground px-1">
+              PR sales (off-platform): <span className="tabular-nums text-[#C9C9A4]">{fmtMoney(prSales)}</span> — PR tickets
+              are sold hand-to-hand, outside the public checkout. Settle commission with your promoters directly.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Withdraw */}
-      <div className="glass-card rounded-xl p-6 space-y-4">
+      <div className="glass-card rounded-xl p-4 sm:p-6 space-y-4">
         <h2 className="font-semibold">Request Withdrawal</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <Label>Amount ($)</Label>
+            <Label htmlFor="withdraw-amount">Amount ($)</Label>
             <div className="flex gap-2 mt-1">
-              <Input type="number" min={0} max={availableBalance} placeholder="0.00" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} />
-              <Button variant="outline" size="sm" onClick={() => setWithdrawAmount(availableBalance.toString())}>Max</Button>
+              <Input
+                id="withdraw-amount"
+                type="number"
+                min={0}
+                max={availableBalance}
+                placeholder="0.00"
+                inputMode="decimal"
+                value={withdrawAmount}
+                onChange={(e) => setWithdrawAmount(e.target.value)}
+                className={cn("h-11 sm:h-10", amountError && "border-[#AA2C1F]/60 focus-visible:ring-[#AA2C1F]/40")}
+                aria-invalid={Boolean(amountError)}
+              />
+              <Button
+                variant="outline"
+                className="h-11 sm:h-10 shrink-0"
+                onClick={() => setWithdrawAmount(availableBalance.toString())}
+                disabled={wallet.loading}
+              >
+                Max
+              </Button>
             </div>
+            {amountError ? (
+              <p className="text-xs text-[#AA2C1F] mt-1.5">{amountError}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground mt-1.5">Up to {fmtMoney(availableBalance)}</p>
+            )}
           </div>
           <div>
             <Label>Payout Destination</Label>
             <Select value={selectedDest} onValueChange={setSelectedDest}>
-              <SelectTrigger className="mt-1"><SelectValue placeholder="Select destination" /></SelectTrigger>
+              <SelectTrigger className="mt-1 h-11 sm:h-10 w-full"><SelectValue placeholder="Select destination" /></SelectTrigger>
               <SelectContent>
-                {payoutDestinations.map(d => (
-                  <SelectItem key={d.id} value={d.type}>{d.type} — {d.details}</SelectItem>
+                {destList.length === 0 && (
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                    {destinations.data ? "No payout destinations — add one below" : "Destinations unavailable right now"}
+                  </div>
+                )}
+                {destList.map((d) => (
+                  <SelectItem key={d.id} value={d.id}>{d.type} — {d.details}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {destinations.data && destList.length === 0 && (
+              <p className="text-xs text-muted-foreground mt-1.5">Add a payout destination below first.</p>
+            )}
           </div>
-          <div><Label>Phone</Label><Input placeholder="+1 555-0100" value={phone} onChange={e => setPhone(e.target.value)} className="mt-1" /></div>
-          <div><Label>Note (optional)</Label><Input placeholder="Add a note..." value={note} onChange={e => setNote(e.target.value)} className="mt-1" /></div>
+          <div>
+            <Label htmlFor="withdraw-phone">Phone</Label>
+            <Input id="withdraw-phone" placeholder="+1 555-0100" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="mt-1 h-11 sm:h-10" />
+          </div>
+          <div>
+            <Label htmlFor="withdraw-note">Note (optional)</Label>
+            <Input id="withdraw-note" placeholder="Add a note..." value={note} onChange={(e) => setNote(e.target.value)} className="mt-1 h-11 sm:h-10" />
+          </div>
         </div>
-        <Button className="bg-primary hover:bg-primary/90" onClick={handleWithdraw}>Request Withdrawal</Button>
+        <div className="space-y-2">
+          <Button
+            className="h-11 sm:h-10 bg-primary hover:bg-primary/90 w-full sm:w-auto"
+            onClick={() => setConfirmWithdrawOpen(true)}
+            disabled={submitting || !canEdit || !formValid}
+          >
+            {submitting ? "Requesting…" : "Request Withdrawal"}
+          </Button>
+          {!canEdit ? (
+            <p className="text-xs text-muted-foreground">You need finance edit access to request withdrawals.</p>
+          ) : !formValid && !submitting ? (
+            <p className="text-xs text-muted-foreground">Enter a valid amount and choose a destination to continue.</p>
+          ) : null}
+        </div>
       </div>
 
       {/* Payout Destinations */}
-      <div className="glass-card rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between">
+      <div className="glass-card rounded-xl p-4 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-semibold">Payout Destinations</h2>
-          <Button variant="outline" size="sm"><Plus className="h-3 w-3 mr-1" /> Add Destination</Button>
+          {canEdit && (
+            <Button variant="outline" size="sm" className="h-9" onClick={() => setAddOpen(true)}>
+              <Plus className="h-3 w-3 mr-1" /> Add Destination
+            </Button>
+          )}
         </div>
-        <div className="space-y-2">
-          {payoutDestinations.map(d => (
-            <div key={d.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50">
-              <div><p className="text-sm font-medium">{d.type}</p><p className="text-xs text-muted-foreground">{d.details}</p></div>
-              <Button variant="ghost" size="sm" className="text-xs">Edit</Button>
-            </div>
-          ))}
-        </div>
+        {destinations.loading ? (
+          <SkeletonRows count={2} />
+        ) : !destinations.data ? (
+          <EmptyState
+            icon={CreditCard}
+            title="Couldn't load payout destinations"
+            hint="They may be temporarily unavailable. Try refreshing."
+            action={
+              <Button variant="outline" className="h-11 sm:h-10" onClick={() => void destinations.refresh()}>
+                Retry
+              </Button>
+            }
+          />
+        ) : destList.length === 0 ? (
+          <EmptyState
+            icon={CreditCard}
+            title="No payout destinations yet"
+            hint="Add a bank account or wallet so withdrawals know where to go."
+            action={
+              canEdit ? (
+                <Button variant="outline" className="h-11 sm:h-10" onClick={() => setAddOpen(true)}>
+                  <Plus className="h-4 w-4 mr-1.5" /> Add Destination
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <div className={cn("space-y-2 transition-opacity", destinations.refreshing && "opacity-60")}>
+            {destList.map((d) => {
+              const TypeIcon = DEST_TYPE_ICONS[d.type] ?? CreditCard;
+              return (
+                <div key={d.id} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-secondary/50 border border-[#E8E8C4]/[0.06]">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="p-2 rounded-lg bg-black/25 border border-[#F6F6D6]/[0.06] shrink-0">
+                      <TypeIcon className="h-4 w-4 text-[#E8E8C4]/90" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{d.type}</p>
+                      <p className="text-xs text-muted-foreground truncate">{d.details}</p>
+                    </div>
+                  </div>
+                  {canEdit && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-11 w-11 sm:h-8 sm:w-8 shrink-0" aria-label={`Actions for ${d.type}`}>
+                          <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-40">
+                        <DropdownMenuItem onClick={() => openEdit(d)}>
+                          <Pencil className="h-4 w-4 mr-2" /> Edit
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteDest(d)}>
+                          <Trash2 className="h-4 w-4 mr-2" /> Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Withdrawal History */}
       <div className="glass-card rounded-xl overflow-hidden">
-        <div className="p-4 border-b border-border"><h2 className="font-semibold">Withdrawal History</h2></div>
-        <Table>
-          <TableHeader>
-            <TableRow className="border-border">
-              <TableHead>ID</TableHead>
-              <TableHead>Amount</TableHead>
-              <TableHead>Destination</TableHead>
-              <TableHead className="hidden md:table-cell">Date</TableHead>
-              <TableHead>Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {withdrawals.map(w => {
-              const s = statusStyles[w.status];
-              const Icon = s.icon;
-              return (
-                <TableRow key={w.id} className="border-border">
-                  <TableCell className="font-mono text-xs">{w.id}</TableCell>
-                  <TableCell className="font-semibold">${w.amount.toLocaleString()}</TableCell>
-                  <TableCell className="text-sm">{w.destination}</TableCell>
-                  <TableCell className="hidden md:table-cell text-sm text-muted-foreground">{new Date(w.date).toLocaleDateString()}</TableCell>
-                  <TableCell><Badge variant="secondary" className={s.color}><Icon className="h-3 w-3 mr-1" />{w.status}</Badge></TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+        <div className="p-4 border-b border-border space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Withdrawal History</h2>
+            {allWithdrawals.length > 0 && (
+              <Button variant="outline" size="sm" className="h-9 shrink-0" onClick={handleExportHistory} aria-label={`Export ${filteredHistory.length} withdrawals`}>
+                <Download className="h-3.5 w-3.5 sm:mr-1.5" />
+                <span className="hidden sm:inline">Export ({filteredHistory.length})</span>
+                <span className="sm:hidden ml-1">({filteredHistory.length})</span>
+              </Button>
+            )}
+          </div>
+          {(allWithdrawals.length > 0 || historyFiltered) && (
+            <>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <SearchInput
+                  value={historySearch}
+                  onChange={setHistorySearch}
+                  placeholder="Search ID, destination, note…"
+                  className="flex-1"
+                />
+                <SortMenu value={historySort} onChange={setHistorySort} options={SORT_OPTIONS} className="w-full sm:w-auto" />
+              </div>
+              <FilterChips value={historyStatus} onChange={setHistoryStatus} options={historyChips} aria-label="Filter withdrawals by status" />
+              {historyFiltered && (
+                <p className="text-xs text-muted-foreground">
+                  Showing {filteredHistory.length} of {allWithdrawals.length} withdrawals
+                </p>
+              )}
+            </>
+          )}
+        </div>
+
+        {withdrawals.loading ? (
+          <SkeletonRows count={4} className="p-4" />
+        ) : !withdrawals.data ? (
+          <EmptyState
+            icon={History}
+            title="Couldn't load withdrawal history"
+            hint="It may be temporarily unavailable. Try refreshing."
+            action={
+              <Button variant="outline" className="h-11 sm:h-10" onClick={() => void withdrawals.refresh()}>
+                Retry
+              </Button>
+            }
+          />
+        ) : allWithdrawals.length === 0 ? (
+          <EmptyState
+            icon={History}
+            title="No withdrawals yet"
+            hint="Requested withdrawals and their statuses will show up here."
+          />
+        ) : filteredHistory.length === 0 ? (
+          <EmptyState
+            icon={History}
+            title="No withdrawals match"
+            hint="Try a different status or clear your search."
+            action={
+              <Button variant="outline" className="h-11 sm:h-10" onClick={clearHistoryFilters}>
+                Clear filters
+              </Button>
+            }
+          />
+        ) : (
+          <div className={cn("transition-opacity", withdrawals.refreshing && "opacity-60")}>
+            {/* Mobile cards */}
+            <div className="md:hidden">
+              <div className="divide-y divide-border/60">
+                {filteredHistory.map((w) => {
+                  const canCancel = canEdit && w.status === "pending";
+                  const canProcess = isRoot && ["pending", "approved"].includes(w.status);
+                  const busy = rowBusyId === w.id;
+                  return (
+                    <div key={w.id} className="p-4 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold tabular-nums">{fmtMoney(w.amount)}</p>
+                          <p className="text-xs text-muted-foreground truncate">{w.destination}</p>
+                        </div>
+                        <StatusBadge status={w.status} className="shrink-0" />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground min-w-0 truncate">
+                          <span className="font-mono">{w.id}</span> · {fmtDate(w.date)}
+                        </p>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {canCancel && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-11 text-xs"
+                              disabled={busy}
+                              onClick={() => setCancelTarget(w)}
+                            >
+                              {busy ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Ban className="h-3.5 w-3.5 mr-1" />} Cancel
+                            </Button>
+                          )}
+                          {canProcess && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-11 w-11" disabled={busy} aria-label={`Actions for ${w.id}`}>
+                                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end" className="w-44">
+                                {w.status === "pending" && (
+                                  <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "approved")}>
+                                    <AlertCircle className="h-4 w-4 mr-2" /> Approve
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "paid")}>
+                                  <CheckCircle className="h-4 w-4 mr-2" /> Mark as paid
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "rejected")}>
+                                  <XCircle className="h-4 w-4 mr-2" /> Reject
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </div>
+                      </div>
+                      {w.note ? <p className="text-xs text-muted-foreground/80 italic truncate">{w.note}</p> : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-border">
+                    <TableHead>ID</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Destination</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Status</TableHead>
+                    {canEdit && <TableHead className="w-10 text-right"></TableHead>}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredHistory.map((w) => {
+                    const canCancel = w.status === "pending";
+                    const canProcess = isRoot && ["pending", "approved"].includes(w.status);
+                    const busy = rowBusyId === w.id;
+                    return (
+                      <TableRow key={w.id} className="border-border">
+                        <TableCell className="font-mono text-xs">{w.id}</TableCell>
+                        <TableCell className="font-semibold tabular-nums">{fmtMoney(w.amount)}</TableCell>
+                        <TableCell className="text-sm">{w.destination}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground" title={w.date}>{fmtDate(w.date)}</TableCell>
+                        <TableCell><StatusBadge status={w.status} /></TableCell>
+                        {canEdit && (
+                          <TableCell className="text-right">
+                            {(canCancel || canProcess) ? (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8" disabled={busy} aria-label={`Actions for ${w.id}`}>
+                                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-44">
+                                  {canProcess && w.status === "pending" && (
+                                    <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "approved")}>
+                                      <AlertCircle className="h-4 w-4 mr-2" /> Approve
+                                    </DropdownMenuItem>
+                                  )}
+                                  {canProcess && (
+                                    <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "paid")}>
+                                      <CheckCircle className="h-4 w-4 mr-2" /> Mark as paid
+                                    </DropdownMenuItem>
+                                  )}
+                                  {canProcess && (
+                                    <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "rejected")}>
+                                      <XCircle className="h-4 w-4 mr-2" /> Reject
+                                    </DropdownMenuItem>
+                                  )}
+                                  {canCancel && (
+                                    <>
+                                      {canProcess && <DropdownMenuSeparator />}
+                                      <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setCancelTarget(w)}>
+                                        <Ban className="h-4 w-4 mr-2" /> Cancel request
+                                      </DropdownMenuItem>
+                                    </>
+                                  )}
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Confirm withdrawal request */}
+      <ResponsiveConfirm
+        open={confirmWithdrawOpen}
+        onOpenChange={(open) => { if (!submitting) setConfirmWithdrawOpen(open); }}
+        title="Request this withdrawal?"
+        description={
+          selectedDestObj
+            ? `${fmtMoney(amountNum)} to ${selectedDestObj.type} — ${selectedDestObj.details}`
+            : undefined
+        }
+        confirmLabel="Request withdrawal"
+        busyLabel="Requesting…"
+        busy={submitting}
+        onConfirm={handleWithdraw}
+      >
+        <div className="text-sm text-muted-foreground space-y-1 py-1">
+          {phone ? <p>Contact phone: {phone}</p> : null}
+          {note ? <p>Note: {note}</p> : null}
+          <p>The amount is reserved from your available balance until it's processed.</p>
+        </div>
+      </ResponsiveConfirm>
+
+      {/* Cancel withdrawal confirm */}
+      <ResponsiveConfirm
+        open={Boolean(cancelTarget)}
+        onOpenChange={(open) => { if (!open && rowBusyId !== cancelTarget?.id) setCancelTarget(null); }}
+        title="Cancel this withdrawal request?"
+        description={
+          cancelTarget
+            ? `${fmtMoney(cancelTarget.amount)} to ${cancelTarget.destination} — the reserved amount returns to your available balance.`
+            : undefined
+        }
+        confirmLabel="Cancel withdrawal"
+        busyLabel="Cancelling…"
+        cancelLabel="Keep request"
+        destructive
+        busy={Boolean(cancelTarget) && rowBusyId === cancelTarget?.id}
+        onConfirm={async () => {
+          if (!cancelTarget) return;
+          await handleWithdrawalStatus(cancelTarget, "cancelled");
+          setCancelTarget(null);
+        }}
+      />
+
+      {/* Add destination dialog */}
+      <ResponsiveModal
+        open={addOpen}
+        onOpenChange={(open) => { if (!addSaving) setAddOpen(open); }}
+        title="Add Payout Destination"
+        description="Where should we send your withdrawals?"
+        dismissible={!addSaving}
+        footer={
+          <>
+            <Button variant="outline" className="h-11 sm:h-10" onClick={() => setAddOpen(false)} disabled={addSaving}>Cancel</Button>
+            <Button className="h-11 sm:h-10 bg-primary hover:bg-primary/90" onClick={() => void handleAddDestination()} disabled={addSaving || !addDetails.trim()}>
+              {addSaving ? "Adding…" : "Add Destination"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 py-1">
+          <div>
+            <Label>Type</Label>
+            <Select value={addType} onValueChange={setAddType}>
+              <SelectTrigger className="mt-1 h-11 sm:h-10 w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {DESTINATION_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="add-dest-details">Details</Label>
+            <Input id="add-dest-details" placeholder="e.g. •••• 4567 - Chase Bank" value={addDetails} onChange={(e) => setAddDetails(e.target.value)} className="mt-1 h-11 sm:h-10" />
+            {!addDetails.trim() && <p className="text-xs text-muted-foreground mt-1.5">Enter the account or wallet details.</p>}
+          </div>
+        </div>
+      </ResponsiveModal>
+
+      {/* Edit destination dialog */}
+      <ResponsiveModal
+        open={Boolean(editDest)}
+        onOpenChange={(open) => { if (!editSaving && !open) setEditDest(null); }}
+        title="Edit Payout Destination"
+        description="Update the type or details of this destination."
+        dismissible={!editSaving}
+        footer={
+          <>
+            <Button variant="outline" className="h-11 sm:h-10" onClick={() => setEditDest(null)} disabled={editSaving}>Cancel</Button>
+            <Button className="h-11 sm:h-10 bg-primary hover:bg-primary/90" onClick={() => void handleEditDestination()} disabled={editSaving || !editDetails.trim()}>
+              {editSaving ? "Saving…" : "Save Changes"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4 py-1">
+          <div>
+            <Label>Type</Label>
+            <Select value={editType} onValueChange={setEditType}>
+              <SelectTrigger className="mt-1 h-11 sm:h-10 w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {DESTINATION_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="edit-dest-details">Details</Label>
+            <Input id="edit-dest-details" value={editDetails} onChange={(e) => setEditDetails(e.target.value)} className="mt-1 h-11 sm:h-10" />
+            {!editDetails.trim() && <p className="text-xs text-muted-foreground mt-1.5">Enter the account or wallet details.</p>}
+          </div>
+        </div>
+      </ResponsiveModal>
+
+      {/* Delete destination confirm */}
+      <ResponsiveConfirm
+        open={Boolean(deleteDest)}
+        onOpenChange={(open) => { if (!deleting && !open) setDeleteDest(null); }}
+        title="Delete this payout destination?"
+        description={`${deleteDest ? `${deleteDest.type} — ${deleteDest.details}` : ""} will be removed. This cannot be undone.`}
+        confirmLabel="Delete"
+        busyLabel="Deleting…"
+        destructive
+        busy={deleting}
+        onConfirm={handleDeleteDestination}
+      />
     </div>
   );
 }
