@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganizer } from "@/contexts/OrganizerContext";
 import { clearOrganizerSession } from "@/services/api";
+import { ORGANIZER_AUTH_PATH } from "@/config/organizerDemo";
 import {
   changeOrganizerEmail,
   changeOrganizerPassword,
@@ -635,7 +636,7 @@ export default function VendorAccount() {
       await logoutOrganizerSession().catch(() => {});
       clearOrganizerSession();
       localStorage.removeItem("organizerLogo");
-      window.location.assign("/vendor/dashboard");
+      window.location.assign(ORGANIZER_AUTH_PATH);
     } finally {
       setSigningOut(false);
     }
@@ -647,7 +648,7 @@ export default function VendorAccount() {
       await deleteOrganizerAccount({ confirmName: deleteConfirm.trim() });
       clearOrganizerSession();
       localStorage.removeItem("organizerLogo");
-      window.location.assign("/vendor/dashboard");
+      window.location.assign(ORGANIZER_AUTH_PATH);
     } catch (e) {
       toast({ title: "Could not delete account", description: e instanceof Error ? e.message : undefined, variant: "destructive" });
       setDeleteBusy(false);

@@ -39,7 +39,8 @@ async function organizerFetch<T>(path: string, init: RequestInit = {}, retried =
     },
   });
   if (res.status === 401 && !retried) {
-    // Session revoked/expired server-side — re-establish (no-login panel) and retry once.
+    // Session revoked/expired server-side — retry once only if a valid token is
+    // still present. The gated panel never auto-creates one (see ensureOrganizerSession).
     const ok = await ensureOrganizerSession(true);
     if (ok) return organizerFetch<T>(path, init, true);
   }

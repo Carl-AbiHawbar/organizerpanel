@@ -280,7 +280,9 @@ export function buildMapFromSpec(spec: MapSpec, baseName?: string): SeatMap {
   const tierId = (name?: string): string | null => {
     if (!name) return null;
     const found = tiers.find((t) => t.name.toLowerCase() === name.toLowerCase());
-    return found ? found.id : tiers[0]?.id ?? null;
+    // Unknown tier name → leave it unpriced (surfaced by the "no pricing tier" warning) rather
+    // than silently assigning the first tier's price, which would mis-price a whole section.
+    return found ? found.id : null;
   };
 
   const centerX = map.width / 2;

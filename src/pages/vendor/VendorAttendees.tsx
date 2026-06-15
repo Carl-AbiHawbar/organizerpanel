@@ -450,6 +450,7 @@ export default function VendorAttendees() {
           hint={totalAttendees > 0 ? `${Math.round((checkedIn / totalAttendees) * 100)}% of list` : undefined}
           icon={CheckCircle}
           loading={loading}
+          to={can("checkin") ? "/vendor/checkin" : undefined}
         />
         <StatCard label="Pending" value={fmtNumber(pendingCount)} icon={XCircle} loading={loading} />
       </div>

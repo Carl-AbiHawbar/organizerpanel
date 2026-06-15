@@ -1,14 +1,13 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
-import { ensureOrganizerSession } from "@/services/api";
 import "./index.css";
+import { installHideLinkStatus } from "./lib/hideLinkStatus";
 
-/**
- * No-login organizer dashboard: establish a session up-front (real backend
- * auto-login, or the demo token in demo builds). Components re-fetch when the
- * session-started event fires, so rendering does not wait for this.
- */
-void ensureOrganizerSession();
+// Hide the native hover URL preview (bottom-left link status bar).
+installHideLinkStatus();
+
+// Gated panel: no auto-login here. A session is created only when the user signs
+// in at the organizer auth page; the auth guard handles redirects.
 
 /** Stop the browser from restoring scroll after refresh/back-forward cache. */
 if ("scrollRestoration" in history) {

@@ -1,18 +1,25 @@
 import { useEffect } from "react";
-import { ensureOrganizerSession, getOrganizerToken, isSessionExpired } from "@/services/api";
+import {
+  clearOrganizerSession,
+  getOrganizerToken,
+  isSessionExpired,
+  ORGANIZER_SESSION_EXPIRED_EVENT,
+} from "@/services/api";
 
 const POLL_MS = 30_000;
 
 /**
- * No-login panel: keep the organizer session alive. If the stored session is
- * missing or expired, silently re-establish one via /auth/auto (or the demo
- * token in demo builds). There is no sign-in page to redirect to.
+ * Gated panel: there is no auto-login. This watches only for an EXPIRED session
+ * and clears it, then notifies the auth guard so the user is sent back to the
+ * sign-in page. Demo sessions never expire, so this is a no-op in demo mode.
  */
 export function OrganizerSessionSync() {
   useEffect(() => {
     const tick = () => {
-      const token = getOrganizerToken();
-      if (!token || isSessionExpired()) void ensureOrganizerSession(true);
+      if (getOrganizerToken() && isSessionExpired()) {
+        clearOrganizerSession();
+        window.dispatchEvent(new Event(ORGANIZER_SESSION_EXPIRED_EVENT));
+      }
     };
     tick();
     const id = window.setInterval(tick, POLL_MS);

@@ -1208,6 +1208,7 @@ export default function VendorAnalytics() {
                     hint={deltaHint(totals?.revenueDeltaPct ?? 0)}
                     icon={DollarSign}
                     loading={analytics.loading}
+                    to={can("finance") ? "/vendor/finance" : undefined}
                   />
                   <StatCard
                     label="Tickets Sold"
@@ -1215,6 +1216,7 @@ export default function VendorAnalytics() {
                     hint={deltaHint(totals?.ticketsDeltaPct ?? 0)}
                     icon={Ticket}
                     loading={analytics.loading}
+                    to={can("orders") ? "/vendor/orders" : undefined}
                   />
                   <StatCard
                     label="Avg Order Value"
@@ -1222,6 +1224,7 @@ export default function VendorAnalytics() {
                     hint={ordersData == null ? "Needs order data" : "Per paid order"}
                     icon={Wallet}
                     loading={analytics.loading}
+                    to={can("orders") ? "/vendor/orders" : undefined}
                   />
                   <StatCard
                     label="Paid Orders"
@@ -1229,6 +1232,7 @@ export default function VendorAnalytics() {
                     hint={ordersData == null ? "Needs order data" : "Confirmed in range"}
                     icon={Receipt}
                     loading={analytics.loading}
+                    to={can("orders") ? "/vendor/orders" : undefined}
                   />
                 </StatStrip>
 
@@ -1537,6 +1541,7 @@ export default function VendorAnalytics() {
                   hint={deltaHint(totals?.attendeesDeltaPct ?? 0)}
                   icon={Users}
                   loading={analytics.loading}
+                  to={can("attendees") ? "/vendor/attendees" : undefined}
                 />
                 <StatCard
                   label="Total Events"
@@ -1548,6 +1553,7 @@ export default function VendorAnalytics() {
                   }
                   icon={Calendar}
                   loading={analytics.loading}
+                  to={can("events") ? "/vendor/events" : undefined}
                 />
                 <StatCard
                   label="Checked In"
@@ -1559,6 +1565,7 @@ export default function VendorAnalytics() {
                   }
                   icon={UserCheck}
                   loading={analytics.loading}
+                  to={can("checkin") ? "/vendor/checkin" : undefined}
                 />
                 <StatCard
                   label="Repeat Attendees"
@@ -1566,6 +1573,7 @@ export default function VendorAnalytics() {
                   hint="Across all events"
                   icon={Repeat}
                   loading={analytics.loading}
+                  to={can("attendees") ? "/vendor/attendees" : undefined}
                 />
               </StatStrip>
             )}

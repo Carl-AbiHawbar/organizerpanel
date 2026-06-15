@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigationType } from "react-router-dom";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { OrganizerSessionSync } from "@/components/OrganizerSessionSync";
+import { RequireOrganizerAuth } from "@/components/RequireOrganizerAuth";
+import OrganizerAuth from "@/pages/OrganizerAuth";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 
 // Organizer dashboard portal — the only thing this app serves.
@@ -78,10 +80,21 @@ const App = () => (
                 neutral (no organizer chrome/copy) since it also covers <Navigate>. */}
             <Suspense fallback={<div className="min-h-screen vendor-organizer-console" />}>
               <Routes>
-                {/* Land straight on the organizer dashboard — no login. */}
+                {/* Public sign-in page (gates everything below). */}
+                <Route path="/organizer/auth" element={<OrganizerAuth />} />
+                <Route path="/vendor/auth" element={<Navigate to="/organizer/auth" replace />} />
+
+                {/* Authenticated landing → control room. */}
                 <Route path="/" element={<Navigate to="/vendor/dashboard" replace />} />
 
-                <Route path="/vendor/*" element={<VendorLayout />}>
+                <Route
+                  path="/vendor/*"
+                  element={
+                    <RequireOrganizerAuth>
+                      <VendorLayout />
+                    </RequireOrganizerAuth>
+                  }
+                >
                   <Route index element={<VendorDashboardContent />} />
                   <Route path="dashboard" element={<VendorDashboardContent />} />
                   <Route path="events" element={<VendorEvents />} />

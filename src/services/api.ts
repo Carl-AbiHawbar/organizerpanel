@@ -1,9 +1,7 @@
 import { API_BASE_URL } from '@/config/api';
 import {
-  isOrganizerDemoMode,
   isOrganizerDemoSessionToken,
   isOrganizerDemoSessionActive,
-  ORGANIZER_DEMO_SESSION_TOKEN,
 } from '@/config/organizerDemo';
 
 const DEMO_SESSION_EXPIRES_AT = '2099-12-31T23:59:59.000Z';
@@ -136,44 +134,21 @@ export function establishOrganizerSession(response: AuthResponse): void {
   window.dispatchEvent(new Event(ORGANIZER_SESSION_STARTED_EVENT));
 }
 
-/* ---------------- No-login auto session ---------------- */
-
-let inflightAuto: Promise<boolean> | null = null;
+/* ---------------- Session presence (gated panel) ---------------- */
 
 /**
- * No-login panel: make sure a usable organizer session exists.
- * - Demo mode (VITE_USE_ORGANIZER_API unset): seeds the demo token.
- * - Real mode: POST /auth/auto issues a session for the default root organizer.
- * Returns true when a session is available.
+ * Gated panel: a session only exists after the user signs in at the organizer
+ * auth page. This intentionally NO LONGER auto-creates a session (no `/auth/auto`,
+ * no silent demo seeding) — issuing a session is the login page's job.
+ *
+ * Kept async + `force` arg so existing callers (e.g. `organizerFetch`) need no
+ * change. Resolves true only when a usable, unexpired token is already present.
  */
-export function ensureOrganizerSession(force = false): Promise<boolean> {
-  if (isOrganizerDemoMode()) {
-    if (!getOrganizerToken()) setOrganizerToken(ORGANIZER_DEMO_SESSION_TOKEN);
-    return Promise.resolve(true);
-  }
-  if (!force) {
-    const token = getOrganizerToken();
-    if (token && !isOrganizerDemoSessionToken(token) && !isSessionExpired()) {
-      return Promise.resolve(true);
-    }
-  }
-  if (!inflightAuto) {
-    inflightAuto = (async () => {
-      try {
-        const stale = getOrganizerToken();
-        if (stale && isOrganizerDemoSessionToken(stale)) clearOrganizerSession();
-        const resp = await apiRequest<AuthResponse>('/auth/auto', { method: 'POST' });
-        establishOrganizerSession(resp);
-        return true;
-      } catch (e) {
-        console.error('Organizer auto-login failed:', e);
-        return false;
-      } finally {
-        inflightAuto = null;
-      }
-    })();
-  }
-  return inflightAuto;
+export function ensureOrganizerSession(_force = false): Promise<boolean> {
+  const token = getOrganizerToken();
+  if (!token) return Promise.resolve(false);
+  if (isOrganizerDemoSessionToken(token)) return Promise.resolve(true);
+  return Promise.resolve(!isSessionExpired());
 }
 
 /* ---------------- Credential auth (kept for completeness) ---------------- */

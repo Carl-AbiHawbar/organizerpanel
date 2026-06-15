@@ -853,12 +853,14 @@ export default function VendorPR() {
           hint={totals.allocated > 0 ? `${Math.round((totals.sold / totals.allocated) * 100)}% of allocated` : undefined}
           icon={TrendingUp}
           loading={allocationsState.loading}
+          to={can("orders") ? "/vendor/orders" : undefined}
         />
         <StatCard
           label="PR sales value"
           value={fmtMoney(totals.soldValue)}
           icon={BadgeDollarSign}
           loading={allocationsState.loading}
+          to={can("finance") ? "/vendor/finance" : undefined}
         />
         <StatCard
           label="Commission owed"
@@ -866,6 +868,7 @@ export default function VendorPR() {
           hint="Across all allocations"
           icon={Wallet}
           loading={allocationsState.loading}
+          to={can("finance") ? "/vendor/finance" : undefined}
         />
       </StatStrip>
       )}

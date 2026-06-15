@@ -515,9 +515,19 @@ export function resizeElement(
       const pad = start.seatRadius + 6;
       const aisleN = start.aisles?.length ?? 0; // each walkway widens the box by one seat
       const curveExtra = Math.abs(start.curve || 0); // a bow (either direction) deepens the box vertically
-      const cols = Math.max(1, Math.min(120, Math.round((nw - 2 * pad) / start.seatSpacing) - aisleN + 1));
-      const rows = Math.max(1, Math.min(100, Math.round((nh - 2 * pad - curveExtra) / start.rowSpacing) + 1));
-      return { ...start, rows, cols }; // origin-anchored (top-left stays)
+      const ss = Math.max(1, start.seatSpacing); // guard ÷0 from a hand-cleared / legacy spacing
+      const rs = Math.max(1, start.rowSpacing);
+      const cols = Math.max(1, Math.min(120, Math.round((nw - 2 * pad) / ss) - aisleN + 1));
+      const rows = Math.max(1, Math.min(100, Math.round((nh - 2 * pad - curveExtra) / rs) + 1));
+      const next = { ...start, rows, cols };
+      // Re-anchor so the point opposite the grabbed handle stays put in world — same as the
+      // shape branches above. Without this every handle would grow the block from its origin
+      // (top-left), so dragging the top/left edge would extend the block the wrong direction.
+      const nb = localBounds(next);
+      const fixed = worldOf(b.x + (1 - hx) * b.w, b.y + (1 - hy) * b.h);
+      const flx = nb.x + (1 - hx) * nb.w;
+      const fly = nb.y + (1 - hy) * nb.h;
+      return { ...next, x: fixed.x - (flx * cos - fly * sin), y: fixed.y - (flx * sin + fly * cos) };
     }
   }
 }

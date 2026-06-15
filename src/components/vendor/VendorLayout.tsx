@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate, Outlet } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ensureOrganizerSession, getOrganizerToken, clearOrganizerSession } from "@/services/api";
+import { getOrganizerToken, clearOrganizerSession } from "@/services/api";
 import { logoutOrganizerSession } from "@/services/organizerApi";
 import {
   OrganizerProvider,
@@ -19,7 +19,7 @@ import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import { prefetchByModule } from "@/routes/vendorLazyRoutes";
 import { ORG_DISPLAY, ORG_EMBLEM } from "@/lib/organizerBrand";
-import { isOrganizerDemoMode } from "@/config/organizerDemo";
+import { isOrganizerDemoMode, ORGANIZER_AUTH_PATH } from "@/config/organizerDemo";
 import AssistantWidget from "@/components/vendor/AssistantWidget";
 import {
   LayoutDashboard,
@@ -173,10 +173,8 @@ function VendorLayoutInner() {
     .filter(Boolean) as typeof sidebarLinks;
   const canCreate = can("events", "edit");
 
-  // No-login panel: make sure a session exists (OrganizerSessionSync keeps it fresh).
-  useEffect(() => {
-    void ensureOrganizerSession();
-  }, []);
+  // Gated panel: the auth guard guarantees a session before this layout renders,
+  // so there is nothing to establish here.
 
   useEffect(() => {
     setMoreOpen(false);
@@ -496,8 +494,8 @@ function VendorLayoutInner() {
     }
     clearOrganizerSession();
     localStorage.removeItem("organizerLogo");
-    // Hard navigation wipes in-memory state; the panel bootstraps a fresh session on load.
-    window.location.assign("/");
+    // Hard navigation wipes in-memory state; the auth guard then shows the login page.
+    window.location.assign(ORGANIZER_AUTH_PATH);
   };
 
   const sidebarContent = () => (

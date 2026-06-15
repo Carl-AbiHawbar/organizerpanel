@@ -375,6 +375,7 @@ export default function VendorOrders() {
             hint="Confirmed orders only"
             icon={Ticket}
             loading={ordersLoading}
+            to={can("attendees") ? "/vendor/attendees" : undefined}
           />
           <StatCard
             label="Revenue"
@@ -382,6 +383,7 @@ export default function VendorOrders() {
             hint="Confirmed orders only — excludes pending & refunds"
             icon={Banknote}
             loading={ordersLoading}
+            to={can("finance") ? "/vendor/finance" : undefined}
           />
           <StatCard
             label="Refunded"
@@ -389,6 +391,7 @@ export default function VendorOrders() {
             hint={`${fmtNumber(refundedScoped.length)} refunded order${refundedScoped.length === 1 ? "" : "s"}`}
             icon={RotateCcw}
             loading={ordersLoading}
+            to={can("orders") ? "/vendor/refunds" : undefined}
           />
         </StatStrip>
       </div>
