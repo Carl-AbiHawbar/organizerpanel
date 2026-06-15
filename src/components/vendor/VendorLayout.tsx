@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense, type CSSProperties } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Link, useLocation, useNavigate, Outlet } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -121,6 +121,20 @@ function VendorLayoutInner() {
   // True from finger-lift until the next touch: makes both glows melt away with a
   // long, smooth fade on release (vs the snappy off used mid-scroll).
   const [releasing, setReleasing] = useState(false);
+  // Bottom-bar tap feedback: a quick bright flash that settles to dim then fades,
+  // fired on every nav-bar press — even when the tab is the page already open (so
+  // no route change / pagePulse happens). Overrides the scroll-driven glow.
+  const [navTap, setNavTap] = useState<"in" | "out" | null>(null);
+  const navTapTimers = useRef<number[]>([]);
+  const flashNav = () => {
+    navTapTimers.current.forEach((id) => window.clearTimeout(id));
+    setNavTap("in");
+    navTapTimers.current = [
+      window.setTimeout(() => setNavTap("out"), 130),
+      window.setTimeout(() => setNavTap(null), 960),
+    ];
+  };
+  useEffect(() => () => navTapTimers.current.forEach((id) => window.clearTimeout(id)), []);
   const isMobile = useIsMobile();
   // The bespoke "More" sheet bypasses Radix/vaul — lock the page behind it so it
   // can't scroll or fling-bleed while the sheet is open.
@@ -431,13 +445,17 @@ function VendorLayoutInner() {
       ? "opacity-100 duration-200"
       : pagePulse === "out"
         ? "opacity-0 duration-500"
-        : navGlow === "full"
-          ? "opacity-100 duration-100"
-          : navGlow === "dim"
-            ? "opacity-50 duration-150"
-            : releasing
-              ? "opacity-0 duration-700"
-              : "opacity-0 duration-200";
+        : navTap === "in"
+          ? "opacity-100 duration-150"
+          : navTap === "out"
+            ? "opacity-0 duration-[820ms]"
+            : navGlow === "full"
+              ? "opacity-100 duration-100"
+              : navGlow === "dim"
+                ? "opacity-50 duration-150"
+                : releasing
+                  ? "opacity-0 duration-700"
+                  : "opacity-0 duration-200";
   // Top glow eases in very faint while dragging up, dims further when the finger
   // holds still, then melts away slowly on lift/reverse.
   const headerGlowClass =
@@ -799,9 +817,27 @@ function VendorLayoutInner() {
           </DropdownMenu>
         </div>
 
-        <DropdownMenu open={accountMenuOpen} onOpenChange={setAccountMenuOpen}>
+        {/* Mobile: tapping the avatar opens a full-screen account overlay (see
+            AccountMenuOverlay, rendered as a sibling of the bottom nav below).
+            Desktop keeps the inline Radix dropdown untouched. */}
+        <button
+          type="button"
+          onClick={() => setAccountMenuOpen(true)}
+          aria-label={t("layout.accountSettings")}
+          className="md:hidden flex h-10 w-10 items-center justify-center rounded-xl text-[#E8E8C4] transition-colors hover:bg-[#F6F6D6]/5 hover:text-[#F6F6D6]"
+        >
+          {organizerLogo ? (
+            <img src={organizerLogo} alt="" className="h-8 w-8 rounded-full object-cover shadow-md" />
+          ) : (
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#F6F6D6] to-[#DCDCB0] text-xs font-semibold text-[#13130D] shadow-md">
+              {organizerName.charAt(0).toUpperCase()}
+            </div>
+          )}
+        </button>
+
+        <DropdownMenu open={accountMenuOpen && !isMobile} onOpenChange={setAccountMenuOpen}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="gap-2 h-10 px-2 sm:px-3 text-[#E8E8C4] hover:text-[#F6F6D6] hover:bg-[#F6F6D6]/5 rounded-xl">
+            <Button variant="ghost" className="hidden md:flex gap-2 h-10 px-2 sm:px-3 text-[#E8E8C4] hover:text-[#F6F6D6] hover:bg-[#F6F6D6]/5 rounded-xl">
               {organizerLogo ? (
                 <img src={organizerLogo} alt="" className="w-8 h-8 rounded-full object-cover shadow-md" />
               ) : (
@@ -953,7 +989,7 @@ function VendorLayoutInner() {
           {/* Slots: with create permission → 2 tabs + ➕ + 1 tab + More; otherwise up to 4 tabs + More.
               Column count matches the rendered items so restricted users don't get a lopsided bar. */}
           {(canCreate ? mobileTabs.slice(0, 2) : mobileTabs.slice(0, 4)).map((tab) => (
-            <MobileTab key={tab.href} tab={tab} active={isActive(tab.href)} />
+            <MobileTab key={tab.href} tab={tab} active={isActive(tab.href)} onTap={flashNav} />
           ))}
 
           {canCreate && (
@@ -961,6 +997,7 @@ function VendorLayoutInner() {
               to="/vendor/events/create"
               className="flex flex-col items-center justify-center"
               onPointerEnter={() => prefetchByModule.events?.()}
+              onPointerDown={flashNav}
               aria-label={t("layout.createEvent")}
             >
               <span className="relative -mt-5 flex h-12 w-12 items-center justify-center">
@@ -984,11 +1021,12 @@ function VendorLayoutInner() {
           )}
 
           {canCreate && mobileTabs[2] && (
-            <MobileTab tab={mobileTabs[2]} active={isActive(mobileTabs[2].href)} />
+            <MobileTab tab={mobileTabs[2]} active={isActive(mobileTabs[2].href)} onTap={flashNav} />
           )}
 
           <button
             type="button"
+            onPointerDown={flashNav}
             onClick={() => setMoreOpen(true)}
             className={cn(
               "flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors",
@@ -1001,6 +1039,21 @@ function VendorLayoutInner() {
           </button>
         </div>
       </nav>
+
+      {/* ── Mobile-only full-screen account overlay (opened by header avatar) ── */}
+      {isMobile && (
+        <AccountMenuOverlay
+          isOpen={accountMenuOpen}
+          onClose={() => setAccountMenuOpen(false)}
+          organizerName={organizerName}
+          organizerEmail={organizerEmail}
+          organizerLogo={organizerLogo}
+          isRoot={Boolean(me?.user.isRoot)}
+          publicProfileUrl={publicProfileUrl}
+          canViewSettings={can("settings", "view")}
+          onSignOut={() => void handleSignOut()}
+        />
+      )}
 
       {/* ── "More" sheet: every module as a big tappable tile ─────────────── */}
       {moreOpen && (
@@ -1138,12 +1191,230 @@ function VendorLayoutInner() {
   );
 }
 
-function MobileTab({ tab, active }: { tab: (typeof sidebarLinks)[number]; active: boolean }) {
+// Mobile-only account menu: a full-screen overlay that mounts at opacity 0 and
+// fades/slides in on the next frame (see `visible`). Two stacked fixed layers — a
+// blurred see-through backdrop button + a pointer-events-none content layer whose
+// interactive bits opt back in individually. Mirrors the desktop avatar dropdown's
+// actions (account, panel settings, public profile, language, sign out).
+function AccountMenuOverlay({
+  isOpen,
+  onClose,
+  organizerName,
+  organizerEmail,
+  organizerLogo,
+  isRoot,
+  publicProfileUrl,
+  canViewSettings,
+  onSignOut,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  organizerName: string;
+  organizerEmail: string;
+  organizerLogo?: string | null;
+  isRoot: boolean;
+  publicProfileUrl?: string;
+  canViewSettings: boolean;
+  onSignOut: () => void;
+}) {
+  const { t, language, setLanguage } = useLanguage();
+  const navigate = useNavigate();
+  const [visible, setVisible] = useState(false);
+
+  // Mount at opacity 0, flip `visible` on the next frame so the CSS transition runs.
+  useEffect(() => {
+    if (!isOpen) {
+      setVisible(false);
+      return;
+    }
+    const id = requestAnimationFrame(() => setVisible(true));
+    return () => cancelAnimationFrame(id);
+  }, [isOpen]);
+
+  // Dismiss on any page scroll (matches the panel's other transient sheets).
+  useEffect(() => {
+    if (!isOpen) return;
+    const onScroll = () => onClose();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  const go = (path: string) => {
+    onClose();
+    navigate(path);
+  };
+
+  const rows: { key: string; icon: LucideIcon; label: string; onClick: () => void }[] = [
+    { key: "account", icon: User, label: t("layout.accountSettings"), onClick: () => go("/vendor/account") },
+  ];
+  if (canViewSettings) {
+    rows.push({ key: "settings", icon: Settings, label: t("layout.panelSettings"), onClick: () => go("/vendor/settings") });
+  }
+  if (publicProfileUrl) {
+    rows.push({
+      key: "public",
+      icon: ExternalLink,
+      label: t("layout.viewPublicProfile"),
+      onClick: () => {
+        onClose();
+        window.open(publicProfileUrl, "_blank", "noopener,noreferrer");
+      },
+    });
+  }
+
+  // Per-item staggered fade — each row waits a touch longer than the last.
+  const itemStyle = (i: number): CSSProperties => ({
+    opacity: visible ? 1 : 0,
+    transitionProperty: "opacity",
+    transitionDuration: "0.45s",
+    transitionTimingFunction: "ease-out",
+    transitionDelay: `${i * 60}ms`,
+  });
+
+  return (
+    <div className="md:hidden fixed inset-0 z-[200]">
+      {/* Backdrop: a full-size button that closes the menu. Heavy blur + saturate +
+          low dark tint keeps the page visible but frosted behind the menu. */}
+      <button
+        type="button"
+        className={cn(
+          "absolute inset-0 h-full w-full cursor-default border-0 p-0 bg-black/40 backdrop-blur-2xl backdrop-saturate-150 transition-opacity duration-300 ease-out",
+          visible ? "opacity-100" : "opacity-0"
+        )}
+        onClick={onClose}
+        aria-label={t("layout.close")}
+      />
+      <div className="absolute inset-0 flex flex-col pointer-events-none overflow-hidden">
+        {/* Header strip — logo + close, slides/fades in with the content. */}
+        <div
+          className={cn(
+            "flex h-[3.75rem] items-center justify-between border-b border-[#E8E8C4]/10 bg-[#050503]/40 px-3 backdrop-blur-md transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none",
+            visible ? "translate-y-0 opacity-100" : "-translate-y-5 opacity-0"
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img
+              src={ORG_EMBLEM}
+              alt=""
+              className="h-10 w-10 flex-shrink-0 object-contain drop-shadow-[3px_4px_9px_rgba(170,44,31,0.55)]"
+            />
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-[0.2em] text-[#C9C9A4]/70 leading-none">
+                {t("layout.organizerEyebrow")}
+              </p>
+              <p className="truncate text-sm font-semibold text-[#F6F6D6]" style={{ fontFamily: ORG_DISPLAY }}>
+                {t("layout.controlRoom")}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("layout.close")}
+            className="pointer-events-auto flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl text-[#C9C9A4] transition-colors hover:bg-[#F6F6D6]/5 hover:text-[#F6F6D6]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Centered, staggered menu. */}
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 pb-[calc(4.5rem+env(safe-area-inset-bottom))]">
+          <div className="pointer-events-auto mb-2 flex flex-col items-center text-center" style={itemStyle(0)}>
+            {organizerLogo ? (
+              <img
+                src={organizerLogo}
+                alt=""
+                className="mb-3 h-16 w-16 rounded-full object-cover shadow-[0_0_0_1px_rgba(170,44,31,0.5),0_8px_24px_rgba(0,0,0,0.65)]"
+              />
+            ) : (
+              <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-[#F6F6D6] to-[#DCDCB0] text-xl font-semibold text-[#13130D] shadow-[0_0_0_1px_rgba(170,44,31,0.5),0_8px_24px_rgba(0,0,0,0.65)]">
+                {organizerName.charAt(0).toUpperCase()}
+              </div>
+            )}
+            <p className="text-base font-semibold text-[#F6F6D6]">{organizerName}</p>
+            {organizerEmail && <p className="mt-0.5 max-w-[16rem] truncate text-xs text-[#9C9C78]">{organizerEmail}</p>}
+            {isRoot && (
+              <span className="mt-2 inline-block rounded-full bg-[#F6F6D6]/30 px-2 py-0.5 text-[10px] uppercase tracking-wider text-[#F6F6D6]">
+                {t("layout.rootAccount")}
+              </span>
+            )}
+          </div>
+
+          {rows.map((row, i) => (
+            <button
+              key={row.key}
+              type="button"
+              onClick={row.onClick}
+              style={itemStyle(i + 1)}
+              className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl border border-[#E8E8C4]/10 bg-black/30 px-4 py-3.5 text-sm font-light tracking-wide text-[#C9C9A4] transition-colors active:bg-[#F6F6D6]/5"
+            >
+              <row.icon className="h-4 w-4 flex-shrink-0 text-[#DCDCB0]" />
+              <span className="flex-1 text-left">{row.label}</span>
+            </button>
+          ))}
+
+          <div
+            className="pointer-events-auto w-full max-w-sm rounded-2xl border border-[#E8E8C4]/10 bg-black/30 px-4 py-3"
+            style={itemStyle(rows.length + 1)}
+          >
+            <p className="mb-2 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#9C9C78]">
+              <Globe className="h-3.5 w-3.5" /> {t("layout.language")}
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {PANEL_LANGUAGES.map((l) => (
+                <button
+                  key={l.value}
+                  type="button"
+                  onClick={() => setLanguage(l.value)}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-xs font-medium transition-colors",
+                    language === l.value
+                      ? "border-[#AA2C1F]/45 bg-[#3A0D0A]/50 text-[#E5D4CC]"
+                      : "border-[#E8E8C4]/10 bg-black/20 text-[#C9C9A4] active:bg-[#F6F6D6]/5"
+                  )}
+                >
+                  {language === l.value && <Check className="h-3 w-3 flex-shrink-0" />}
+                  {l.short}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onSignOut();
+            }}
+            style={itemStyle(rows.length + 2)}
+            className="pointer-events-auto mt-1 flex w-full max-w-sm items-center justify-center gap-2 rounded-2xl border border-[#AA2C1F]/35 bg-[#3A0D0A]/30 px-4 py-3.5 text-sm font-medium text-[#E5D4CC] transition-colors active:bg-[#AA2C1F]/20"
+          >
+            <LogOut className="h-4 w-4 flex-shrink-0" />
+            {t("layout.signOut")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MobileTab({
+  tab,
+  active,
+  onTap,
+}: {
+  tab: (typeof sidebarLinks)[number];
+  active: boolean;
+  onTap?: () => void;
+}) {
   const { t } = useLanguage();
   return (
     <Link
       to={tab.href}
       onPointerEnter={() => prefetchByModule[tab.module]?.()}
+      onPointerDown={onTap}
       className={cn(
         "flex flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors",
         active ? "text-[#E5D4CC]" : "text-[#9C9C78] active:text-[#E8E8C4]"
