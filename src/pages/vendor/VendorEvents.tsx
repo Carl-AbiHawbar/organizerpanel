@@ -9,6 +9,9 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  LongPressMenu, RowActionsButton, groupActions, type RowAction,
+} from "@/components/vendor/RowActions";
+import {
   Archive,
   ArchiveRestore,
   Banknote,
@@ -25,7 +28,6 @@ import {
   ListChecks,
   Loader2,
   MapPin,
-  MoreHorizontal,
   Pencil,
   Plus,
   ScanLine,
@@ -61,8 +63,9 @@ import {
   StatusBadge,
 } from "@/components/vendor/VendorKit";
 import { ResponsiveConfirm } from "@/components/vendor/ResponsiveModal";
+import { VenueManagerDialog } from "@/components/vendor/VenueManager";
 import { useOrganizerData } from "@/hooks/useOrganizerData";
-import { downloadCsv } from "@/lib/csv";
+import { downloadXlsx } from "@/lib/xlsx";
 import { fmtDate, fmtMoney, fmtNumber, fmtTimeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -71,6 +74,7 @@ type EventRow = OrganizerEventRow;
 const modeLabels: Record<string, string> = {
   normal: "Normal",
   "seat-map": "Seat Map",
+  both: "Normal + Seat Map",
   pass: "Pass Mode",
 };
 
@@ -130,6 +134,7 @@ export default function VendorEvents() {
   const [bulkBusy, setBulkBusy] = useState(false);
   /** Per-row in-flight flags — the row's kebab shows a spinner, nothing global reloads. */
   const [rowBusy, setRowBusy] = useState<Record<string, boolean>>({});
+  const [venuesOpen, setVenuesOpen] = useState(false);
 
   const { data, loading, refreshing, error, refresh, lastUpdated } = useOrganizerData(async () => {
     const rows = await fetchOrganizerEvents();
@@ -275,6 +280,7 @@ export default function VendorEvents() {
   const canArchiveSel = selectedEvents.some((e) => e.status !== "archived");
 
   const allSelected = sorted.length > 0 && sorted.every((e) => selectedIds.includes(e.id));
+  const canEdit = can("events", "edit");
 
   const toggleAll = () => {
     if (allSelected) setSelectedIds([]);
@@ -310,16 +316,37 @@ export default function VendorEvents() {
     return null;
   };
 
+  // The bulk endpoint applies submit/unpublish/archive to EVERY id it receives,
+  // so a mixed selection must be scoped client-side — e.g. bulk Publish must not
+  // knock a selected live event back to pending.
+  const eligibleIds = (label: string): string[] => {
+    switch (label) {
+      case "Publish":
+        return selectedEvents.filter((e) => ["draft", "rejected", "unpublished"].includes(e.status)).map((e) => e.id);
+      case "Unpublish":
+        return selectedEvents.filter((e) => e.status === "live").map((e) => e.id);
+      case "Archive":
+        return selectedEvents.filter((e) => e.status !== "archived").map((e) => e.id);
+      case "Delete":
+        // Non-root organizers can't delete events with sold tickets — pre-filter them so
+        // the confirm count matches what will actually be deleted (server still validates).
+        return isRoot ? selectedIds : selectedEvents.filter((e) => e.ticketsSold === 0).map((e) => e.id);
+      default:
+        return selectedIds;
+    }
+  };
+
   const handleBulkAction = async (label: string) => {
     const action = mapAction(label);
-    if (!action || selectedIds.length === 0) return;
+    const ids = eligibleIds(label);
+    if (!action || ids.length === 0) return;
     if (!can("events", "edit")) {
       toast({ title: "You need edit access on Events.", variant: "destructive" });
       return;
     }
     setBulkBusy(true);
     try {
-      const { results } = await organizerEventsBulk(selectedIds, action);
+      const { results } = await organizerEventsBulk(ids, action);
       const failures = results.filter((r) => r.error);
       if (failures.length) {
         const titleById = new Map(events.map((e) => [e.id, e.title] as const));
@@ -342,7 +369,8 @@ export default function VendorEvents() {
       }
       const firstNew = results.find((r) => r.newId)?.newId;
       if (firstNew && (action === "duplicate" || action === "linked_edition")) {
-        navigate(`/vendor/events/create?edit=${encodeURIComponent(firstNew)}`);
+        const edition = action === "linked_edition" ? "&newEdition=1" : "";
+        navigate(`/vendor/events/create?edit=${encodeURIComponent(firstNew)}${edition}`);
       }
       await refresh();
     } catch (e) {
@@ -371,7 +399,10 @@ export default function VendorEvents() {
       } else {
         toast({ title: doneTitle, description: event.title });
         const newId = results.find((r) => r.newId)?.newId;
-        if (newId) navigate(`/vendor/events/create?edit=${encodeURIComponent(newId)}`);
+        if (newId) {
+          const edition = action === "linked_edition" ? "&newEdition=1" : "";
+          navigate(`/vendor/events/create?edit=${encodeURIComponent(newId)}${edition}`);
+        }
       }
       await refresh();
     } catch (e) {
@@ -454,108 +485,106 @@ export default function VendorEvents() {
         e.publicUrl || "",
       ]),
     ];
-    downloadCsv(`events-${new Date().toISOString().slice(0, 10)}`, rows);
+    downloadXlsx(`events-${new Date().toISOString().slice(0, 10)}`, rows, "Events");
     toast({ title: `Exported ${sorted.length} event${sorted.length === 1 ? "" : "s"}` });
   };
 
   const hasDeepLinks = can("orders") || can("attendees") || can("checkin");
 
-  const rowMenu = (event: EventRow) => {
-    const busy = Boolean(rowBusy[event.id]);
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-11 w-11 md:h-8 md:w-8"
-            disabled={busy}
-            aria-label={busy ? `Working on ${event.title}` : `Actions for ${event.title}`}
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onClick={() => openRow(event.id)}>
-            <Eye className="h-4 w-4 mr-2" /> Open
-          </DropdownMenuItem>
-          {can("events", "edit") && (
-            <DropdownMenuItem onClick={() => navigate(`/vendor/events/create?edit=${encodeURIComponent(event.id)}`)}>
-              <Pencil className="h-4 w-4 mr-2" /> Edit
-            </DropdownMenuItem>
-          )}
-          {event.publicUrl && (
-            <DropdownMenuItem onClick={() => window.open(event.publicUrl, "_blank", "noopener,noreferrer")}>
-              <ExternalLink className="h-4 w-4 mr-2" /> View public page
-            </DropdownMenuItem>
-          )}
-          {event.status === "live" && event.publicUrl && (
-            <DropdownMenuItem onClick={() => void copyPublicLink(event)}>
-              <ClipboardCopy className="h-4 w-4 mr-2" /> Copy public link
-            </DropdownMenuItem>
-          )}
-          {hasDeepLinks && (
-            <>
-              <DropdownMenuSeparator />
-              {can("orders") && (
-                <DropdownMenuItem onClick={() => navigate(`/vendor/orders?eventId=${encodeURIComponent(event.id)}`)}>
-                  <ShoppingCart className="h-4 w-4 mr-2" /> Orders
-                </DropdownMenuItem>
-              )}
-              {can("attendees") && (
-                <DropdownMenuItem onClick={() => navigate(`/vendor/attendees?eventId=${encodeURIComponent(event.id)}`)}>
-                  <Users className="h-4 w-4 mr-2" /> Attendees
-                </DropdownMenuItem>
-              )}
-              {can("checkin") && (
-                <DropdownMenuItem onClick={() => navigate(`/vendor/checkin?eventId=${encodeURIComponent(event.id)}`)}>
-                  <ScanLine className="h-4 w-4 mr-2" /> Check-in
-                </DropdownMenuItem>
-              )}
-            </>
-          )}
-          {can("events", "edit") && (
-            <>
-              <DropdownMenuSeparator />
-              {["draft", "rejected", "unpublished"].includes(event.status) && (
-                <DropdownMenuItem onClick={() => void runRowAction(event, "submit", "Submitted for approval")}>
-                  <Upload className="h-4 w-4 mr-2" /> Submit for approval
-                </DropdownMenuItem>
-              )}
-              {event.status === "live" && (
-                <DropdownMenuItem onClick={() => void runRowAction(event, "unpublish", "Event unpublished")}>
-                  <XIcon className="h-4 w-4 mr-2" /> Unpublish
-                </DropdownMenuItem>
-              )}
-              {event.status === "archived" && (
-                <DropdownMenuItem onClick={() => void unarchiveEvent(event)}>
-                  <ArchiveRestore className="h-4 w-4 mr-2" /> Unarchive
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => void runRowAction(event, "duplicate", "Event duplicated")}>
-                <Copy className="h-4 w-4 mr-2" /> Duplicate
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => void runRowAction(event, "linked_edition", "Linked edition created")}>
-                <Link2 className="h-4 w-4 mr-2" /> Create linked edition
-              </DropdownMenuItem>
-              {event.status !== "archived" && (
-                <DropdownMenuItem onClick={() => void runRowAction(event, "archive", "Event archived")}>
-                  <Archive className="h-4 w-4 mr-2" /> Archive
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="text-destructive focus:text-destructive"
-                onClick={() => setDeleteTarget(event)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" /> Delete
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  };
+  // Single source of truth for a row's actions — feeds both the ⋮ button and the
+  // press-and-hold finger menu so they never drift.
+  const eventActions = (event: EventRow): RowAction[] =>
+    groupActions([
+      [
+        { key: "open", label: "Open", icon: Eye, onSelect: () => openRow(event.id) },
+        can("events", "edit") && {
+          key: "edit",
+          label: "Edit",
+          icon: Pencil,
+          onSelect: () => navigate(`/vendor/events/create?edit=${encodeURIComponent(event.id)}`),
+        },
+        event.publicUrl && {
+          key: "public",
+          label: "View public page",
+          icon: ExternalLink,
+          onSelect: () => window.open(event.publicUrl, "_blank", "noopener,noreferrer"),
+        },
+        event.status === "live" && event.publicUrl && {
+          key: "copy",
+          label: "Copy public link",
+          icon: ClipboardCopy,
+          onSelect: () => void copyPublicLink(event),
+        },
+      ],
+      hasDeepLinks
+        ? [
+            can("orders") && {
+              key: "orders",
+              label: "Orders",
+              icon: ShoppingCart,
+              onSelect: () => navigate(`/vendor/orders?eventId=${encodeURIComponent(event.id)}`),
+            },
+            can("attendees") && {
+              key: "attendees",
+              label: "Attendees",
+              icon: Users,
+              onSelect: () => navigate(`/vendor/attendees?eventId=${encodeURIComponent(event.id)}`),
+            },
+            can("checkin") && {
+              key: "checkin",
+              label: "Check-in",
+              icon: ScanLine,
+              onSelect: () => navigate(`/vendor/checkin?eventId=${encodeURIComponent(event.id)}`),
+            },
+          ]
+        : [],
+      can("events", "edit")
+        ? [
+            ["draft", "rejected", "unpublished"].includes(event.status) && {
+              key: "submit",
+              label: "Submit for approval",
+              icon: Upload,
+              onSelect: () => void runRowAction(event, "submit", "Submitted for approval"),
+            },
+            event.status === "live" && {
+              key: "unpublish",
+              label: "Unpublish",
+              icon: XIcon,
+              onSelect: () => void runRowAction(event, "unpublish", "Event unpublished"),
+            },
+            event.status === "archived" && {
+              key: "unarchive",
+              label: "Unarchive",
+              icon: ArchiveRestore,
+              onSelect: () => void unarchiveEvent(event),
+            },
+            { key: "duplicate", label: "Duplicate", icon: Copy, onSelect: () => void runRowAction(event, "duplicate", "Event duplicated") },
+            {
+              key: "linked",
+              label: "Create linked edition",
+              icon: Link2,
+              onSelect: () => void runRowAction(event, "linked_edition", "Linked edition created"),
+            },
+            event.status !== "archived" && {
+              key: "archive",
+              label: "Archive",
+              icon: Archive,
+              onSelect: () => void runRowAction(event, "archive", "Event archived"),
+            },
+          ]
+        : [],
+      can("events", "edit")
+        ? [{ key: "delete", label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleteTarget(event) }]
+        : [],
+    ]);
+
+  const rowMenu = (event: EventRow) => (
+    <RowActionsButton
+      items={eventActions(event)}
+      busy={Boolean(rowBusy[event.id])}
+      label={`Actions for ${event.title}`}
+    />
+  );
 
   const statusOptions = [
     { value: "all", label: "All", count: statusCounts.all || 0 },
@@ -568,6 +597,11 @@ export default function VendorEvents() {
     { value: "all", label: "All dates", count: timeCounts.all },
   ];
 
+  const tagOptions = useMemo(
+    () => [{ value: "", label: "All tags" }, ...allTags.map((t) => ({ value: t, label: t }))],
+    [allTags]
+  );
+
   const deleteBlocked = Boolean(deleteTarget && deleteTarget.ticketsSold > 0 && !isRoot);
 
   return (
@@ -578,6 +612,15 @@ export default function VendorEvents() {
         actions={
           <>
             <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} lastUpdated={lastUpdated} />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 bg-[#F6F6D6]/5 border-[#F6F6D6]/10 text-[#C9C9A4] hover:bg-[#F6F6D6]/10 hover:text-[#F6F6D6]"
+              onClick={() => setVenuesOpen(true)}
+            >
+              <MapPin className="h-4 w-4" />
+              <span className="ml-1.5">Venues</span>
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -599,7 +642,7 @@ export default function VendorEvents() {
         }
       />
 
-      {/* Stats from loaded rows */}
+      {/* Stats from loaded rows — each card deep-links to the relevant view. */}
       <StatStrip>
         <StatCard
           label="Live events"
@@ -607,15 +650,32 @@ export default function VendorEvents() {
           hint={`of ${fmtNumber(events.length)} total`}
           icon={CalendarCheck}
           loading={loading}
+          onClick={() => {
+            setStatusFilter("live");
+            setTimeFilter("all");
+          }}
         />
-        <StatCard label="Tickets sold" value={fmtNumber(stats.sold)} icon={Ticket} loading={loading} />
-        <StatCard label="Gross revenue" value={fmtMoney(stats.gross)} icon={Banknote} loading={loading} />
+        <StatCard
+          label="Tickets sold"
+          value={fmtNumber(stats.sold)}
+          icon={Ticket}
+          loading={loading}
+          to={can("orders") ? "/vendor/orders" : undefined}
+        />
+        <StatCard
+          label="Gross revenue"
+          value={fmtMoney(stats.gross)}
+          icon={Banknote}
+          loading={loading}
+          to={can("finance") ? "/vendor/finance" : undefined}
+        />
         <StatCard
           label="Check-ins"
           value={fmtNumber(stats.checkins)}
           hint={stats.sold > 0 ? `${Math.round((stats.checkins / stats.sold) * 100)}% of sold tickets` : undefined}
           icon={ScanLine}
           loading={loading}
+          to={can("checkin") ? "/vendor/checkin" : undefined}
         />
       </StatStrip>
 
@@ -640,7 +700,7 @@ export default function VendorEvents() {
                 <span className="text-sm text-muted-foreground tabular-nums">{selectedIds.length} selected</span>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-11 sm:h-9" disabled={bulkBusy}>
+                    <Button size="sm" className="bg-primary hover:bg-primary/90 h-11 sm:h-9" disabled={bulkBusy}>
                       {bulkBusy ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : null}
                       Actions <ChevronDown className="h-3 w-3 ml-1" />
                     </Button>
@@ -695,39 +755,22 @@ export default function VendorEvents() {
         <FilterChips aria-label="Filter by date" value={timeFilter} onChange={setTimeFilter} options={timeOptions} />
         <FilterChips
           aria-label="Filter by status"
+          label="Status"
           value={statusFilter}
           onChange={setStatusFilter}
           options={statusOptions}
         />
 
-        {/* Tag filter — appears once any event is tagged */}
+        {/* Tag filter — appears once any event is tagged. Dropdown on phones, chips on desktop. */}
         {allTags.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            <span className="text-[11px] uppercase tracking-wider text-muted-foreground shrink-0 mr-1">Tags</span>
-            {allTags.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTagFilter(tagFilter === t ? "" : t)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-xs transition-colors ${
-                  tagFilter === t
-                    ? "border-[#AA2C1F]/50 bg-[#3A0D0A]/60 text-[#E5D4CC]"
-                    : "border-[#E8E8C4]/15 bg-[#F6F6D6]/[0.05] text-[#C9C9A4] hover:text-[#F6F6D6]"
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-            {tagFilter && (
-              <button
-                type="button"
-                className="shrink-0 text-xs text-muted-foreground underline ml-1"
-                onClick={() => setTagFilter("")}
-              >
-                clear
-              </button>
-            )}
-          </div>
+          <FilterChips
+            aria-label="Filter by tag"
+            label="Tags"
+            mobileVariant="dropdown"
+            value={tagFilter}
+            onChange={setTagFilter}
+            options={tagOptions}
+          />
         )}
       </div>
 
@@ -779,8 +822,8 @@ export default function VendorEvents() {
             {/* Mobile cards */}
             <div className="md:hidden divide-y divide-border/60">
               {sorted.map((event) => (
+                <LongPressMenu key={event.id} items={eventActions(event)} enabled={!selectMode}>
                 <div
-                  key={event.id}
                   className="p-4 flex gap-3 active:bg-muted/20"
                   onClick={() => (selectMode ? toggleOne(event.id) : openRow(event.id))}
                 >
@@ -834,6 +877,7 @@ export default function VendorEvents() {
                     )}
                   </div>
                 </div>
+                </LongPressMenu>
               ))}
             </div>
 
@@ -866,8 +910,9 @@ export default function VendorEvents() {
                   {sorted.map((event) => (
                     <TableRow
                       key={event.id}
+                      data-state={selectedIds.includes(event.id) ? "selected" : undefined}
                       className="border-border cursor-pointer hover:bg-muted/30"
-                      onClick={() => openRow(event.id)}
+                      onClick={() => (canEdit ? toggleOne(event.id) : openRow(event.id))}
                     >
                       <TableCell onClick={(e) => e.stopPropagation()}>
                         <Checkbox
@@ -881,7 +926,7 @@ export default function VendorEvents() {
                         <span className="inline-flex items-center gap-1.5">
                           <Link
                             to={`/vendor/events/${event.id}`}
-                            className="font-medium hover:text-primary transition-colors"
+                            className="font-medium hover:text-primary hover:underline transition-colors"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {event.title}
@@ -961,12 +1006,13 @@ export default function VendorEvents() {
         onOpenChange={(open) => {
           if (!open && !bulkBusy) setBulkConfirm(null);
         }}
-        title={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].title(selectedIds.length) : ""}
+        title={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].title(eligibleIds(bulkConfirm).length) : ""}
         description={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].description : undefined}
         confirmLabel={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].confirmLabel : "Confirm"}
         busyLabel={bulkConfirm ? BULK_CONFIRM_COPY[bulkConfirm].busyLabel : undefined}
         destructive
         busy={bulkBusy}
+        confirmDisabled={bulkConfirm ? eligibleIds(bulkConfirm).length === 0 : false}
         onConfirm={async () => {
           if (!bulkConfirm) return;
           const label = bulkConfirm;
@@ -1001,8 +1047,25 @@ export default function VendorEvents() {
         busyLabel="Deleting…"
         destructive
         busy={deleting}
+        confirmDisabled={deleteBlocked}
         onConfirm={confirmDelete}
       />
+
+      <VenueManagerDialog open={venuesOpen} onOpenChange={setVenuesOpen} />
+
+      {/* Phone-only create entry — the header button is hidden below sm; sits above the
+          mobile bottom nav (~4.5rem) so it never overlaps it. */}
+      {can("events", "edit") && (
+        <Link
+          to="/vendor/events/create"
+          aria-label="Create event"
+          className="sm:hidden fixed right-4 z-40 bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
+        >
+          <Button className="bg-primary hover:bg-primary/90 h-14 w-14 rounded-full p-0 shadow-lg shadow-black/40">
+            <Plus className="h-6 w-6" />
+          </Button>
+        </Link>
+      )}
     </div>
   );
 }

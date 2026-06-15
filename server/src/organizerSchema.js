@@ -215,6 +215,94 @@ CREATE TABLE IF NOT EXISTS organizer_pr_allocations (
   FOREIGN KEY (org_id) REFERENCES organizer_orgs(id) ON DELETE CASCADE
 )`;
 
+/*
+ * Short-lived 2FA challenges — pending enrollments and login step-up codes.
+ * `enroll` rows hold the not-yet-confirmed secret (totp) or emailed code hash
+ * (email); `login` rows hold the per-sign-in code. Rows are single-use and
+ * expire fast; a sweep on each write keeps the table from growing.
+ */
+const CREATE_2FA_CHALLENGES = `
+CREATE TABLE IF NOT EXISTS organizer_2fa_challenges (
+  id VARCHAR(64) PRIMARY KEY,
+  organizer_user_id VARCHAR(36) NOT NULL,
+  purpose VARCHAR(16) NOT NULL,
+  method VARCHAR(16) NOT NULL,
+  secret VARCHAR(64) NULL,
+  email VARCHAR(255) NULL,
+  code_hash VARCHAR(255) NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (organizer_user_id),
+  INDEX (expires_at)
+)`;
+
+/*
+ * Installment payment plans: a buyer secures tickets (or seat/table labels) with
+ * a deposit and pays the rest in scheduled chunks. Plans without an order_id are
+ * panel-recorded (box-office style — no payment processor exists) and HOLD their
+ * qty back from public sale exactly like PR allocations while active/completed.
+ * Missed payment + grace period ⇒ status 'defaulted', hold released for resale.
+ */
+const CREATE_INSTALLMENT_PLANS = `
+CREATE TABLE IF NOT EXISTS organizer_installment_plans (
+  id VARCHAR(40) PRIMARY KEY,
+  org_id VARCHAR(36) NOT NULL,
+  event_id VARCHAR(36) NOT NULL,
+  order_id VARCHAR(40) NULL,
+  buyer_name VARCHAR(255) NOT NULL,
+  buyer_email VARCHAR(255),
+  buyer_phone VARCHAR(50),
+  ticket_type_id VARCHAR(64) NOT NULL,
+  ticket_type_name VARCHAR(255) NOT NULL,
+  qty INT NOT NULL DEFAULT 1,
+  seats_json TEXT,
+  currency VARCHAR(8) NOT NULL DEFAULT 'USD',
+  total_cents BIGINT NOT NULL DEFAULT 0,
+  deposit_cents BIGINT NOT NULL DEFAULT 0,
+  paid_cents BIGINT NOT NULL DEFAULT 0,
+  installments_total INT NOT NULL DEFAULT 1,
+  installments_paid INT NOT NULL DEFAULT 0,
+  cadence_days INT NOT NULL DEFAULT 30,
+  grace_days INT NOT NULL DEFAULT 5,
+  next_due_at DATETIME NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'active',
+  defaulted_at DATETIME NULL,
+  released_qty INT NOT NULL DEFAULT 0,
+  resale_price_cents BIGINT NULL,
+  resold INT NOT NULL DEFAULT 0,
+  note VARCHAR(500),
+  created_by VARCHAR(36),
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX (org_id, status),
+  INDEX (org_id, next_due_at),
+  INDEX (event_id),
+  INDEX (order_id),
+  FOREIGN KEY (org_id) REFERENCES organizer_orgs(id) ON DELETE CASCADE
+)`;
+
+// Full payment schedule, one row per chunk. seq 0 is the deposit (due at purchase);
+// seq 1..N are the scheduled installments. paid_at NULL = still owed.
+const CREATE_INSTALLMENT_PAYMENTS = `
+CREATE TABLE IF NOT EXISTS organizer_installment_payments (
+  id VARCHAR(40) PRIMARY KEY,
+  org_id VARCHAR(36) NOT NULL,
+  plan_id VARCHAR(40) NOT NULL,
+  seq INT NOT NULL,
+  amount_cents BIGINT NOT NULL DEFAULT 0,
+  due_at DATETIME NULL,
+  paid_at DATETIME NULL,
+  method VARCHAR(24) NULL,
+  note VARCHAR(255),
+  recorded_by VARCHAR(36) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_plan_seq (plan_id, seq),
+  INDEX (org_id),
+  INDEX (plan_id),
+  FOREIGN KEY (org_id) REFERENCES organizer_orgs(id) ON DELETE CASCADE
+)`;
+
 const CREATE_REPORTS = `
 CREATE TABLE IF NOT EXISTS organizer_reports (
   id VARCHAR(36) PRIMARY KEY,
@@ -261,7 +349,10 @@ export async function ensureOrganizerSchema() {
   await query(CREATE_PR_ACCOUNTS);
   await query(CREATE_PR_LINKS);
   await query(CREATE_PR_ALLOCATIONS);
+  await query(CREATE_INSTALLMENT_PLANS);
+  await query(CREATE_INSTALLMENT_PAYMENTS);
   await query(CREATE_REPORTS);
+  await query(CREATE_2FA_CHALLENGES);
 
   // Shared-table columns: additive, nullable/defaulted only (the public site's
   // explicit-column INSERTs must keep working — see Tazaker-Elio compatibility).
@@ -270,6 +361,13 @@ export async function ensureOrganizerSchema() {
   await tryAlter('ALTER TABLE organizer_users ADD COLUMN display_name VARCHAR(255) NULL');
   await tryAlter(`ALTER TABLE organizer_users ADD COLUMN role VARCHAR(24) NOT NULL DEFAULT 'organizer'`);
   await tryAlter('ALTER TABLE organizer_users ADD COLUMN two_factor_enabled TINYINT(1) NOT NULL DEFAULT 0');
+  // 2FA method/secret: 'totp' keeps a base32 secret; 'email' keeps the destination address.
+  await tryAlter('ALTER TABLE organizer_users ADD COLUMN two_factor_method VARCHAR(16) NULL');
+  await tryAlter('ALTER TABLE organizer_users ADD COLUMN two_factor_secret VARCHAR(64) NULL');
+  await tryAlter('ALTER TABLE organizer_users ADD COLUMN two_factor_email VARCHAR(255) NULL');
+  // One-time recovery codes (JSON array of bcrypt hashes) — let a user sign in if they lose
+  // their authenticator/email. Each is consumed on use; null until 2FA is enrolled.
+  await tryAlter('ALTER TABLE organizer_users ADD COLUMN two_factor_backup_codes TEXT NULL');
   await tryAlter('ALTER TABLE organizer_users ADD COLUMN last_login_at DATETIME NULL');
   await tryAlter('ALTER TABLE organizer_users ADD COLUMN password_changed_at DATETIME NULL');
 

@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from "react";
 import { X, Tag } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export const MAX_TAGS = 5;
 
@@ -29,7 +30,7 @@ export function TagChips({ tags, className }: { tags?: string[]; className?: str
 export function TagInput({
   value,
   onChange,
-  placeholder = "Add a tag…",
+  placeholder,
   disabled,
   className,
 }: {
@@ -39,6 +40,8 @@ export function TagInput({
   disabled?: boolean;
   className?: string;
 }) {
+  // Aliased to `tr` — the map callbacks below already use `t` for each tag value.
+  const { t: tr } = useLanguage();
   const [draft, setDraft] = useState("");
   const full = value.length >= MAX_TAGS;
 
@@ -80,7 +83,7 @@ export function TagInput({
             // input and accidentally commit a half-typed draft as a tag
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onChange(value.filter((v) => v !== t))}
-            aria-label={`Remove tag ${t}`}
+            aria-label={tr("kit.removeTag", { tag: t })}
           >
             <X className="h-3 w-3" />
           </button>
@@ -91,7 +94,7 @@ export function TagInput({
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={onKeyDown}
         onBlur={commit}
-        placeholder={full ? `Max ${MAX_TAGS} tags` : placeholder}
+        placeholder={full ? tr("kit.maxTags", { n: MAX_TAGS }) : placeholder ?? tr("kit.addTag")}
         disabled={disabled || full}
         className="flex-1 min-w-[7rem] bg-transparent text-sm text-[#F6F6D6] placeholder:text-[#6E6E54] outline-none py-1"
       />

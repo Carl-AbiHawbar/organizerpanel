@@ -70,6 +70,10 @@ export interface DashboardResponse {
   salesYesterday: number;
   salesTodayAmount: number;
   pendingRefunds?: number;
+  /** Partial-payment plans still collecting / past their due date / total still owed. */
+  installmentsActive?: number;
+  installmentsOverdue?: number;
+  installmentsOutstanding?: number;
   upcomingEvents: { id: string; title: string; date: string; ticketsSold: number; capacity: number }[];
   recentOrders: { id: string; buyer: string; event: string; amount: number; date: string }[];
 }
@@ -111,6 +115,10 @@ export interface EventTicketTypeStat {
   visibility: string;
   sold: number;
   holds: number;
+  /** Spots secured by active/completed installment plans (held off public sale). */
+  installmentHolds?: number;
+  /** This type offers pay-in-installments (from the wizard config). */
+  installmentsEnabled?: boolean;
 }
 
 export function fetchOrganizerEvents(): Promise<OrganizerEventRow[]> {
@@ -243,6 +251,157 @@ export function decideRefund(id: string, action: 'approve' | 'deny') {
   });
 }
 
+/* ================= Installment plans ================= */
+
+/** Per-ticket-type (or tables/seats) wizard config — additive keys in the wizard blob. */
+export interface InstallmentConfig {
+  enabled: boolean;
+  /** % of the total due upfront to secure the spot (5–95). */
+  depositPct: number;
+  /** Number of installments after the deposit (1–12). */
+  count: number;
+  /** Days between installments (1–90). */
+  cadenceDays: number;
+  /** Days of mercy after a missed due date before the spot is released (0–30). */
+  graceDays: number;
+}
+
+export const INSTALLMENT_CONFIG_DEFAULTS: InstallmentConfig = {
+  enabled: true,
+  depositPct: 25,
+  count: 3,
+  cadenceDays: 30,
+  graceDays: 5,
+};
+
+export interface InstallmentScheduleEntry {
+  /** 0 = deposit, 1..N = scheduled installments. */
+  seq: number;
+  amount: number;
+  dueAt: string | null;
+  paidAt: string | null;
+  method?: string;
+  note?: string;
+}
+
+export type InstallmentPlanStatus = 'active' | 'completed' | 'defaulted' | 'cancelled';
+
+export interface InstallmentPlan {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  orderId?: string;
+  buyerName: string;
+  buyerEmail?: string;
+  buyerPhone?: string;
+  ticketTypeId: string;
+  ticketTypeName: string;
+  qty: number;
+  /** Secured seat/table labels (seat-map & table plans). */
+  seats: string[];
+  currency: string;
+  total: number;
+  deposit: number;
+  paid: number;
+  remaining: number;
+  installmentsTotal: number;
+  installmentsPaid: number;
+  cadenceDays: number;
+  graceDays: number;
+  nextDueAt: string | null;
+  status: InstallmentPlanStatus;
+  /** Due date passed while still active (grace window running). */
+  overdue: boolean;
+  daysOverdue: number;
+  /** When the grace window ends and the spot is auto-released. */
+  graceEndsAt: string | null;
+  defaultedAt?: string;
+  releasedQty: number;
+  resalePrice?: number;
+  resold: number;
+  note?: string;
+  createdAt: string;
+  schedule: InstallmentScheduleEntry[];
+}
+
+export function fetchInstallmentPlans(filter?: { eventId?: string; status?: string }): Promise<InstallmentPlan[]> {
+  if (shouldUseDemoBackend()) {
+    return loadDemoBackend().then((demo) => demo.demoFetchInstallmentPlans(filter)) as Promise<InstallmentPlan[]>;
+  }
+  const params = new URLSearchParams();
+  if (filter?.eventId && filter.eventId !== 'all') params.set('eventId', filter.eventId);
+  if (filter?.status && filter.status !== 'all') params.set('status', filter.status);
+  const q = params.toString();
+  return organizerFetch<InstallmentPlan[]>(`/organizer/installments${q ? `?${q}` : ''}`);
+}
+
+export interface CreateInstallmentPlanBody {
+  eventId: string;
+  ticketTypeId: string;
+  qty?: number;
+  seats?: string[];
+  buyerName: string;
+  buyerEmail?: string;
+  buyerPhone?: string;
+  depositPct?: number;
+  installments?: number;
+  cadenceDays?: number;
+  graceDays?: number;
+  firstDueAt?: string;
+  totalOverride?: number;
+  method?: string;
+  note?: string;
+  orderId?: string;
+}
+
+export function createInstallmentPlan(body: CreateInstallmentPlanBody): Promise<InstallmentPlan> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCreateInstallmentPlan(body)) as Promise<InstallmentPlan>;
+  return organizerFetch<InstallmentPlan>('/organizer/installments', { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function recordInstallmentPayment(
+  id: string,
+  body?: { amount?: number; method?: string; note?: string }
+): Promise<InstallmentPlan> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoRecordInstallmentPayment(id, body)) as Promise<InstallmentPlan>;
+  return organizerFetch<InstallmentPlan>(`/organizer/installments/${encodeURIComponent(id)}/payments`, {
+    method: 'POST',
+    body: JSON.stringify(body || {}),
+  });
+}
+
+export function extendInstallmentDue(id: string, days: number): Promise<InstallmentPlan> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoExtendInstallmentDue(id, days)) as Promise<InstallmentPlan>;
+  return organizerFetch<InstallmentPlan>(`/organizer/installments/${encodeURIComponent(id)}/extend`, {
+    method: 'POST',
+    body: JSON.stringify({ days }),
+  });
+}
+
+export function cancelInstallmentPlan(id: string, reason?: string): Promise<InstallmentPlan> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCancelInstallmentPlan(id, reason)) as Promise<InstallmentPlan>;
+  return organizerFetch<InstallmentPlan>(`/organizer/installments/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function defaultInstallmentPlan(id: string): Promise<InstallmentPlan> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDefaultInstallmentPlan(id)) as Promise<InstallmentPlan>;
+  return organizerFetch<InstallmentPlan>(`/organizer/installments/${encodeURIComponent(id)}/default`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function recordInstallmentResale(id: string, body: { qty: number; price?: number }): Promise<InstallmentPlan> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoRecordInstallmentResale(id, body)) as Promise<InstallmentPlan>;
+  return organizerFetch<InstallmentPlan>(`/organizer/installments/${encodeURIComponent(id)}/resale`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
 /* ================= Attendees & check-in ================= */
 
 export interface OrganizerAttendee {
@@ -258,14 +417,22 @@ export interface OrganizerAttendee {
   ticketCode?: string;
   checkedIn: boolean;
   checkInTime: string | null;
+  /**
+   * Optional self-reported gender (e.g. "male" | "female" | "other").
+   * Not collected yet — the analytics Audience tab activates its gender
+   * breakdown automatically once this is populated server-side.
+   */
+  gender?: string | null;
 }
 
 export function fetchOrganizerAttendees(eventId?: string): Promise<OrganizerAttendee[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchOrganizerAttendees(eventId)) as Promise<OrganizerAttendee[]>;
   const q = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
   return organizerFetch<OrganizerAttendee[]>(`/organizer/attendees${q}`);
 }
 
 export function setAttendeeCheckin(orderId: string, checked: boolean) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoSetAttendeeCheckin(orderId, checked));
   return organizerFetch<{ ok: boolean; checkedIn: boolean; duplicate?: boolean }>(
     `/organizer/attendees/${encodeURIComponent(orderId)}/checkin`,
     { method: 'POST', body: JSON.stringify({ checked }) }
@@ -275,10 +442,11 @@ export function setAttendeeCheckin(orderId: string, checked: boolean) {
 export interface CheckinResult {
   ok: boolean;
   duplicate: boolean;
-  order: { id: string; buyerName: string; eventTitle: string; ticketType: string; quantity: number; status: string };
+  order: { id: string; buyerName: string; eventTitle: string; eventId?: string; ticketType: string; quantity: number; status: string };
 }
 
 export function checkinByCode(code: string, scannerId?: string): Promise<CheckinResult> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCheckinByCode(code, scannerId)) as Promise<CheckinResult>;
   return organizerFetch<CheckinResult>('/organizer/checkin', {
     method: 'POST',
     body: JSON.stringify({ code, scannerId }),
@@ -297,6 +465,7 @@ export interface RecentCheckin {
 }
 
 export function fetchRecentCheckins(): Promise<RecentCheckin[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchRecentCheckins()) as Promise<RecentCheckin[]>;
   return organizerFetch<RecentCheckin[]>('/organizer/checkin/recent');
 }
 
@@ -312,14 +481,17 @@ export interface ScannerAccount {
 }
 
 export function fetchScanners(): Promise<ScannerAccount[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchScanners()) as Promise<ScannerAccount[]>;
   return organizerFetch<ScannerAccount[]>('/organizer/checkin/scanners');
 }
 
 export function createScanner(body: { name: string; eventId?: string; tag?: string }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCreateScanner(body));
   return organizerFetch<{ id: string }>('/organizer/checkin/scanners', { method: 'POST', body: JSON.stringify(body) });
 }
 
 export function deleteScanner(id: string) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDeleteScanner(id));
   return organizerFetch<{ ok: boolean }>(`/organizer/checkin/scanners/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
@@ -339,14 +511,17 @@ export interface PrAccount {
 }
 
 export function fetchPrAccounts(): Promise<PrAccount[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchPrAccounts()) as Promise<PrAccount[]>;
   return organizerFetch<PrAccount[]>('/organizer/pr');
 }
 
 export function createPrAccount(body: { name: string; email?: string; tags?: string[] }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCreatePrAccount(body));
   return organizerFetch<{ id: string }>('/organizer/pr', { method: 'POST', body: JSON.stringify(body) });
 }
 
 export function patchPrAccount(id: string, body: { status?: string; tags?: string[] }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoPatchPrAccount(id, body));
   return organizerFetch<{ ok: boolean }>(`/organizer/pr/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
@@ -354,6 +529,7 @@ export function patchPrAccount(id: string, body: { status?: string; tags?: strin
 }
 
 export function deletePrAccount(id: string) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDeletePrAccount(id));
   return organizerFetch<{ ok: boolean }>(`/organizer/pr/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
@@ -374,6 +550,7 @@ export interface PrLink {
 }
 
 export function fetchPrLinks(eventId?: string): Promise<PrLink[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchPrLinks(eventId)) as Promise<PrLink[]>;
   const q = eventId ? `?eventId=${encodeURIComponent(eventId)}` : '';
   return organizerFetch<PrLink[]>(`/organizer/pr/links${q}`);
 }
@@ -387,6 +564,7 @@ export function createPrLink(body: {
   expiry?: string;
   tags?: string[];
 }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCreatePrLink(body));
   return organizerFetch<{ id: string; code: string }>('/organizer/pr/links', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -394,6 +572,7 @@ export function createPrLink(body: {
 }
 
 export function patchPrLink(id: string, body: { active?: boolean; tags?: string[] }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoPatchPrLink(id, body));
   return organizerFetch<{ ok: boolean }>(`/organizer/pr/links/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
@@ -401,6 +580,7 @@ export function patchPrLink(id: string, body: { active?: boolean; tags?: string[
 }
 
 export function deletePrLink(id: string) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDeletePrLink(id));
   return organizerFetch<{ ok: boolean }>(`/organizer/pr/links/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
@@ -434,6 +614,7 @@ export interface PrAllocation {
 }
 
 export function fetchPrAllocations(filter?: { accountId?: string; eventId?: string }): Promise<PrAllocation[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchPrAllocations(filter)) as Promise<PrAllocation[]>;
   const params = new URLSearchParams();
   if (filter?.accountId) params.set('accountId', filter.accountId);
   if (filter?.eventId) params.set('eventId', filter.eventId);
@@ -456,6 +637,7 @@ export function createPrAllocations(body: {
   createLinks?: boolean;
   items: PrAllocationItemInput[];
 }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCreatePrAllocations(body));
   return organizerFetch<{
     accountId: string;
     created: { id: string; eventId: string; ticketTypeId: string; qty: number }[];
@@ -464,6 +646,7 @@ export function createPrAllocations(body: {
 }
 
 export function patchPrAllocation(id: string, body: { sold?: number; status?: 'active' | 'closed' }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoPatchPrAllocation(id, body));
   return organizerFetch<{ ok: boolean; sold: number; status: string }>(
     `/organizer/pr/allocations/${encodeURIComponent(id)}`,
     { method: 'PATCH', body: JSON.stringify(body) }
@@ -471,6 +654,7 @@ export function patchPrAllocation(id: string, body: { sold?: number; status?: 'a
 }
 
 export function deletePrAllocation(id: string) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDeletePrAllocation(id));
   return organizerFetch<{ ok: boolean }>(`/organizer/pr/allocations/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
@@ -495,6 +679,7 @@ export interface AnalyticsResponse {
 }
 
 export function fetchAnalytics(range: string, eventId?: string): Promise<AnalyticsResponse> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchAnalytics(range, eventId)) as Promise<AnalyticsResponse>;
   const params = new URLSearchParams({ range });
   if (eventId && eventId !== 'all') params.set('eventId', eventId);
   return organizerFetch<AnalyticsResponse>(`/organizer/analytics?${params.toString()}`);
@@ -509,14 +694,17 @@ export interface ScheduledReport {
 }
 
 export function fetchReports(): Promise<ScheduledReport[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchReports()) as Promise<ScheduledReport[]>;
   return organizerFetch<ScheduledReport[]>('/organizer/reports');
 }
 
 export function createReport(body: { name: string; frequency: string; recipients?: string }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCreateReport(body));
   return organizerFetch<{ id: string }>('/organizer/reports', { method: 'POST', body: JSON.stringify(body) });
 }
 
 export function deleteReport(id: string) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDeleteReport(id));
   return organizerFetch<{ ok: boolean }>(`/organizer/reports/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
@@ -548,6 +736,7 @@ export interface Withdrawal {
 }
 
 export function fetchWithdrawals(): Promise<Withdrawal[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchWithdrawals()) as Promise<Withdrawal[]>;
   return organizerFetch<Withdrawal[]>('/organizer/finance/withdrawals');
 }
 
@@ -558,6 +747,7 @@ export function requestWithdrawal(body: {
   phone?: string;
   note?: string;
 }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoRequestWithdrawal(body));
   return organizerFetch<{ id: string; status: string }>('/organizer/finance/withdrawals', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -565,6 +755,7 @@ export function requestWithdrawal(body: {
 }
 
 export function updateWithdrawalStatus(id: string, status: 'cancelled' | 'approved' | 'paid' | 'rejected') {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoUpdateWithdrawalStatus(id, status));
   return organizerFetch<{ ok: boolean }>(`/organizer/finance/withdrawals/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: JSON.stringify({ status }),
@@ -578,10 +769,12 @@ export interface PayoutDestination {
 }
 
 export function fetchPayoutDestinations(): Promise<PayoutDestination[]> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchPayoutDestinations()) as Promise<PayoutDestination[]>;
   return organizerFetch<PayoutDestination[]>('/organizer/finance/destinations');
 }
 
 export function createPayoutDestination(body: { type: string; details: string }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoCreatePayoutDestination(body));
   return organizerFetch<{ id: string }>('/organizer/finance/destinations', {
     method: 'POST',
     body: JSON.stringify(body),
@@ -589,6 +782,7 @@ export function createPayoutDestination(body: { type: string; details: string })
 }
 
 export function updatePayoutDestination(id: string, body: { type?: string; details?: string }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoUpdatePayoutDestination(id, body));
   return organizerFetch<{ ok: boolean }>(`/organizer/finance/destinations/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: JSON.stringify(body),
@@ -596,6 +790,7 @@ export function updatePayoutDestination(id: string, body: { type?: string; detai
 }
 
 export function deletePayoutDestination(id: string) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDeletePayoutDestination(id));
   return organizerFetch<{ ok: boolean }>(`/organizer/finance/destinations/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
@@ -668,6 +863,19 @@ export interface OrganizerSocials {
   youtube: string;
 }
 
+export type TwoFactorMethod = 'totp' | 'email';
+
+export interface OrganizerSecurity {
+  twoFactorEnabled: boolean;
+  /** Active second factor once enabled; null when 2FA is off. */
+  twoFactorMethod: TwoFactorMethod | null;
+  /** Masked destination for the email method (e.g. "us•••@host.com"); null otherwise. */
+  twoFactorEmail: string | null;
+  passwordChangedAt: string | null;
+  /** One-time recovery codes still unused; 0 when 2FA is off. */
+  backupCodesRemaining?: number;
+}
+
 export interface OrganizerSettings {
   organizationName: string;
   displayName: string;
@@ -682,7 +890,7 @@ export interface OrganizerSettings {
   publicProfileUrl: string | null;
   memberSince: string | null;
   notifications: { emailOrders: boolean; smsOrders: boolean; emailMarketing: boolean };
-  security: { twoFactorEnabled: boolean; passwordChangedAt: string | null };
+  security: OrganizerSecurity;
 }
 
 export function fetchOrganizerSettings(): Promise<OrganizerSettings> {
@@ -719,12 +927,69 @@ export function changeOrganizerPassword(body: { currentPassword: string; newPass
   });
 }
 
-export function setTwoFactor(enabled: boolean) {
-  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoSetTwoFactor(enabled));
+/* ---------------- Two-factor enrollment ---------------- */
+
+export interface TwoFactorStart {
+  challengeId: string;
+  method: TwoFactorMethod;
+  /** TOTP: base32 secret + otpauth URI (rendered as a QR). */
+  secret?: string;
+  otpauthUri?: string;
+  /** Email: destination + masked hint; `devCode` is the code itself when no mail server is wired. */
+  email?: string;
+  emailHint?: string;
+  delivered?: boolean;
+  devCode?: string;
+  expiresInSeconds?: number;
+}
+
+export interface TwoFactorVerifyResult {
+  ok: boolean;
+  twoFactorEnabled: boolean;
+  twoFactorMethod: TwoFactorMethod;
+  twoFactorEmail: string | null;
+  /** One-time recovery codes, returned exactly once at enrollment — show & let the user save them. */
+  backupCodes?: string[];
+  backupCodesRemaining?: number;
+}
+
+/** Begin enrollment: TOTP returns a secret/QR; email sends (or surfaces) a code. */
+export function startTwoFactorEnrollment(body: { method: TwoFactorMethod; email?: string }): Promise<TwoFactorStart> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoStartTwoFactorEnrollment(body)) as Promise<TwoFactorStart>;
+  return organizerFetch<TwoFactorStart>('/organizer/2fa/enroll/start', { method: 'POST', body: JSON.stringify(body) });
+}
+
+/** Re-send the email enrollment code for an in-progress challenge. */
+export function resendTwoFactorEmail(challengeId: string): Promise<{ ok: boolean; delivered: boolean; devCode?: string }> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoResendTwoFactorEmail(challengeId)) as Promise<{ ok: boolean; delivered: boolean; devCode?: string }>;
+  return organizerFetch('/organizer/2fa/enroll/resend', { method: 'POST', body: JSON.stringify({ challengeId }) });
+}
+
+/** Confirm the code; only on success is 2FA actually switched on. */
+export function verifyTwoFactorEnrollment(body: { challengeId: string; code: string }): Promise<TwoFactorVerifyResult> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoVerifyTwoFactorEnrollment(body)) as Promise<TwoFactorVerifyResult>;
+  return organizerFetch<TwoFactorVerifyResult>('/organizer/2fa/enroll/verify', { method: 'POST', body: JSON.stringify(body) });
+}
+
+/** Turn 2FA off (no code needed — the session already proves identity). */
+export function disableTwoFactor(): Promise<{ ok: boolean; twoFactorEnabled: boolean }> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDisableTwoFactor()) as Promise<{ ok: boolean; twoFactorEnabled: boolean }>;
   return organizerFetch<{ ok: boolean; twoFactorEnabled: boolean }>('/organizer/settings/2fa', {
     method: 'POST',
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify({ enabled: false }),
   });
+}
+
+export interface BackupCodesResult {
+  ok: boolean;
+  codes: string[];
+  backupCodesRemaining: number;
+}
+
+/** Replace the recovery-code set with a fresh batch (returned once). Requires 2FA on. */
+export function regenerateBackupCodes(): Promise<BackupCodesResult> {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoRegenerateBackupCodes()) as Promise<BackupCodesResult>;
+  return organizerFetch<BackupCodesResult>('/organizer/2fa/backup-codes/regenerate', { method: 'POST', body: JSON.stringify({}) });
 }
 
 /* ================= Account (personal profile) ================= */
@@ -738,7 +1003,7 @@ export interface OrganizerAccount {
   logoUrl: string | null;
   publicProfileUrl: string | null;
   memberSince: string | null;
-  security: { twoFactorEnabled: boolean; passwordChangedAt: string | null };
+  security: OrganizerSecurity;
 }
 
 export function fetchOrganizerAccount(): Promise<OrganizerAccount> {
@@ -838,9 +1103,83 @@ export function createOrganizerVenue(body: { name: string; address?: string; cit
   return organizerFetch<{ id: string }>('/organizer/venues', { method: 'POST', body: JSON.stringify(body) });
 }
 
+export function updateOrganizerVenue(id: string, body: { name: string; address?: string; city?: string; lat?: number; lng?: number }) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoUpdateOrganizerVenue(id, body));
+  return organizerFetch<{ ok: boolean }>(`/organizer/venues/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) });
+}
+
+export function deleteOrganizerVenue(id: string) {
+  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoDeleteOrganizerVenue(id));
+  return organizerFetch<{ ok: boolean }>(`/organizer/venues/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
 /* ================= Session ================= */
 
 export function logoutOrganizerSession() {
   if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoLogoutOrganizerSession());
   return organizerFetch<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+}
+
+/* ================= AI assistant ================= */
+
+export type AssistantRole = 'user' | 'assistant';
+export interface AssistantMessage {
+  role: AssistantRole;
+  content: string;
+}
+export interface AssistantSendResult {
+  reply: string;
+  /** Whether the server has an AI key configured. */
+  configured: boolean;
+  /** True when the off-topic gate answered locally (no AI call). */
+  refused?: boolean;
+  /** True when running in client-only demo mode (no live backend / AI). */
+  demo?: boolean;
+}
+
+/**
+ * Send the conversation to the secure server proxy. The AI key stays on the server.
+ * In demo mode there is no backend, so we short-circuit with `demo: true` and let the
+ * widget show a "needs the live backend" hint instead of throwing a network error.
+ */
+export async function sendAssistantMessage(params: {
+  messages: AssistantMessage[];
+  page: { path: string; title?: string };
+  lang: string;
+}): Promise<AssistantSendResult> {
+  if (shouldUseDemoBackend()) return { reply: '', configured: false, demo: true };
+  const data = await organizerFetch<{ reply?: string; configured?: boolean; refused?: boolean }>(
+    '/organizer/assistant',
+    { method: 'POST', body: JSON.stringify(params) }
+  );
+  return {
+    reply: data.reply || '',
+    configured: Boolean(data.configured),
+    refused: Boolean(data.refused),
+  };
+}
+
+/* ================= Seat Map Studio — describe-to-generate ================= */
+
+export interface SeatMapGenResult {
+  /** Raw JSON spec text from the model (parse with parseSpec). Empty when not configured. */
+  reply: string;
+  /** Whether the server has an AI key configured. */
+  configured: boolean;
+  /** True when running client-only demo mode (no live backend). */
+  demo?: boolean;
+}
+
+/**
+ * Ask the secure server proxy to turn a plain-language brief into a seat-map layout spec.
+ * The AI key stays on the server. When the backend is absent (demo) or has no key, the
+ * caller falls back to the offline keyword generator (`generateLocalMap`).
+ */
+export async function requestSeatMapSpec(params: { prompt: string; current?: string }): Promise<SeatMapGenResult> {
+  if (shouldUseDemoBackend()) return { reply: '', configured: false, demo: true };
+  const data = await organizerFetch<{ reply?: string; configured?: boolean }>(
+    '/organizer/seatmap/generate',
+    { method: 'POST', body: JSON.stringify(params) }
+  );
+  return { reply: data.reply || '', configured: Boolean(data.configured) };
 }

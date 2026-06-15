@@ -43,7 +43,7 @@ import {
   SortMenu,
   StatCard,
 } from "@/components/vendor/VendorKit";
-import { downloadCsv } from "@/lib/csv";
+import { downloadXlsx } from "@/lib/xlsx";
 import { fmtDateTime, fmtNumber, fmtTime, fmtTimeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -71,7 +71,7 @@ function exportAttendeesCsv(rows: OrganizerAttendee[]) {
     "Checked In",
     "Check-in Time",
   ];
-  downloadCsv(`attendees-${new Date().toISOString().slice(0, 10)}`, [
+  downloadXlsx(`attendees-${new Date().toISOString().slice(0, 10)}`, [
     header,
     ...rows.map((a) => [
       a.name,
@@ -131,10 +131,27 @@ export default function VendorAttendees() {
     [eventFilter]
   );
 
+  /* ── Mutation bookkeeping (declared before the data-sync effect, which reads the ref) ── */
+  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+  const busyIdsRef = useRef(busyIds);
+  busyIdsRef.current = busyIds;
+
   // Local copy so optimistic check-in toggles update rows instantly; resyncs on every fetch.
+  // Rows with an in-flight mutation keep their optimistic check-in fields — a poll response
+  // snapshotted before the mutation must not flip them back.
   const [attendees, setAttendees] = useState<OrganizerAttendee[]>([]);
   useEffect(() => {
-    if (attendeesData) setAttendees(attendeesData);
+    if (!attendeesData) return;
+    setAttendees((prev) => {
+      const busy = busyIdsRef.current;
+      if (busy.size === 0) return attendeesData;
+      const prevById = new Map(prev.map((a) => [a.id, a]));
+      return attendeesData.map((a) => {
+        if (!busy.has(a.id)) return a;
+        const local = prevById.get(a.id);
+        return local ? { ...a, checkedIn: local.checkedIn, checkInTime: local.checkInTime } : a;
+      });
+    });
   }, [attendeesData]);
 
   // Events for the filter select — secondary fetch, soft-fail (select degrades to "All events").
@@ -144,11 +161,6 @@ export default function VendorAttendees() {
     () => (eventsData ?? []).map((e) => ({ id: e.id, title: e.title })),
     [eventsData]
   );
-
-  /* ── Mutation bookkeeping ── */
-  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
-  const busyRef = useRef(false);
-  busyRef.current = busyIds.size > 0;
 
   // Amber flash for duplicate-scan rows.
   const [flashIds, setFlashIds] = useState<Set<string>>(new Set());
@@ -175,7 +187,7 @@ export default function VendorAttendees() {
   /* ── Passive 20s polling for door freshness: paused while hidden, never blanks the list. ── */
   useEffect(() => {
     const tick = () => {
-      if (!document.hidden && !busyRef.current) void refresh();
+      if (!document.hidden && busyIdsRef.current.size === 0) void refresh();
     };
     const id = window.setInterval(tick, AUTO_REFRESH_MS);
     const onVisible = () => {
@@ -308,6 +320,9 @@ export default function VendorAttendees() {
           description: `${attendee.name} was checked in earlier — ticket scanned twice.`,
         });
       }
+      // Converge on server truth (real check-in time, other rows on the same order) and
+      // invalidate any poll response that was already in flight before this mutation.
+      void refresh();
     } catch (e) {
       // Revert this row on failure
       setAttendees((list) =>
@@ -401,7 +416,7 @@ export default function VendorAttendees() {
               variant="outline"
               onClick={handleExport}
               className="h-9 shrink-0"
-              aria-label={`Export ${filteredAttendees.length} attendees as CSV`}
+              aria-label={`Export ${filteredAttendees.length} attendees as Excel`}
             >
               <Download className="h-4 w-4 sm:mr-2" />
               <span className="hidden sm:inline">Export ({fmtNumber(filteredAttendees.length)})</span>
@@ -416,7 +431,7 @@ export default function VendorAttendees() {
         {loading ? (
           <div className="h-5 w-48 rounded bg-[#F6F6D6]/10 animate-pulse" aria-hidden />
         ) : (
-          <p className="text-sm tabular-nums text-[#C9C9A4]">
+          <p className="text-sm tabular-nums text-[#E8E8C4]">
             <span className="font-semibold text-[#F6F6D6]">{fmtNumber(totalAttendees)}</span> total
             <span className="text-[#6E6E54]"> · </span>
             <span className="font-semibold text-success">{fmtNumber(checkedIn)}</span> in
@@ -440,7 +455,7 @@ export default function VendorAttendees() {
       </div>
 
       {/* Search & filters — sticky under the top bar on phones for door staff */}
-      <div className="sticky top-[3.75rem] z-30 -mx-4 px-4 py-2 sm:-mx-6 sm:px-6 bg-[#050503]/90 backdrop-blur-md md:static md:z-auto md:mx-0 md:px-0 md:py-0 md:bg-transparent md:backdrop-blur-none">
+      <div className="sticky top-[3.75rem] z-40 -mx-4 px-4 py-2 sm:-mx-6 sm:px-6 bg-[#050503]/90 backdrop-blur-md md:static md:z-auto md:mx-0 md:px-0 md:py-0 md:bg-transparent md:backdrop-blur-none">
         <div className="glass-card rounded-xl p-3 sm:p-4 space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <SearchInput
@@ -727,7 +742,7 @@ export default function VendorAttendees() {
                   >
                     {selected.email}
                   </a>
-                  <CopyButton text={selected.email} label="Copy email" className="h-8 w-8 -my-1.5" />
+                  <CopyButton text={selected.email} label="Copy email" className="h-11 w-11 sm:h-8 sm:w-8 -my-1.5" />
                 </span>
               ) : (
                 "—"
@@ -742,7 +757,7 @@ export default function VendorAttendees() {
                   >
                     {selected.phone}
                   </a>
-                  <CopyButton text={selected.phone} label="Copy phone" className="h-8 w-8 -my-1.5" />
+                  <CopyButton text={selected.phone} label="Copy phone" className="h-11 w-11 sm:h-8 sm:w-8 -my-1.5" />
                 </span>
               ) : (
                 "—"
@@ -752,7 +767,7 @@ export default function VendorAttendees() {
               {selected.ticketCode ? (
                 <span className="inline-flex items-center gap-1">
                   <span className="font-mono text-xs">{selected.ticketCode}</span>
-                  <CopyButton text={selected.ticketCode} label="Copy ticket code" className="h-8 w-8 -my-1.5" />
+                  <CopyButton text={selected.ticketCode} label="Copy ticket code" className="h-11 w-11 sm:h-8 sm:w-8 -my-1.5" />
                 </span>
               ) : (
                 "—"
@@ -761,7 +776,7 @@ export default function VendorAttendees() {
             <DetailRow label="Order">
               <span className="inline-flex items-center gap-1">
                 <span className="font-mono text-xs">{selected.orderId}</span>
-                <CopyButton text={selected.orderId} label="Copy order ID" className="h-8 w-8 -my-1.5" />
+                <CopyButton text={selected.orderId} label="Copy order ID" className="h-11 w-11 sm:h-8 sm:w-8 -my-1.5" />
               </span>
             </DetailRow>
           </div>

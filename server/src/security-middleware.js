@@ -128,3 +128,36 @@ export function oauthFlowLimiter() {
     message: { message: 'Too many sign-in attempts. Try again shortly.' },
   });
 }
+
+/**
+ * AI assistant — per-IP guard that runs BEFORE auth, so an anonymous flood can't even
+ * reach the session lookup / DB. Generous vs. a real person typing questions.
+ */
+export function assistantBurstLimiter() {
+  const max = Number(process.env.RL_ASSISTANT_IP_MAX) || 100;
+  return rateLimit({
+    windowMs: 10 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: 'Too many requests. Please slow down.' },
+  });
+}
+
+/**
+ * AI assistant — per-organizer guard that runs AFTER auth (keyed by user id), so one
+ * account can't burn the shared AI quota even from many IPs. Tune with RL_ASSISTANT_MAX.
+ */
+export function assistantUserLimiter() {
+  const max = Number(process.env.RL_ASSISTANT_MAX) || 40;
+  return rateLimit({
+    windowMs: 10 * 60 * 1000,
+    max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    // Keyed by organizer id (always set — this runs after loadSession). Prefixed so the
+    // value never looks like a raw IP (keeps express-rate-limit's IPv6 validator quiet).
+    keyGenerator: (req) => `u:${req.user?.id || 'anon'}`,
+    message: { message: 'You have sent a lot of messages. Please wait a moment.' },
+  });
+}

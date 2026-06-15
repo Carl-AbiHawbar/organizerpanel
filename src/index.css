@@ -103,33 +103,81 @@
     line-height: 1.18;
   }
 
-  /* Primary surface — frosted black with a faint cream rim-light and a deep drop shadow. */
+  /* Primary surface — frosted black with a luminous cream rim and a soft outer
+     bloom so each card reads as a distinct, bubbly box lifting off the canvas.
+     Body still melts into black; only the edge glows. */
   .glass-card {
-    background: linear-gradient(160deg, rgba(246, 246, 214, 0.05), rgba(246, 246, 214, 0.015) 55%, rgba(0, 0, 0, 0.25));
+    background: linear-gradient(160deg, rgba(246, 246, 214, 0.06), rgba(246, 246, 214, 0.018) 55%, rgba(0, 0, 0, 0.25));
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(246, 246, 214, 0.10);
+    border: 1px solid rgba(246, 246, 214, 0.15);
     box-shadow:
       0 16px 44px rgba(0, 0, 0, 0.70),
-      inset 0 1px 0 rgba(246, 246, 214, 0.07);
+      0 0 0 1px rgba(246, 246, 214, 0.025),
+      0 0 24px rgba(246, 246, 214, 0.05),
+      inset 0 1px 0 rgba(246, 246, 214, 0.14);
   }
 
   .vendor-panel,
   .vendor-card {
     background: linear-gradient(165deg, #11110a, #050503);
-    border: 1px solid rgba(246, 246, 214, 0.10);
+    border: 1px solid rgba(246, 246, 214, 0.15);
     box-shadow:
       0 16px 44px rgba(0, 0, 0, 0.70),
-      inset 0 1px 0 rgba(246, 246, 214, 0.06);
+      0 0 0 1px rgba(246, 246, 214, 0.022),
+      0 0 24px rgba(246, 246, 214, 0.045),
+      inset 0 1px 0 rgba(246, 246, 214, 0.13);
   }
 
   .vendor-stat-card {
-    background: linear-gradient(145deg, rgba(246, 246, 214, 0.08), rgba(0, 0, 0, 0.92));
-    border: 1px solid rgba(246, 246, 214, 0.10);
+    background: linear-gradient(145deg, rgba(246, 246, 214, 0.09), rgba(0, 0, 0, 0.92));
+    border: 1px solid rgba(246, 246, 214, 0.16);
     box-shadow:
       0 10px 32px rgba(0, 0, 0, 0.60),
-      inset 0 1px 0 rgba(246, 246, 214, 0.08),
+      0 0 0 1px rgba(246, 246, 214, 0.03),
+      0 0 22px rgba(246, 246, 214, 0.06),
+      inset 0 1px 0 rgba(246, 246, 214, 0.12),
       inset 0 -10px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  /* Section-header icon tile — a small carved gem cut from the same stone as
+     .vendor-stat-card: cream rim-light on the top edge, a black floor sinking
+     below, so it melts into the card instead of floating as a flat tint chip.
+     Monochrome by default (one ink); depth, not hue, is what makes it read. */
+  .section-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+    color: #F6F6D6;
+    background: linear-gradient(150deg, rgba(246, 246, 214, 0.15), rgba(246, 246, 214, 0.03) 52%, rgba(0, 0, 0, 0.45));
+    border: 1px solid rgba(246, 246, 214, 0.15);
+    box-shadow:
+      0 4px 12px rgba(0, 0, 0, 0.55),
+      0 0 12px rgba(246, 246, 214, 0.04),
+      inset 0 1px 0 rgba(246, 246, 214, 0.18),
+      inset 0 -6px 12px rgba(0, 0, 0, 0.45);
+  }
+  /* Crisp the glyph off the surface with a hair of drop shadow. */
+  .section-icon svg {
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
+  }
+
+  /* Danger variant — warms to the brand rust like the active sidebar item, with a
+     soft rust bloom and blush ink (#E5D4CC), so it reads "serious", not "error".
+     Reserved for genuine danger zones; everything protective stays monochrome. */
+  .section-icon-danger {
+    color: #E5D4CC;
+    background: linear-gradient(150deg, rgba(170, 44, 31, 0.32), rgba(58, 13, 10, 0.42) 55%, rgba(0, 0, 0, 0.5));
+    border: 1px solid rgba(170, 44, 31, 0.42);
+    box-shadow:
+      0 4px 14px rgba(0, 0, 0, 0.55),
+      0 0 16px rgba(170, 44, 31, 0.22),
+      inset 0 1px 0 rgba(229, 212, 204, 0.20),
+      inset 0 -6px 12px rgba(0, 0, 0, 0.45);
   }
 
   /* Console shell */
@@ -163,6 +211,38 @@
       inset 0 -10px 18px rgba(0, 0, 0, 0.45);
   }
 
+  /* Desktop sidebar rail: reads as its own frosted panel, clearly lifted off the
+     content to its right. A vertical gradient surface (lighter at the crown) plus
+     a layered right seam — a warm rust kiss up top melting into a cream hairline —
+     and a soft shadow cast onto the content so the boundary is unmistakable. */
+  .vendor-sidebar-rail {
+    position: relative;
+    background:
+      linear-gradient(180deg, rgba(246, 246, 214, 0.05), transparent 22%),
+      linear-gradient(100deg, rgba(13, 13, 8, 0.92), rgba(5, 5, 3, 0.82) 72%);
+    box-shadow:
+      10px 0 34px -14px rgba(0, 0, 0, 0.90),
+      inset 1px 0 0 rgba(246, 246, 214, 0.05);
+  }
+
+  .vendor-sidebar-rail::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(170, 44, 31, 0.55) 0%,
+      rgba(246, 246, 214, 0.32) 16%,
+      rgba(246, 246, 214, 0.12) 52%,
+      rgba(246, 246, 214, 0.04) 100%
+    );
+    box-shadow: 0 0 12px rgba(170, 44, 31, 0.20);
+  }
+
   .vendor-loading-ring {
     width: 48px;
     height: 48px;
@@ -176,6 +256,32 @@
   @keyframes vendor-spin {
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  /* Blush halo on the mobile "create" button — a thin #E5D4CC ring that breathes
+     outward and fades, a small signature flourish on the primary action. */
+  .vendor-fab-halo {
+    animation: vendor-fab-halo 3.4s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+  @keyframes vendor-fab-halo {
+    0%,
+    100% {
+      transform: scale(1);
+      opacity: 0;
+    }
+    50% {
+      transform: scale(1.2);
+      opacity: 0.4;
+    }
+  }
+  /* Respect reduced-motion: keep a calm static ring, drop the pulse. */
+  @media (prefers-reduced-motion: reduce) {
+    .vendor-fab-halo {
+      animation: none;
+      opacity: 0.4;
+      transform: scale(1.12);
     }
   }
 }

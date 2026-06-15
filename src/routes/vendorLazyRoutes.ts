@@ -26,6 +26,7 @@ export const VendorDashboardContent = lazyWithPreload(() => import("@/pages/vend
 export const VendorEvents = lazyWithPreload(() => import("@/pages/vendor/VendorEvents"));
 export const VendorEventDetail = lazyWithPreload(() => import("@/pages/vendor/VendorEventDetail"));
 export const VendorCreateEvent = lazyWithPreload(() => import("@/pages/vendor/VendorCreateEvent"));
+export const VendorSeatMaps = lazyWithPreload(() => import("@/pages/vendor/VendorSeatMaps"));
 export const VendorOrders = lazyWithPreload(() => import("@/pages/vendor/VendorOrders"));
 export const VendorRefunds = lazyWithPreload(() => import("@/pages/vendor/VendorRefunds"));
 export const VendorAttendees = lazyWithPreload(() => import("@/pages/vendor/VendorAttendees"));
@@ -49,6 +50,8 @@ export const prefetchByModule: Record<string, () => void> = {
     void VendorEvents.preload();
     void VendorEventDetail.preload();
     void VendorCreateEvent.preload();
+    // Seat Map Studio shares the "events" permission/module, so warm it here too.
+    void VendorSeatMaps.preload();
   },
   orders: () => {
     void VendorOrders.preload();

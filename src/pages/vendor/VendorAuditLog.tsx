@@ -20,7 +20,11 @@ import {
   CollapsibleSection,
 } from "@/components/vendor/VendorKit";
 import { fmtDate, fmtNumber, fmtTime, fmtTimeAgo } from "@/lib/format";
-import { downloadCsv } from "@/lib/csv";
+import { downloadXlsx } from "@/lib/xlsx";
+import { cn } from "@/lib/utils";
+import { useOrganizer } from "@/contexts/OrganizerContext";
+import CheckinInsights from "@/components/vendor/CheckinInsights";
+import { analyzeCheckins, type CheckinAuditRow } from "@/lib/checkinAudit";
 
 const categoryColors: Record<string, string> = {
   Auth: "bg-primary/10 text-primary",
@@ -40,9 +44,9 @@ const CATEGORY_ORDER = [
 ];
 
 function categoryForAction(action: string): string {
-  if (/^(login|logout|signup|password_change|2fa_|session_|email_change|account_delete)/.test(action)) return "Auth";
-  if (/^(event_|publish_|venue_|media_)/.test(action)) return "Events";
-  if (/^refund_/.test(action)) return "Orders";
+  if (/^(login|logout|signup|password_change|2fa_|backup_codes_|sessions?_|email_change|account_delete)/.test(action)) return "Auth";
+  if (/^(event_|publish_|venue_|media_|seatmap_)/.test(action)) return "Events";
+  if (/^(refund_|installment_)/.test(action)) return "Orders";
   if (/^(checkin|scanner_)/.test(action)) return "Check-in";
   if (/^pr_/.test(action)) return "PR";
   if (/^report_/.test(action)) return "Analytics";
@@ -86,9 +90,11 @@ function describeAudit(action: string, d: Detail): string {
   const ev = quoted(d.title, shortId(d.id) || "event");
   switch (action) {
     case "login":
-      return `Signed in${d.via === "auto" ? " (auto session)" : d.via === "signup_existing_email" ? " (via signup form)" : ""}${d.email ? ` as ${d.email}` : ""}`;
+      return `Signed in${d.via === "auto" ? " (auto session)" : d.via === "signup_existing_email" ? " (via signup form)" : d.via === "2fa" ? " (two-factor verified)" : d.via === "2fa_backup" ? " (recovery code)" : ""}${d.email ? ` as ${d.email}` : ""}`;
+    case "login_2fa_challenge":
+      return `Password accepted — sent a two-factor ${d.method === "email" ? "code by email" : "prompt"}${d.email ? ` for ${d.email}` : ""}`;
     case "login_failed":
-      return `Failed sign-in attempt${d.email ? ` for ${d.email}` : ""} — wrong password`;
+      return `Failed sign-in attempt${d.email ? ` for ${d.email}` : ""} — ${d.reason === "2fa_code" ? "wrong two-factor code" : "wrong password"}`;
     case "logout":
       return "Signed out";
     case "signup":
@@ -121,14 +127,34 @@ function describeAudit(action: string, d: Detail): string {
       return `Viewed event ${ev}`;
     case "venue_create":
       return `Added venue ${quoted(d.name)}`;
+    case "venue_update":
+      return `Updated venue ${quoted(d.name)}`;
+    case "venue_delete":
+      return `Removed venue ${quoted(d.name)}`;
     case "media_upload":
       return `Uploaded image ${str(d.name)}${d.bytes ? ` (${formatBytes(d.bytes)})` : ""}`;
+    case "seatmap_generate":
+      return `Generated a seat map with AI${d.edit ? " (edited an existing layout)" : ""}`;
+    case "account_export":
+      return `Exported ${d.scope === "organization" ? "the full organization dataset" : "personal account data"}`;
     case "refund_approved":
       return `Approved refund${d.buyer ? ` for ${str(d.buyer)}` : ""}${d.event ? ` on ${quoted(d.event)}` : ""}${d.amount != null ? ` ($${str(d.amount)})` : ""}`;
     case "refund_denied":
       return `Denied refund request${d.buyer ? ` from ${str(d.buyer)}` : ""}${d.event ? ` on ${quoted(d.event)}` : ""}`;
+    case "installment_plan_create":
+      return `Started an installment plan${d.buyer ? ` for ${str(d.buyer)}` : ""}${d.type ? ` — ${str(d.qty) || 1} × ${str(d.type)}` : ""}${d.event ? ` on ${quoted(d.event)}` : ""}${d.total != null ? ` ($${str(d.total)}, $${str(d.deposit)} deposit)` : ""}`;
+    case "installment_payment_record":
+      return `Recorded an installment payment${d.buyer ? ` from ${str(d.buyer)}` : ""}${d.amount != null ? ` ($${str(d.amount)}${d.method ? ` ${str(d.method)}` : ""})` : ""}${d.event ? ` on ${quoted(d.event)}` : ""}${d.completed ? " — plan fully paid" : ""}`;
+    case "installment_due_extend":
+      return `Extended installment due dates${d.days != null ? ` by ${str(d.days)} day(s)` : ""}${d.buyer ? ` for ${str(d.buyer)}` : ""}${d.event ? ` on ${quoted(d.event)}` : ""}`;
+    case "installment_plan_cancel":
+      return `Cancelled an installment plan${d.buyer ? ` for ${str(d.buyer)}` : ""}${d.event ? ` on ${quoted(d.event)}` : ""} — spot released${d.reason ? ` (“${str(d.reason)}”)` : ""}`;
+    case "installment_plan_default":
+      return `Installment plan ${d.auto ? "auto-defaulted" : "marked defaulted"}${d.buyer ? ` for ${str(d.buyer)}` : ""}${d.event ? ` on ${quoted(d.event)}` : ""} — spot released for resale${d.paid != null && d.total != null ? ` ($${str(d.paid)} of $${str(d.total)} collected)` : ""}`;
+    case "installment_resale_record":
+      return `Recorded resale of ${str(d.resold) || 0} released spot(s)${d.type ? ` × ${str(d.type)}` : ""}${d.event ? ` on ${quoted(d.event)}` : ""}${d.price != null ? ` at $${str(d.price)} each` : ""}`;
     case "checkin":
-      return `Checked in ${str(d.buyer) || "an attendee"}${d.qty ? ` (×${str(d.qty)})` : ""}${d.event ? ` for ${quoted(d.event)}` : ""}${d.source ? ` via ${str(d.source)}` : ""}`;
+      return `Checked in ${str(d.buyer) || "an attendee"}${d.qty ? ` (×${str(d.qty)})` : ""}${d.event ? ` for ${quoted(d.event)}` : ""}${d.source ? ` via ${str(d.source)}` : ""}${d.scannerId ? ` (gate ${shortId(d.scannerId)})` : ""}`;
     case "checkin_undo":
       return `Reversed a check-in${d.buyer ? ` for ${str(d.buyer)}` : ""}${d.event ? ` on ${quoted(d.event)}` : ""}`;
     case "checkin_denied":
@@ -198,9 +224,17 @@ function describeAudit(action: string, d: Detail): string {
     case "password_change":
       return "Changed account password";
     case "2fa_enabled":
-      return "Enabled two-factor authentication";
+      return d.method === "email"
+        ? `Enabled two-factor authentication — email${d.email ? ` to ${str(d.email)}` : ""}`
+        : d.method === "totp"
+          ? "Enabled two-factor authentication — authenticator app"
+          : "Enabled two-factor authentication";
     case "2fa_disabled":
       return "Disabled two-factor authentication";
+    case "2fa_backup_used":
+      return `Signed in with a recovery code${d.remaining != null ? ` — ${str(d.remaining)} left` : ""}`;
+    case "backup_codes_regenerate":
+      return `Regenerated two-factor recovery codes${d.count != null ? ` (${str(d.count)} new)` : ""}`;
     case "account_update":
       return `Updated display name${d.displayName ? ` to ${quoted(d.displayName)}` : ""}`;
     case "logo_update":
@@ -237,6 +271,8 @@ interface DecoratedEntry {
   description: string;
   /** Valid timestamp or null (legacy rows). */
   date: Date | null;
+  /** Parsed detail JSON, reused by the check-in analysis (avoids a second parse). */
+  parsed: Detail;
   /** Lowercased haystack for the search box. */
   blob: string;
 }
@@ -244,14 +280,16 @@ interface DecoratedEntry {
 function decorate(entry: AuditEntry): DecoratedEntry {
   const detail = parseDetail(entry.detail);
   const description = describeAudit(entry.action, detail);
-  const parsed = entry.createdAt ? new Date(entry.createdAt) : null;
-  const date = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+  const category = categoryForAction(entry.action);
+  const ts = entry.createdAt ? new Date(entry.createdAt) : null;
+  const date = ts && !Number.isNaN(ts.getTime()) ? ts : null;
   return {
     entry,
-    category: categoryForAction(entry.action),
+    category,
     description,
     date,
-    blob: [entry.action, description, entry.detail || "", entry.userName || entry.userId || ""]
+    parsed: detail,
+    blob: [entry.action, description, category, entry.detail || "", entry.userName || entry.userId || ""]
       .join(" ")
       .toLowerCase(),
   };
@@ -270,11 +308,25 @@ function dayLabel(date: Date | null): string {
 
 const PAGE_SIZE = 50;
 
+const MODE_KEY = "audit-mode";
+const initialMode = (): "all" | "checkin" => {
+  try {
+    return localStorage.getItem(MODE_KEY) === "checkin" ? "checkin" : "all";
+  } catch {
+    return "all";
+  }
+};
+
 export default function VendorAuditLog() {
   const { toast } = useToast();
+  const { me } = useOrganizer();
   const [search, setSearch] = useState("");
   const [userFilter, setUserFilter] = useState("all");
   const [category, setCategory] = useState("all");
+  // Check-in mode: a per-staff fraud view bolted onto the same page.
+  const [mode, setMode] = useState<"all" | "checkin">(initialMode);
+  const [actionFilter, setActionFilter] = useState("all");
+  const [selectedStaff, setSelectedStaff] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE_SIZE);
   const [rows, setRows] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -326,7 +378,24 @@ export default function VendorAuditLog() {
   // Reset pagination whenever the visible set changes shape.
   useEffect(() => {
     setShown(PAGE_SIZE);
-  }, [search, category, userFilter]);
+  }, [search, category, userFilter, mode, actionFilter, selectedStaff]);
+
+  // Persist the mode so the owner lands back where they left off.
+  useEffect(() => {
+    try {
+      localStorage.setItem(MODE_KEY, mode);
+    } catch {
+      /* ignore */
+    }
+  }, [mode]);
+
+  const changeMode = (m: "all" | "checkin") => {
+    setMode(m);
+    if (m === "all") {
+      setActionFilter("all");
+      setSelectedStaff(null);
+    }
+  };
 
   // Compute descriptions/categories once per load; newest first for coherent date groups.
   const decorated = useMemo(() => {
@@ -353,12 +422,38 @@ export default function VendorAuditLog() {
     return opts;
   }, [searchFiltered, category]);
 
-  const filtered = useMemo(
-    () => (category === "all" ? searchFiltered : searchFiltered.filter((d) => d.category === category)),
-    [searchFiltered, category]
-  );
+  // In check-in mode the category is pinned to "Check-in"; the chips row is hidden.
+  const effectiveCategory = mode === "checkin" ? "Check-in" : category;
+
+  const filtered = useMemo(() => {
+    let list =
+      effectiveCategory === "all" ? searchFiltered : searchFiltered.filter((d) => d.category === effectiveCategory);
+    if (mode === "checkin") {
+      if (actionFilter !== "all") list = list.filter((d) => d.entry.action === actionFilter);
+      if (selectedStaff) list = list.filter((d) => d.entry.userId === selectedStaff);
+    }
+    return list;
+  }, [searchFiltered, effectiveCategory, mode, actionFilter, selectedStaff]);
 
   const visible = useMemo(() => filtered.slice(0, shown), [filtered, shown]);
+
+  // Check-in analysis spans every staffer in the search scope, ignoring the drill-down filters
+  // (so the scoreboard stays a full team comparison even while you read one person's rows).
+  const checkinRows = useMemo<CheckinAuditRow[]>(
+    () =>
+      searchFiltered
+        .filter((d) => d.category === "Check-in")
+        .map((d) => ({
+          id: d.entry.id,
+          userId: d.entry.userId,
+          userName: d.entry.userName ?? null,
+          action: d.entry.action,
+          date: d.date,
+          detail: d.parsed,
+        })),
+    [searchFiltered]
+  );
+  const checkinAnalysis = useMemo(() => analyzeCheckins(checkinRows, me?.user.id ?? null), [checkinRows, me]);
 
   // Date group headers (Today / Yesterday / older) over the paginated slice.
   const groups = useMemo(() => {
@@ -372,11 +467,16 @@ export default function VendorAuditLog() {
     return out;
   }, [visible]);
 
-  const filtersActive = search.trim() !== "" || category !== "all";
+  const filtersActive =
+    search.trim() !== "" ||
+    category !== "all" ||
+    (mode === "checkin" && (actionFilter !== "all" || selectedStaff !== null));
 
   const clearFilters = () => {
     setSearch("");
     setCategory("all");
+    setActionFilter("all");
+    setSelectedStaff(null);
   };
 
   const exportCsv = () => {
@@ -388,7 +488,7 @@ export default function VendorAuditLog() {
       d.description,
       d.entry.detail || "",
     ]);
-    downloadCsv(`audit-log-${new Date().toISOString().slice(0, 10)}`, [
+    downloadXlsx(`audit-log-${new Date().toISOString().slice(0, 10)}`, [
       ["Time", "User", "Category", "Action", "Description", "Detail"],
       ...body,
     ]);
@@ -402,9 +502,29 @@ export default function VendorAuditLog() {
     <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
       <PageHeader
         title="Audit Log"
-        subtitle="Last 30 days of activity — who did what, across your whole team"
+        subtitle={
+          mode === "checkin"
+            ? "Check-ins by staff — spot who let whom in, and any abuse"
+            : "Last 30 days of activity — who did what, across your whole team"
+        }
         actions={
           <>
+            <div className="flex rounded-lg border border-[#F6F6D6]/10 bg-[#F6F6D6]/5 p-0.5">
+              {(["all", "checkin"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => changeMode(m)}
+                  className={cn(
+                    "px-3 h-8 rounded-md text-xs font-medium transition-colors whitespace-nowrap",
+                    mode === m ? "bg-[#F6F6D6]/15 text-[#F6F6D6]" : "text-muted-foreground hover:text-[#F6F6D6]"
+                  )}
+                  aria-pressed={mode === m}
+                >
+                  {m === "all" ? "All activity" : "Check-ins"}
+                </button>
+              ))}
+            </div>
             <RefreshControl
               refreshing={loading || refreshing}
               onRefresh={() => void load(userFilter, true)}
@@ -461,18 +581,32 @@ export default function VendorAuditLog() {
             </SelectContent>
           </Select>
         </div>
-        <FilterChips
-          value={category}
-          onChange={setCategory}
-          options={categoryOptions}
-          aria-label="Filter by category"
-        />
+        {mode === "all" ? (
+          <FilterChips
+            value={category}
+            onChange={setCategory}
+            options={categoryOptions}
+            aria-label="Filter by category"
+          />
+        ) : null}
         {!loading && filtersActive ? (
           <p className="text-xs text-muted-foreground">
             Showing {fmtNumber(filtered.length)} of {fmtNumber(rows.length)} entries
           </p>
         ) : null}
       </div>
+
+      {mode === "checkin" && !error && checkinRows.length > 0 ? (
+        <CheckinInsights
+          analysis={checkinAnalysis}
+          rows={checkinRows}
+          search={search}
+          actionFilter={actionFilter}
+          onActionFilter={setActionFilter}
+          selectedStaff={selectedStaff}
+          onSelectStaff={setSelectedStaff}
+        />
+      ) : null}
 
       <div className="glass-card rounded-xl overflow-hidden">
         {loading ? (
@@ -526,7 +660,7 @@ export default function VendorAuditLog() {
                     {group.items.map((d) => (
                       <div
                         key={d.entry.id}
-                        className="rounded-xl bg-black/20 border border-[#E8E8C4]/8 p-3.5"
+                        className="rounded-xl bg-black/20 border border-[#F6F6D6]/10 p-3.5"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <Badge

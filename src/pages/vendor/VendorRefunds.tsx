@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Input } from "@/components/ui/input";
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -11,145 +10,121 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Search, Download, RefreshCw, Undo2, CheckCircle2, XCircle, Hourglass, Percent } from "lucide-react";
+import {
+  Download,
+  Undo2,
+  CheckCircle2,
+  XCircle,
+  Hourglass,
+  Banknote,
+  ArrowRight,
+  Search,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganizer } from "@/contexts/OrganizerContext";
-import { VendorPage, VendorStatCard } from "@/components/vendor/VendorUi";
+import { useOrganizerData } from "@/hooks/useOrganizerData";
 import {
-  fetchRefundRequests,
-  decideRefund,
-  fetchOrganizerEvents,
-  type RefundRequest,
-} from "@/services/organizerApi";
+  PageHeader,
+  StatCard,
+  StatStrip,
+  FilterChips,
+  SearchInput,
+  SortMenu,
+  EmptyState,
+  ErrorState,
+  RefreshControl,
+  StatusBadge,
+  DetailSheet,
+  DetailRow,
+  CopyButton,
+} from "@/components/vendor/VendorKit";
+import { ResponsiveConfirm } from "@/components/vendor/ResponsiveModal";
+import { fmtMoney, fmtNumber, fmtDateTime, fmtTimeAgo } from "@/lib/format";
+import { downloadXlsx } from "@/lib/xlsx";
+import { cn } from "@/lib/utils";
+import { fetchRefundRequests, decideRefund, type RefundRequest } from "@/services/organizerApi";
 
-const refundStatusColors: Record<string, string> = {
-  pending: "bg-amber-500/10 text-amber-500",
-  approved: "bg-success/10 text-success",
-  denied: "bg-destructive/10 text-destructive",
-};
+type ViewFilter = "pending" | "approved" | "denied" | "history" | "all";
+type SortKey = "newest" | "oldest-pending" | "amount-desc" | "amount-asc";
 
-function statusLabel(status: string) {
-  return status
-    .split("_")
-    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
-    .join(" ");
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest-pending", label: "Oldest pending first" },
+  { value: "amount-desc", label: "Highest amount" },
+  { value: "amount-asc", label: "Lowest amount" },
+];
+
+/** Shared StatusBadge with a destructive override for "denied" (not in the global map). */
+function RefundStatusBadge({ status, className }: { status: string; className?: string }) {
+  return (
+    <StatusBadge
+      status={status}
+      className={cn(status === "denied" && "bg-destructive/10 text-destructive", className)}
+    />
+  );
 }
 
-function csvEscape(value: unknown): string {
-  const s = String(value ?? "");
-  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
+function SkeletonRows({ count = 4, className }: { count?: number; className?: string }) {
+  return (
+    <div className={cn("space-y-2 p-4", className)} aria-hidden>
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="h-16 rounded-lg bg-[#F6F6D6]/5 animate-pulse" />
+      ))}
+    </div>
+  );
 }
 
-/** Compact "when was it last refreshed" label. Buckets so it never ticks like a clock. */
-const fmtTimeAgo = (date: Date | null): string => {
-  if (!date) return "";
-  const secs = Math.floor((Date.now() - date.getTime()) / 1000);
-  if (secs < 60) return "just now";
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return date.toLocaleDateString();
+const ts = (iso?: string | null): number => {
+  const t = new Date(iso ?? "").getTime();
+  return Number.isNaN(t) ? 0 : t;
 };
-
-const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString() : "—");
-
-type ViewFilter = "pending" | "history" | "all";
 
 export default function VendorRefunds() {
   const { toast } = useToast();
   const { me, can } = useOrganizer();
   const canEdit = can("orders", "edit");
 
-  const [refunds, setRefunds] = useState<RefundRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
-  // Bumps once a minute purely so the "Updated Xm ago" label stays fresh. Not a countdown.
-  const [, setLabelTick] = useState(0);
+  // Primary fetch: skeleton on first load only, previous data kept + dimmed on refresh.
+  const refundsData = useOrganizerData(() => fetchRefundRequests(), []);
 
-  const [events, setEvents] = useState<{ id: string; title: string }[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
+  // Decisions apply locally right away — no full-page reload for one row. An override
+  // only masks a row while the server still reports it pending; once a resync returns
+  // the decided row, the server's decidedAt/decidedBy win.
+  const [overrides, setOverrides] = useState<Record<string, Partial<RefundRequest>>>({});
+  const refunds = useMemo(() => {
+    const rows = refundsData.data ?? [];
+    return rows.map((r) => (overrides[r.id] && r.status === "pending" ? { ...r, ...overrides[r.id] } : r));
+  }, [refundsData.data, overrides]);
+
+  const [search, setSearch] = useState("");
   const [eventFilter, setEventFilter] = useState("all");
   const [view, setView] = useState<ViewFilter>("pending");
+  const [sort, setSort] = useState<SortKey>("newest");
 
-  const [detail, setDetail] = useState<RefundRequest | null>(null);
-  const [refundDecision, setRefundDecision] = useState<{
-    id: string;
-    action: "approve" | "deny";
-    buyer: string;
-    amount: number;
-    reason?: string;
-  } | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const detail = useMemo(() => refunds.find((r) => r.id === detailId) ?? null, [refunds, detailId]);
+
+  const [decision, setDecision] = useState<{ request: RefundRequest; action: "approve" | "deny" } | null>(null);
   const [deciding, setDeciding] = useState(false);
 
-  const loadRefunds = useCallback(
-    async (showSpinner = false) => {
-      if (showSpinner) setLoading(true);
-      try {
-        const r = await fetchRefundRequests();
-        setRefunds(r);
-        setLastRefreshed(new Date());
-      } catch (e) {
-        toast({
-          title: "Could not load refund requests",
-          description: e instanceof Error ? e.message : undefined,
-          variant: "destructive",
-        });
-      } finally {
-        setLoading(false);
-      }
-    },
-    [toast]
-  );
+  /* ───────── Stats — always the full dataset, never the active filters ───────── */
 
-  useEffect(() => {
-    void loadRefunds(true);
-    fetchOrganizerEvents()
-      .then((ev) => setEvents(ev.map((e) => ({ id: e.id, title: e.title }))))
-      .catch(() => {
-        /* event filter is optional — the list still works without it */
-      });
-  }, [loadRefunds]);
-
-  // Keep the "Updated Xm ago" label current without ticking like a clock.
-  useEffect(() => {
-    const id = window.setInterval(() => setLabelTick((t) => t + 1), 60_000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  // Stats always reflect the full dataset, never the active filters.
   const stats = useMemo(() => {
     const pending = refunds.filter((r) => r.status === "pending");
     const approved = refunds.filter((r) => r.status === "approved");
     const denied = refunds.filter((r) => r.status === "denied");
-    const sum = (rows: RefundRequest[]) => rows.reduce((s, r) => s + r.amount, 0);
+    const sum = (rows: RefundRequest[]) => rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
     const decided = approved.length + denied.length;
+    const oldestPending = pending.reduce<string | null>(
+      (oldest, r) => (!oldest || ts(r.createdAt) < ts(oldest) ? r.createdAt : oldest),
+      null
+    );
     return {
       pendingCount: pending.length,
       pendingAmount: sum(pending),
@@ -159,14 +134,25 @@ export default function VendorRefunds() {
       deniedAmount: sum(denied),
       approvalRate: decided ? Math.round((approved.length / decided) * 100) : null,
       decidedCount: decided,
+      oldestPending,
     };
   }, [refunds]);
 
-  const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  /* ───────── Filtering / sorting ───────── */
+
+  // Event options come from the rows themselves (client-side on eventId/eventTitle).
+  const eventOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of refunds) {
+      if (r.eventId && !map.has(r.eventId)) map.set(r.eventId, r.eventTitle || r.eventId);
+    }
+    return Array.from(map, ([id, title]) => ({ id, title })).sort((a, b) => a.title.localeCompare(b.title));
+  }, [refunds]);
+
+  // Event + search first, so the status chips can show counts of what you'd actually see.
+  const baseFiltered = useMemo(() => {
+    const q = search.trim().toLowerCase();
     return refunds.filter((r) => {
-      if (view === "pending" && r.status !== "pending") return false;
-      if (view === "history" && r.status === "pending") return false;
       if (eventFilter !== "all" && r.eventId !== eventFilter) return false;
       if (!q) return true;
       return (
@@ -177,86 +163,149 @@ export default function VendorRefunds() {
         r.reason.toLowerCase().includes(q)
       );
     });
-  }, [refunds, view, eventFilter, searchQuery]);
+  }, [refunds, eventFilter, search]);
+
+  const chipCounts = useMemo(() => {
+    let pending = 0;
+    let approved = 0;
+    let denied = 0;
+    for (const r of baseFiltered) {
+      if (r.status === "pending") pending += 1;
+      else if (r.status === "approved") approved += 1;
+      else if (r.status === "denied") denied += 1;
+    }
+    return {
+      pending,
+      approved,
+      denied,
+      decided: baseFiltered.length - pending,
+      all: baseFiltered.length,
+    };
+  }, [baseFiltered]);
+
+  const viewChips = [
+    { value: "pending", label: "Needs review", count: chipCounts.pending },
+    { value: "approved", label: "Approved", count: chipCounts.approved },
+    { value: "denied", label: "Denied", count: chipCounts.denied },
+    { value: "history", label: "Decided", count: chipCounts.decided },
+    { value: "all", label: "All", count: chipCounts.all },
+  ];
+
+  const filtered = useMemo(() => {
+    const rows = baseFiltered.filter((r) => {
+      if (view === "pending") return r.status === "pending";
+      if (view === "approved") return r.status === "approved";
+      if (view === "denied") return r.status === "denied";
+      if (view === "history") return r.status !== "pending";
+      return true;
+    });
+    const sorted = [...rows];
+    sorted.sort((a, b) => {
+      switch (sort) {
+        case "oldest-pending": {
+          const ap = a.status === "pending" ? 0 : 1;
+          const bp = b.status === "pending" ? 0 : 1;
+          if (ap !== bp) return ap - bp;
+          return ts(a.createdAt) - ts(b.createdAt);
+        }
+        case "amount-desc":
+          return (Number(b.amount) || 0) - (Number(a.amount) || 0);
+        case "amount-asc":
+          return (Number(a.amount) || 0) - (Number(b.amount) || 0);
+        default:
+          return ts(b.createdAt) - ts(a.createdAt);
+      }
+    });
+    return sorted;
+  }, [baseFiltered, view, sort]);
+
+  const filtersActive = search.trim() !== "" || eventFilter !== "all";
+
+  const clearFilters = () => {
+    setSearch("");
+    setEventFilter("all");
+  };
+
+  /* ───────── Export ───────── */
 
   const exportCsv = () => {
     if (filtered.length === 0) {
       toast({ title: "Nothing to export", variant: "destructive" });
       return;
     }
-    const header = [
-      "id", "orderId", "event", "buyer", "email", "amount", "currency",
-      "quantity", "ticketType", "reason", "status", "requestedAt", "decidedAt", "decidedBy",
-    ];
-    const rows = filtered.map((r) =>
+    const rows: unknown[][] = [
       [
+        "id", "orderId", "event", "buyer", "email", "amount", "currency",
+        "quantity", "ticketType", "reason", "status", "requestedAt", "decidedAt", "decidedBy",
+      ],
+      ...filtered.map((r) => [
         r.id, r.orderId, r.eventTitle, r.buyerName, r.buyerEmail || "", r.amount, r.currency || "USD",
         r.quantity ?? "", r.ticketType || "", r.reason, r.status, r.createdAt, r.decidedAt || "", r.decidedBy || "",
-      ]
-        .map(csvEscape)
-        .join(",")
-    );
-    const csv = [header.join(","), ...rows].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `refunds-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast({ title: "Export ready", description: `${filtered.length} refund requests exported` });
+      ]),
+    ];
+    downloadXlsx(`refunds-${new Date().toISOString().slice(0, 10)}`, rows, "Refunds");
+    toast({
+      title: "Export ready",
+      description: `${filtered.length} refund request${filtered.length === 1 ? "" : "s"} exported`,
+    });
   };
 
+  /* ───────── Decision flow (exact decideRefund semantics) ───────── */
+
   const confirmRefundDecision = async () => {
-    if (!refundDecision) return;
+    if (!decision) return;
+    const { request, action } = decision;
     setDeciding(true);
     try {
-      const res = await decideRefund(refundDecision.id, refundDecision.action);
+      const res = await decideRefund(request.id, action);
       // Apply the decision locally right away — no full-page reload for one row.
-      setRefunds((prev) =>
-        prev.map((r) =>
-          r.id === refundDecision.id
-            ? {
-                ...r,
-                status: res.status,
-                decidedAt: new Date().toISOString(),
-                decidedBy: me?.user.displayName || me?.user.email || "You",
-                orderStatus: refundDecision.action === "approve" ? "refunded" : "confirmed",
-              }
-            : r
-        )
-      );
+      setOverrides((prev) => ({
+        ...prev,
+        [request.id]: {
+          status: res.status,
+          decidedAt: new Date().toISOString(),
+          decidedBy: me?.user.displayName || me?.user.email || "You",
+          orderStatus: action === "approve" ? "refunded" : "confirmed",
+        },
+      }));
       toast({
-        title: refundDecision.action === "approve" ? "Refund approved" : "Refund denied",
+        title: action === "approve" ? "Refund approved" : "Refund denied",
         description:
-          refundDecision.action === "approve"
-            ? `$${refundDecision.amount.toLocaleString()} goes back to ${refundDecision.buyer}. They've been notified.`
-            : `${refundDecision.buyer}'s request was declined. They've been notified.`,
+          action === "approve"
+            ? `${fmtMoney(request.amount, request.currency)} goes back to ${request.buyerName}. They've been notified.`
+            : `${request.buyerName}'s request was declined. They've been notified.`,
       });
-      setRefundDecision(null);
-      setDetail(null);
+      setDecision(null);
+      setDetailId(null);
+      // Resync with the server in the background (data dims, never blanks) so
+      // decidedAt/decidedBy and any other reviewers' decisions become authoritative.
+      void refundsData.refresh();
     } catch (e) {
       toast({
         title: "Could not process refund decision",
         description: e instanceof Error ? e.message : undefined,
         variant: "destructive",
       });
-      // The request may have been decided elsewhere — resync quietly.
-      void loadRefunds();
+      // The request may have been decided elsewhere — resync quietly (data dims, never blanks).
+      void refundsData.refresh();
     } finally {
       setDeciding(false);
     }
   };
 
-  const decisionButtons = (r: RefundRequest, size: "sm" | "lg" = "sm") => (
+  const decisionButtons = (r: RefundRequest, size: "row" | "full" = "row") => (
     <>
       <Button
         size="sm"
         variant="outline"
-        className={`${size === "lg" ? "h-10 flex-1" : ""} text-success border-success/30 hover:bg-success/10`}
+        className={cn(
+          size === "full" ? "h-11 sm:h-10 flex-1" : "h-9",
+          "text-success border-success/30 hover:bg-success/10"
+        )}
+        disabled={deciding}
         onClick={(e) => {
           e.stopPropagation();
-          setRefundDecision({ id: r.id, action: "approve", buyer: r.buyerName, amount: r.amount, reason: r.reason });
+          setDecision({ request: r, action: "approve" });
         }}
       >
         Approve
@@ -264,10 +313,14 @@ export default function VendorRefunds() {
       <Button
         size="sm"
         variant="outline"
-        className={`${size === "lg" ? "h-10 flex-1" : ""} text-destructive border-destructive/30 hover:bg-destructive/10`}
+        className={cn(
+          size === "full" ? "h-11 sm:h-10 flex-1" : "h-9",
+          "text-destructive border-destructive/30 hover:bg-destructive/10"
+        )}
+        disabled={deciding}
         onClick={(e) => {
           e.stopPropagation();
-          setRefundDecision({ id: r.id, action: "deny", buyer: r.buyerName, amount: r.amount, reason: r.reason });
+          setDecision({ request: r, action: "deny" });
         }}
       >
         Deny
@@ -275,363 +328,432 @@ export default function VendorRefunds() {
     </>
   );
 
-  const emptyMessage =
-    view === "pending"
-      ? "You're all caught up — no refund requests waiting on you."
-      : view === "history"
-        ? "No decided refund requests yet."
-        : "No refund requests — buyers haven't asked for their money back.";
+  /* ───────── Empty states ───────── */
+
+  const trueEmpty = !refundsData.loading && refunds.length === 0;
+
+  const viewEmpty = (() => {
+    if (filtersActive) {
+      return (
+        <EmptyState
+          icon={Search}
+          title="No requests match"
+          hint="Try a different search, status, or event filter."
+          action={
+            <Button variant="outline" className="h-11 sm:h-10" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          }
+        />
+      );
+    }
+    if (view === "pending") {
+      return (
+        <EmptyState
+          icon={CheckCircle2}
+          title="You're all caught up"
+          hint="No refund requests waiting on you."
+          action={
+            stats.decidedCount > 0 ? (
+              <Button variant="outline" className="h-11 sm:h-10" onClick={() => setView("history")}>
+                View decided requests
+              </Button>
+            ) : undefined
+          }
+        />
+      );
+    }
+    return (
+      <EmptyState
+        icon={Undo2}
+        title={
+          view === "approved"
+            ? "No approved refunds yet"
+            : view === "denied"
+              ? "No denied requests yet"
+              : "No decided refund requests yet"
+        }
+        hint="Decisions you make will show up here with who decided and when."
+      />
+    );
+  })();
+
+  /* ───────── Render ───────── */
 
   return (
-    <VendorPage
-      className="p-4 sm:p-6 max-w-[1400px] mx-auto"
-      title="Refunds"
-      subtitle="Review buyer refund requests, approve or deny them, and keep a trail of every decision."
-      actions={
-        <>
-          {lastRefreshed && (
-            <span className="hidden sm:inline text-xs text-zinc-500 tabular-nums whitespace-nowrap">
-              Updated {fmtTimeAgo(lastRefreshed)}
-            </span>
-          )}
-          {/* Refresh — fires immediately, spinner only while the fetch is in flight */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void loadRefunds(true)}
-            disabled={loading}
-            className="bg-[#F6F6D6]/5 border-[#F6F6D6]/10 text-zinc-300 hover:bg-[#F6F6D6]/10 hover:text-[#F6F6D6]"
-          >
-            <RefreshCw className={`h-4 w-4 mr-1 ${loading ? "animate-spin" : ""}`} />
-            Refresh
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={exportCsv}
-            disabled={filtered.length === 0}
-            className="bg-[#F6F6D6]/5 border-[#F6F6D6]/10 text-zinc-300 hover:bg-[#F6F6D6]/10 hover:text-[#F6F6D6]"
-          >
-            <Download className="h-4 w-4 mr-1" /> Export CSV
-          </Button>
-        </>
-      }
-    >
-      {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <VendorStatCard
-          label="Awaiting review"
-          value={String(stats.pendingCount)}
-          hint={stats.pendingCount ? `$${stats.pendingAmount.toLocaleString()} on hold` : "Nothing waiting"}
-          icon={Hourglass}
-          accent="rust"
-        />
-        <VendorStatCard
-          label="Approved"
-          value={String(stats.approvedCount)}
-          hint={`$${stats.approvedAmount.toLocaleString()} returned`}
-          icon={CheckCircle2}
-          accent="green"
-        />
-        <VendorStatCard
-          label="Denied"
-          value={String(stats.deniedCount)}
-          hint={`$${stats.deniedAmount.toLocaleString()} kept`}
-          icon={XCircle}
-          accent="cream"
-        />
-        <VendorStatCard
-          label="Approval rate"
-          value={stats.approvalRate == null ? "—" : `${stats.approvalRate}%`}
-          hint={stats.decidedCount ? `of ${stats.decidedCount} decided` : "No decisions yet"}
-          icon={Percent}
-          accent="gold"
-        />
-      </div>
-
-      {/* Filters */}
-      <div className="glass-card rounded-xl p-4">
-        <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
-          <ToggleGroup
-            type="single"
-            value={view}
-            onValueChange={(value) => {
-              if (value) setView(value as ViewFilter);
-            }}
-            className="bg-muted/50 rounded-lg p-1 self-start"
-          >
-            <ToggleGroupItem value="pending" className="text-xs px-3 data-[state=on]:bg-primary data-[state=on]:text-[#13130D] data-[state=on]:shadow-sm">
-              Needs review{stats.pendingCount ? ` (${stats.pendingCount})` : ""}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="history" className="text-xs px-3 data-[state=on]:bg-primary data-[state=on]:text-[#13130D] data-[state=on]:shadow-sm">
-              History
-            </ToggleGroupItem>
-            <ToggleGroupItem value="all" className="text-xs px-3 data-[state=on]:bg-primary data-[state=on]:text-[#13130D] data-[state=on]:shadow-sm">
-              All
-            </ToggleGroupItem>
-          </ToggleGroup>
-
-          <Select value={eventFilter} onValueChange={setEventFilter}>
-            <SelectTrigger className="w-full sm:w-[220px]">
-              <SelectValue placeholder="All events" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All events</SelectItem>
-              {events.map((e) => (
-                <SelectItem key={e.id} value={e.id}>{e.title}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search by buyer, email, order ID, event, or reason…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
+    <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-[1400px] mx-auto">
+      <PageHeader
+        title="Refunds"
+        subtitle="Review buyer refund requests, approve or deny them, and keep a trail of every decision."
+        actions={
+          <>
+            <RefreshControl
+              refreshing={refundsData.refreshing}
+              onRefresh={() => void refundsData.refresh()}
+              lastUpdated={refundsData.lastUpdated}
             />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={exportCsv}
+              disabled={filtered.length === 0}
+              aria-label={`Export ${filtered.length} refund requests`}
+              className="h-9 bg-[#F6F6D6]/5 border-[#F6F6D6]/10 text-[#C9C9A4] hover:bg-[#F6F6D6]/10 hover:text-[#F6F6D6]"
+            >
+              <Download className="h-4 w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Export ({filtered.length})</span>
+              <span className="sm:hidden ml-1 tabular-nums">({filtered.length})</span>
+            </Button>
+          </>
+        }
+      />
+
+      {refundsData.error && !refundsData.data ? (
+        <div className="glass-card rounded-xl">
+          <ErrorState message={refundsData.error} onRetry={() => void refundsData.refresh()} />
+        </div>
+      ) : (
+        <>
+          {/* Stats */}
+          <div className={cn("transition-opacity", refundsData.refreshing && "opacity-60")}>
+            <StatStrip>
+              <StatCard
+                label="Awaiting review"
+                value={fmtNumber(stats.pendingCount)}
+                hint={
+                  stats.pendingCount && stats.oldestPending
+                    ? `Oldest ${fmtTimeAgo(stats.oldestPending)}`
+                    : "Nothing waiting"
+                }
+                icon={Hourglass}
+                loading={refundsData.loading}
+              />
+              <StatCard
+                label="Pending amount"
+                value={fmtMoney(stats.pendingAmount)}
+                hint="On hold until you decide"
+                icon={Banknote}
+                loading={refundsData.loading}
+              />
+              <StatCard
+                label="Approved total"
+                value={fmtMoney(stats.approvedAmount)}
+                hint={
+                  stats.decidedCount
+                    ? `${fmtNumber(stats.approvedCount)} approved · ${stats.approvalRate}% of decided`
+                    : "No decisions yet"
+                }
+                icon={CheckCircle2}
+                loading={refundsData.loading}
+              />
+              <StatCard
+                label="Denied"
+                value={fmtNumber(stats.deniedCount)}
+                hint={`${fmtMoney(stats.deniedAmount)} kept`}
+                icon={XCircle}
+                loading={refundsData.loading}
+              />
+            </StatStrip>
           </div>
-        </div>
-      </div>
 
-      {/* Requests */}
-      <div className="glass-card rounded-xl overflow-hidden">
-        {/* Mobile cards */}
-        <div className="md:hidden">
-          {loading ? (
-            <p className="p-8 text-center text-sm text-muted-foreground">Loading refund requests…</p>
-          ) : filtered.length === 0 ? (
-            <p className="p-8 text-center text-sm text-muted-foreground">{emptyMessage}</p>
-          ) : (
-            <div className="divide-y divide-border/60">
-              {filtered.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  className="w-full text-left p-4 space-y-2 active:bg-muted/30 transition-colors"
-                  onClick={() => setDetail(r)}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-medium text-sm">{r.buyerName}</p>
-                      <p className="text-xs text-muted-foreground truncate">{r.eventTitle}</p>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <p className="text-sm font-semibold tabular-nums">${r.amount.toLocaleString()}</p>
-                      <Badge variant="secondary" className={refundStatusColors[r.status] || "bg-muted text-muted-foreground"}>
-                        {statusLabel(r.status)}
-                      </Badge>
-                    </div>
-                  </div>
-                  {r.reason && <p className="text-xs text-muted-foreground line-clamp-2">“{r.reason}”</p>}
-                  <p className="text-[11px] text-muted-foreground">
-                    Requested {fmtDate(r.createdAt)}
-                    {r.status !== "pending" && r.decidedAt ? ` · Decided ${fmtDate(r.decidedAt)}${r.decidedBy ? ` by ${r.decidedBy}` : ""}` : ""}
-                  </p>
-                  {canEdit && r.status === "pending" && (
-                    <div className="flex gap-2 pt-1">{decisionButtons(r, "lg")}</div>
-                  )}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Desktop table */}
-        <div className="hidden md:block">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-border hover:bg-transparent">
-                <TableHead>Buyer</TableHead>
-                <TableHead className="hidden lg:table-cell">Event</TableHead>
-                <TableHead className="hidden xl:table-cell">Order</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead className="hidden lg:table-cell">Reason</TableHead>
-                <TableHead className="hidden sm:table-cell">Requested</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Decision</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow className="border-border">
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                    Loading refund requests…
-                  </TableCell>
-                </TableRow>
-              ) : filtered.length === 0 ? (
-                <TableRow className="border-border">
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                    {emptyMessage}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filtered.map((r) => (
-                  <TableRow
-                    key={r.id}
-                    className="border-border cursor-pointer"
-                    onClick={() => setDetail(r)}
-                  >
-                    <TableCell>
-                      <div>
-                        <p className="font-medium text-sm">{r.buyerName}</p>
-                        <p className="text-xs text-muted-foreground">{r.buyerEmail || ""}</p>
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell">{r.eventTitle}</TableCell>
-                    <TableCell className="hidden xl:table-cell">
-                      <div>
-                        <p className="font-mono text-xs">{r.orderId}</p>
-                        {r.quantity ? (
-                          <p className="text-xs text-muted-foreground">
-                            {r.quantity} × {r.ticketType || "ticket"}
-                          </p>
-                        ) : null}
-                      </div>
-                    </TableCell>
-                    <TableCell className="font-semibold tabular-nums">${r.amount.toLocaleString()}</TableCell>
-                    <TableCell className="hidden lg:table-cell text-sm text-muted-foreground max-w-[240px] truncate">
-                      {r.reason || "—"}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell text-sm text-muted-foreground">
-                      {fmtDate(r.createdAt)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary" className={refundStatusColors[r.status] || "bg-muted text-muted-foreground"}>
-                        {statusLabel(r.status)}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {r.status === "pending" ? (
-                        canEdit ? (
-                          <div className="flex justify-end gap-2">{decisionButtons(r)}</div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Awaiting review</span>
-                        )
-                      ) : (
-                        <div className="text-right">
-                          <p className="text-xs text-muted-foreground">{fmtDate(r.decidedAt)}</p>
-                          {r.decidedBy && <p className="text-[11px] text-muted-foreground/70">by {r.decidedBy}</p>}
-                        </div>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
-
-      {/* Request detail */}
-      <Dialog open={!!detail} onOpenChange={(open) => { if (!open) setDetail(null); }}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Undo2 className="h-4 w-4" /> Refund request
-            </DialogTitle>
-            <DialogDescription>
-              {detail ? `${detail.buyerName} · ${detail.eventTitle}` : ""}
-            </DialogDescription>
-          </DialogHeader>
-          {detail && (
-            <div className="space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Amount</p>
-                  <p className="font-semibold tabular-nums">${detail.amount.toLocaleString()} {detail.currency && detail.currency !== "USD" ? detail.currency : ""}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Status</p>
-                  <Badge variant="secondary" className={refundStatusColors[detail.status] || "bg-muted text-muted-foreground"}>
-                    {statusLabel(detail.status)}
-                  </Badge>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Order</p>
-                  <p className="font-mono text-xs">{detail.orderId}</p>
-                  {detail.quantity ? (
-                    <p className="text-xs text-muted-foreground">{detail.quantity} × {detail.ticketType || "ticket"}</p>
-                  ) : null}
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Buyer</p>
-                  <p>{detail.buyerName}</p>
-                  {detail.buyerEmail && <p className="text-xs text-muted-foreground">{detail.buyerEmail}</p>}
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Ordered</p>
-                  <p>{fmtDate(detail.orderDate)}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Refund requested</p>
-                  <p>{fmtDate(detail.createdAt)}</p>
-                </div>
-                {detail.status !== "pending" && (
-                  <div className="col-span-2">
-                    <p className="text-xs text-muted-foreground">Decided</p>
-                    <p>
-                      {fmtDate(detail.decidedAt)}
-                      {detail.decidedBy ? ` · by ${detail.decidedBy}` : ""}
-                    </p>
-                  </div>
-                )}
+          {/* Filters */}
+          {(refunds.length > 0 || filtersActive) && (
+            <div className="glass-card rounded-xl p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <SearchInput
+                  value={search}
+                  onChange={setSearch}
+                  placeholder="Search buyer, email, order ID, event, or reason…"
+                  className="flex-1"
+                />
+                <Select value={eventFilter} onValueChange={setEventFilter}>
+                  <SelectTrigger className="w-full sm:w-[220px] h-11 sm:h-10" aria-label="Filter by event">
+                    <SelectValue placeholder="All events" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All events</SelectItem>
+                    {eventOptions.map((e) => (
+                      <SelectItem key={e.id} value={e.id}>
+                        {e.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <SortMenu
+                  value={sort}
+                  onChange={(v) => setSort(v as SortKey)}
+                  options={SORT_OPTIONS}
+                  className="w-full sm:w-auto"
+                />
               </div>
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Buyer's reason</p>
-                <p className="rounded-lg bg-muted/40 border border-border/60 p-3 text-sm whitespace-pre-wrap">
-                  {detail.reason || "No reason given."}
+              <FilterChips
+                value={view}
+                onChange={(v) => setView(v as ViewFilter)}
+                options={viewChips}
+                aria-label="Filter refund requests by status"
+              />
+              {filtersActive && (
+                <p className="text-xs text-muted-foreground">
+                  Showing {filtered.length} of {refunds.length} request{refunds.length === 1 ? "" : "s"}
                 </p>
-              </div>
+              )}
             </div>
           )}
-          {detail && canEdit && detail.status === "pending" && (
-            <DialogFooter className="gap-2 sm:gap-2">
-              {decisionButtons(detail, "lg")}
-            </DialogFooter>
-          )}
-        </DialogContent>
-      </Dialog>
+
+          {/* Requests */}
+          <div className="glass-card rounded-xl overflow-hidden">
+            {refundsData.loading ? (
+              <SkeletonRows count={4} />
+            ) : trueEmpty ? (
+              <EmptyState
+                icon={Undo2}
+                title="No refund requests — all clear"
+                hint="When buyers ask for their money back, their requests show up here for review."
+              />
+            ) : filtered.length === 0 ? (
+              viewEmpty
+            ) : (
+              <div className={cn("transition-opacity", refundsData.refreshing && "opacity-60")}>
+                {/* Mobile cards */}
+                <div className="md:hidden divide-y divide-border/60">
+                  {filtered.map((r) => (
+                    <div
+                      key={r.id}
+                      role="button"
+                      tabIndex={0}
+                      className="w-full text-left p-4 space-y-2 cursor-pointer active:bg-muted/30 transition-colors"
+                      onClick={() => setDetailId(r.id)}
+                      onKeyDown={(e) => {
+                        // Only handle keys on the card itself — Enter/Space on the inner
+                        // Approve/Deny buttons bubbles here and would also open the sheet.
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setDetailId(r.id);
+                        }
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-medium text-sm">{r.buyerName}</p>
+                          <p className="text-xs text-muted-foreground truncate">{r.eventTitle}</p>
+                        </div>
+                        <div className="text-right shrink-0 space-y-1">
+                          <p className="text-sm font-semibold tabular-nums">{fmtMoney(r.amount, r.currency)}</p>
+                          <RefundStatusBadge status={r.status} />
+                        </div>
+                      </div>
+                      {r.reason && <p className="text-xs text-muted-foreground line-clamp-2">“{r.reason}”</p>}
+                      <p className="text-[11px] text-muted-foreground">
+                        Requested {fmtTimeAgo(r.createdAt)}
+                        {r.status !== "pending" && r.decidedAt
+                          ? ` · Decided ${fmtTimeAgo(r.decidedAt)}${r.decidedBy ? ` by ${r.decidedBy}` : ""}`
+                          : ""}
+                      </p>
+                      {canEdit && r.status === "pending" && (
+                        <div className="flex gap-2 pt-1">{decisionButtons(r, "full")}</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop table */}
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-border hover:bg-transparent">
+                        <TableHead>Buyer</TableHead>
+                        <TableHead className="hidden lg:table-cell">Event</TableHead>
+                        <TableHead className="hidden xl:table-cell">Order</TableHead>
+                        <TableHead>Amount</TableHead>
+                        <TableHead className="hidden lg:table-cell">Reason</TableHead>
+                        <TableHead>Requested</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Decision</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filtered.map((r) => (
+                        <TableRow key={r.id} className="border-border cursor-pointer" onClick={() => setDetailId(r.id)}>
+                          <TableCell>
+                            <div>
+                              <p className="font-medium text-sm">{r.buyerName}</p>
+                              <p className="text-xs text-muted-foreground">{r.buyerEmail || ""}</p>
+                            </div>
+                          </TableCell>
+                          <TableCell className="hidden lg:table-cell max-w-[200px] truncate">{r.eventTitle}</TableCell>
+                          <TableCell className="hidden xl:table-cell">
+                            <div>
+                              <p className="font-mono text-xs">{r.orderId}</p>
+                              {r.quantity ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {r.quantity} × {r.ticketType || "ticket"}
+                                </p>
+                              ) : null}
+                            </div>
+                          </TableCell>
+                          <TableCell className="font-semibold tabular-nums">{fmtMoney(r.amount, r.currency)}</TableCell>
+                          <TableCell className="hidden lg:table-cell text-sm text-muted-foreground max-w-[240px] truncate">
+                            {r.reason || "—"}
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                            <span title={fmtDateTime(r.createdAt)}>{fmtTimeAgo(r.createdAt)}</span>
+                          </TableCell>
+                          <TableCell>
+                            <RefundStatusBadge status={r.status} />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {r.status === "pending" ? (
+                              canEdit ? (
+                                <div className="flex justify-end gap-2">{decisionButtons(r)}</div>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">Awaiting review</span>
+                              )
+                            ) : (
+                              <div className="text-right">
+                                <p className="text-xs text-muted-foreground" title={fmtDateTime(r.decidedAt)}>
+                                  {r.decidedAt ? fmtTimeAgo(r.decidedAt) : "—"}
+                                </p>
+                                {r.decidedBy && <p className="text-[11px] text-muted-foreground/70">by {r.decidedBy}</p>}
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Request detail — bottom sheet on phones, side panel on desktop */}
+      <DetailSheet
+        open={Boolean(detail)}
+        onOpenChange={(open) => {
+          if (!open) setDetailId(null);
+        }}
+        title="Refund request"
+        description={detail ? `${detail.buyerName} · ${detail.eventTitle}` : undefined}
+        footer={
+          detail && canEdit && detail.status === "pending" ? (
+            <div className="flex gap-2">{decisionButtons(detail, "full")}</div>
+          ) : undefined
+        }
+      >
+        {detail ? (
+          <div className="space-y-3">
+            <div>
+              <DetailRow label="Status">
+                <RefundStatusBadge status={detail.status} />
+              </DetailRow>
+              <DetailRow label="Amount">
+                <span className="font-semibold tabular-nums">{fmtMoney(detail.amount, detail.currency)}</span>
+              </DetailRow>
+              <DetailRow label="Buyer">{detail.buyerName}</DetailRow>
+              {detail.buyerEmail ? (
+                <DetailRow label="Email">
+                  <span className="inline-flex items-center gap-0.5 min-w-0">
+                    <a
+                      href={`mailto:${detail.buyerEmail}`}
+                      className="underline underline-offset-2 hover:text-[#F6F6D6] truncate"
+                    >
+                      {detail.buyerEmail}
+                    </a>
+                    <CopyButton text={detail.buyerEmail} label="Copy buyer email" className="h-7 w-7 shrink-0" />
+                  </span>
+                </DetailRow>
+              ) : null}
+              <DetailRow label="Event">
+                <span className="inline-flex flex-col items-end gap-1 min-w-0">
+                  <span className="truncate max-w-full">{detail.eventTitle}</span>
+                  <Link
+                    to={`/vendor/orders?eventId=${encodeURIComponent(detail.eventId)}`}
+                    onClick={() => setDetailId(null)}
+                    className="inline-flex items-center gap-1 text-xs text-[#C9C9A4] underline underline-offset-2 hover:text-[#F6F6D6]"
+                  >
+                    View event orders <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </span>
+              </DetailRow>
+              <DetailRow label="Order ID">
+                <span className="inline-flex items-center gap-0.5">
+                  <span className="font-mono text-xs">{detail.orderId}</span>
+                  <CopyButton text={detail.orderId} label="Copy order ID" className="h-7 w-7 shrink-0" />
+                </span>
+              </DetailRow>
+              {detail.quantity ? (
+                <DetailRow label="Tickets">
+                  {detail.quantity} × {detail.ticketType || "ticket"}
+                </DetailRow>
+              ) : null}
+              {detail.ticketCode ? (
+                <DetailRow label="Ticket code">
+                  <span className="inline-flex items-center gap-0.5">
+                    <span className="font-mono text-xs">{detail.ticketCode}</span>
+                    <CopyButton text={detail.ticketCode} label="Copy ticket code" className="h-7 w-7 shrink-0" />
+                  </span>
+                </DetailRow>
+              ) : null}
+              {detail.orderStatus ? (
+                <DetailRow label="Order status">
+                  <StatusBadge status={detail.orderStatus} />
+                </DetailRow>
+              ) : null}
+              {detail.orderDate ? <DetailRow label="Ordered">{fmtDateTime(detail.orderDate)}</DetailRow> : null}
+              <DetailRow label="Requested">
+                {fmtDateTime(detail.createdAt)} · {fmtTimeAgo(detail.createdAt)}
+              </DetailRow>
+              {detail.status !== "pending" && (
+                <DetailRow label="Decided">
+                  {detail.decidedAt ? fmtDateTime(detail.decidedAt) : "—"}
+                  {detail.decidedBy ? ` · by ${detail.decidedBy}` : ""}
+                </DetailRow>
+              )}
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-wider text-[#6E6E54] mb-1.5">Buyer's reason</p>
+              <p className="rounded-lg bg-black/20 border border-[#F6F6D6]/10 p-3 text-sm whitespace-pre-wrap">
+                {detail.reason || "No reason given."}
+              </p>
+            </div>
+            {!canEdit && detail.status === "pending" && (
+              <p className="text-xs text-muted-foreground">
+                You need orders edit access to approve or deny refund requests.
+              </p>
+            )}
+          </div>
+        ) : null}
+      </DetailSheet>
 
       {/* Refund decision confirmation */}
-      <AlertDialog
-        open={!!refundDecision}
+      <ResponsiveConfirm
+        open={Boolean(decision)}
         onOpenChange={(open) => {
-          if (!open && !deciding) setRefundDecision(null);
+          if (!open && !deciding) setDecision(null);
         }}
+        title={decision?.action === "approve" ? "Approve this refund?" : "Deny this refund?"}
+        description={
+          decision
+            ? decision.action === "approve"
+              ? `${fmtMoney(decision.request.amount, decision.request.currency)} will be refunded to ${decision.request.buyerName} and their tickets cancelled. The buyer is notified. This cannot be undone.`
+              : `The refund request from ${decision.request.buyerName} for ${fmtMoney(decision.request.amount, decision.request.currency)} will be denied and their order stays confirmed. The buyer is notified.`
+            : undefined
+        }
+        confirmLabel={decision?.action === "approve" ? "Approve refund" : "Deny request"}
+        busyLabel="Processing…"
+        destructive={decision?.action === "deny"}
+        busy={deciding}
+        onConfirm={confirmRefundDecision}
       >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {refundDecision?.action === "approve" ? "Approve this refund?" : "Deny this refund?"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {refundDecision?.action === "approve"
-                ? `$${refundDecision?.amount.toLocaleString()} will be refunded to ${refundDecision?.buyer} and their tickets cancelled. The buyer is notified. This cannot be undone.`
-                : `The refund request from ${refundDecision?.buyer} for $${refundDecision?.amount.toLocaleString()} will be denied and their order stays confirmed. The buyer is notified.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {refundDecision?.reason && (
-            <p className="text-xs text-muted-foreground border border-border/60 bg-muted/40 rounded-lg p-3 -mt-2 line-clamp-4">
-              “{refundDecision.reason}”
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deciding}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={deciding}
-              onClick={(e) => {
-                e.preventDefault();
-                void confirmRefundDecision();
-              }}
-              className={refundDecision?.action === "deny" ? "bg-[#3A0D0A] text-[#E5D4CC] border border-[#AA2C1F]/40 hover:bg-[#4A120E]" : undefined}
-            >
-              {deciding ? "Processing…" : refundDecision?.action === "approve" ? "Approve refund" : "Deny request"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </VendorPage>
+        {decision?.request.reason ? (
+          <p className="text-xs text-muted-foreground border border-[#F6F6D6]/10 bg-black/20 rounded-lg p-3 max-h-[120px] overflow-y-auto overscroll-contain">
+            “{decision.request.reason}”
+          </p>
+        ) : null}
+      </ResponsiveConfirm>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -16,6 +16,7 @@ import {
   VendorEvents,
   VendorEventDetail,
   VendorCreateEvent,
+  VendorSeatMaps,
   VendorOrders,
   VendorRefunds,
   VendorAttendees,
@@ -43,6 +44,12 @@ function ScrollToTop() {
   return null;
 }
 
+/** Feeds the current path to the error boundary so a crash clears on navigation. */
+function RoutedErrorBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return <AppErrorBoundary resetKey={pathname}>{children}</AppErrorBoundary>;
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -64,7 +71,7 @@ const App = () => (
         <Sonner />
         <BrowserRouter future={{ v7_startTransition: true }}>
           <ScrollToTop />
-          <AppErrorBoundary>
+          <RoutedErrorBoundary>
             <OrganizerSessionSync />
             {/* Top boundary now only fires on cold app load + redirects. Per-panel
                 loading is owned by the inner Suspense inside VendorLayout. Keep this
@@ -80,6 +87,7 @@ const App = () => (
                   <Route path="events" element={<VendorEvents />} />
                   <Route path="events/create" element={<VendorCreateEvent />} />
                   <Route path="events/:id" element={<VendorEventDetail />} />
+                  <Route path="seat-maps" element={<VendorSeatMaps />} />
                   <Route path="orders" element={<VendorOrders />} />
                   <Route path="refunds" element={<VendorRefunds />} />
                   <Route path="attendees" element={<VendorAttendees />} />
@@ -97,7 +105,7 @@ const App = () => (
                 <Route path="*" element={<Navigate to="/vendor/dashboard" replace />} />
               </Routes>
             </Suspense>
-          </AppErrorBoundary>
+          </RoutedErrorBoundary>
         </BrowserRouter>
       </TooltipProvider>
     </LanguageProvider>

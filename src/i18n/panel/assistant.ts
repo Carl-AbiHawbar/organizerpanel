@@ -1,0 +1,73 @@
+import type { PanelModule } from "./types";
+
+// Organizer-panel translations for the AI assistant widget. Flat keys, prefix "assistant.".
+const assistant: PanelModule = {
+  en: {
+    "assistant.title": "Assistant",
+    "assistant.subtitle": "Events & dashboard help",
+    "assistant.launcherAria": "Open the assistant",
+    "assistant.tabAria": "Open the assistant",
+    "assistant.close": "Close assistant",
+    "assistant.reset": "New chat",
+    "assistant.greeting": "Hi! How can I help?",
+    "assistant.greetingHint": "Ask about your events or how to use the dashboard.",
+    "assistant.suggestionsTitle": "Try asking",
+    "assistant.sugCreateEvent": "How do I create an event?",
+    "assistant.sugEditVenue": "How do I edit my venue?",
+    "assistant.sugRefunds": "Where do I handle refunds?",
+    "assistant.sugCheckin": "How do I check guests in?",
+    "assistant.placeholder": "Ask anything about your events…",
+    "assistant.send": "Send",
+    "assistant.thinking": "Thinking…",
+    "assistant.errorNetwork": "I couldn't reach the assistant. Please try again.",
+    "assistant.demoUnavailable":
+      "The assistant needs the live Tazaker backend with an AI key — it's off in demo mode.",
+    "assistant.disclaimer": "Answers cover Tazaker events and this dashboard.",
+  },
+  fr: {
+    "assistant.title": "Assistant",
+    "assistant.subtitle": "Aide événements & tableau de bord",
+    "assistant.launcherAria": "Ouvrir l'assistant",
+    "assistant.tabAria": "Ouvrir l'assistant",
+    "assistant.close": "Fermer l'assistant",
+    "assistant.reset": "Nouveau chat",
+    "assistant.greeting": "Bonjour ! Comment puis-je aider ?",
+    "assistant.greetingHint": "Posez une question sur vos événements ou l'utilisation du tableau de bord.",
+    "assistant.suggestionsTitle": "Essayez de demander",
+    "assistant.sugCreateEvent": "Comment créer un événement ?",
+    "assistant.sugEditVenue": "Comment modifier mon lieu ?",
+    "assistant.sugRefunds": "Où gérer les remboursements ?",
+    "assistant.sugCheckin": "Comment enregistrer les invités ?",
+    "assistant.placeholder": "Posez une question sur vos événements…",
+    "assistant.send": "Envoyer",
+    "assistant.thinking": "Réflexion…",
+    "assistant.errorNetwork": "Impossible de joindre l'assistant. Réessayez.",
+    "assistant.demoUnavailable":
+      "L'assistant nécessite le backend Tazaker en ligne avec une clé IA — désactivé en mode démo.",
+    "assistant.disclaimer": "Réponses sur les événements Tazaker et ce tableau de bord.",
+  },
+  ar: {
+    "assistant.title": "المساعد",
+    "assistant.subtitle": "مساعدة الفعاليات ولوحة التحكم",
+    "assistant.launcherAria": "افتح المساعد",
+    "assistant.tabAria": "افتح المساعد",
+    "assistant.close": "إغلاق المساعد",
+    "assistant.reset": "محادثة جديدة",
+    "assistant.greeting": "مرحبًا! كيف يمكنني المساعدة؟",
+    "assistant.greetingHint": "اسأل عن فعالياتك أو كيفية استخدام لوحة التحكم.",
+    "assistant.suggestionsTitle": "جرّب أن تسأل",
+    "assistant.sugCreateEvent": "كيف أنشئ فعالية؟",
+    "assistant.sugEditVenue": "كيف أعدّل المكان؟",
+    "assistant.sugRefunds": "أين أدير عمليات الاسترداد؟",
+    "assistant.sugCheckin": "كيف أسجّل دخول الضيوف؟",
+    "assistant.placeholder": "اسأل أي شيء عن فعالياتك…",
+    "assistant.send": "إرسال",
+    "assistant.thinking": "جارٍ التفكير…",
+    "assistant.errorNetwork": "تعذّر الوصول إلى المساعد. حاول مرة أخرى.",
+    "assistant.demoUnavailable":
+      "يحتاج المساعد إلى خادم Tazaker المباشر مع مفتاح ذكاء اصطناعي — معطّل في وضع التجربة.",
+    "assistant.disclaimer": "الإجابات تخص فعاليات Tazaker وهذه اللوحة.",
+  },
+};
+
+export default assistant;

@@ -8,31 +8,52 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
 import { Bar, CollapsibleSection } from "@/components/vendor/VendorKit";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { fmtDateTime, fmtMoney, fmtNumber, fmtTimeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   createOrganizerEvent,
-  createOrganizerVenue,
   fetchOrganizerEvent,
-  fetchOrganizerVenues,
   organizerPublishFlow,
   updateOrganizerEvent,
   uploadMedia,
   type EventTicketTypeStat,
-  type OrganizerVenue,
 } from "@/services/organizerApi";
+import { useVenues } from "@/contexts/VenuesContext";
+import { VenueManagerDialog } from "@/components/vendor/VenueManager";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  parseGuestList,
+  dedupeAgainst,
+  guestTypeLabel,
+  guestTypeBadgeClass,
+  GUEST_TYPE_SUGGESTIONS,
+  summarizeGuestTypes,
+  type GuestEntry,
+} from "@/lib/guestList";
+import { readGuestFile } from "@/lib/xlsxReader";
 import {
   AlertTriangle,
   ArrowLeft,
+  Armchair,
+  CalendarClock,
   Check,
   ChevronDown,
   Copy,
   Download,
   ImagePlus,
+  Link2,
   MapPin,
   Plus,
+  Sparkles,
   Trash2,
-  Upload,
 } from "lucide-react";
 
 type StepKey =
@@ -66,6 +87,22 @@ interface StepIssue {
   message: string;
 }
 
+/**
+ * Pay-in-installments config (additive wizard key). Lives per ticket type
+ * (`tickets[i].installments`) and event-level for seated/table plans
+ * (`wizard.seatInstallments`). The server's sanitizeInstallmentConfig clamps these
+ * and treats `enabled:false` as "not offered", so toggling off keeps the numbers.
+ */
+interface InstallmentCfg {
+  enabled: boolean;
+  depositPct: number;
+  count: number;
+  cadenceDays: number;
+  graceDays: number;
+}
+
+const INSTALLMENT_CFG_DEFAULT: InstallmentCfg = { enabled: true, depositPct: 25, count: 3, cadenceDays: 30, graceDays: 5 };
+
 interface TicketType {
   id: string;
   name: string;
@@ -80,6 +117,8 @@ interface TicketType {
   password?: string;
   /** Additive — optional minimum quantity per order. */
   minPerOrder?: number;
+  /** Additive — pay-in-installments offer for this ticket type. */
+  installments?: InstallmentCfg;
 }
 
 const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
@@ -99,10 +138,37 @@ function FieldErr({ msg }: { msg: string | null | undefined }) {
   return <p className="text-xs text-[#AA2C1F] mt-1">{msg}</p>;
 }
 
+type EditionState = "pending" | "updated" | null;
+
+/**
+ * New-edition cue next to a carried-over field: an amber "?" Review chip until the
+ * organizer changes it, then a green "Updated" confirmation. Renders nothing outside
+ * new-edition mode (state === null), so it's safe to drop beside any label.
+ */
+function EditionFlag({ state }: { state: EditionState }) {
+  if (state === null) return null;
+  if (state === "updated") {
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+        <Check className="h-3 w-3" /> Updated
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-300"
+      title="Carried over from the last edition — update it for this run."
+    >
+      <span className="grid h-3.5 w-3.5 place-items-center rounded-full bg-amber-400 text-[9px] font-bold leading-none text-black">?</span>
+      Review
+    </span>
+  );
+}
+
 /** Review-step summary card with an Edit jump link back to its step. */
 function ReviewCard({ title, onEdit, children }: { title: string; onEdit: () => void; children: ReactNode }) {
   return (
-    <div className="p-4 rounded-lg bg-secondary/50">
+    <div className="p-4 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
       <div className="flex items-center justify-between gap-2 mb-1">
         <p className="text-xs text-muted-foreground">{title}</p>
         <button type="button" onClick={onEdit} className="text-xs text-primary hover:underline min-h-[1.5rem]">
@@ -114,15 +180,69 @@ function ReviewCard({ title, onEdit, children }: { title: string; onEdit: () => 
   );
 }
 
+/**
+ * Pay-in-installments toggle + knobs. Drops into the per-ticket editor and the
+ * event-level seated/tables block; writes an additive `installments` config that the
+ * server clamps. Off keeps the numbers (enabled:false) so re-enabling is one tap.
+ */
+function InstallmentConfigEditor({ value, onChange }: { value?: InstallmentCfg; onChange: (v: InstallmentCfg) => void }) {
+  const { t } = useLanguage();
+  const enabled = Boolean(value?.enabled);
+  const get = (k: keyof InstallmentCfg) => (value?.[k] ?? INSTALLMENT_CFG_DEFAULT[k]) as number;
+  const set = (patch: Partial<InstallmentCfg>) =>
+    onChange({ ...INSTALLMENT_CFG_DEFAULT, ...value, enabled, ...patch });
+  const num = (label: string, key: "depositPct" | "count" | "cadenceDays" | "graceDays", min: number, max: number) => (
+    <div>
+      <Label className="text-xs">{label}</Label>
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        value={get(key)}
+        onChange={(e) => set({ [key]: Math.min(max, Math.max(min, parseInt(e.target.value) || min)) })}
+        className="h-10"
+      />
+    </div>
+  );
+  return (
+    <div className="rounded-lg border border-[#AA2C1F]/25 bg-[#3A0D0A]/15 p-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-[#F6F6D6] flex items-center gap-1.5">
+            <CalendarClock className="h-3.5 w-3.5 text-[#E5B8A0]" /> {t("installments.title")}
+          </p>
+          <p className="text-xs text-muted-foreground mt-0.5">{t("installments.createDesc")}</p>
+        </div>
+        <Switch checked={enabled} onCheckedChange={(v) => set({ enabled: v })} aria-label={t("installments.title")} />
+      </div>
+      {enabled ? (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
+            {num(t("installments.depositPct"), "depositPct", 5, 95)}
+            {num(t("installments.count"), "count", 1, 12)}
+            {num(t("installments.cadence"), "cadenceDays", 1, 90)}
+            {num(t("installments.grace"), "graceDays", 0, 30)}
+          </div>
+          <p className="text-xs text-[#9C9C78] mt-2">{t("installments.availabilityNote")}</p>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export default function VendorCreateEvent() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const editId = searchParams.get("edit");
+  // Arrived here via "Create linked edition": reframe the wizard as a fresh edition and flag
+  // the carried-over fields (name, dates) that change each run.
+  const newEdition = searchParams.get("newEdition") === "1";
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [galleryProgress, setGalleryProgress] = useState<{ done: number; total: number } | null>(null);
-  const [venues, setVenues] = useState<OrganizerVenue[]>([]);
+  const { venues, createVenue } = useVenues();
+  const [venuesDialogOpen, setVenuesDialogOpen] = useState(false);
   const coverFileRef = useRef<HTMLInputElement>(null);
   const galleryFileRef = useRef<HTMLInputElement>(null);
   const guestCsvRef = useRef<HTMLInputElement>(null);
@@ -135,21 +255,25 @@ export default function VendorCreateEvent() {
   // Step 3 - Capacity
   const [capacity, setCapacity] = useState({ overall: 500, maxPerOrder: 10, maxPerUser: 10, limitPerType: 0, salesWindowStart: "", salesWindowEnd: "" });
   // Step 4 - Ticketing mode
-  const [ticketingMode, setTicketingMode] = useState<"normal" | "seat-map">("normal");
+  const [ticketingMode, setTicketingMode] = useState<"normal" | "seat-map" | "both">("normal");
   const [passMode, setPassMode] = useState(false);
   const [tablesEnabled, setTablesEnabled] = useState(false);
   const [guestlistEnabled, setGuestlistEnabled] = useState(false);
+  // Event-level pay-in-installments for seated/table plans (server reads wizard.seatInstallments).
+  const [seatInstallments, setSeatInstallments] = useState<InstallmentCfg | undefined>(undefined);
   // Step 5 - Tickets
   const [tickets, setTickets] = useState<TicketType[]>([
     { id: "1", name: "General Admission", price: 50, capacity: 200, description: "", visibility: "public", salesStart: "", salesEnd: "" },
   ]);
   const [openTickets, setOpenTickets] = useState<string[]>(["1"]);
   // Step 7 - Guestlist
-  const [guestlist, setGuestlist] = useState<{ name: string; email: string }[]>([]);
+  const [guestlist, setGuestlist] = useState<GuestEntry[]>([]);
   const [guestlistMax, setGuestlistMax] = useState<string>("");
   const [guestName, setGuestName] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
+  const [guestType, setGuestType] = useState("normal");
   const [bulkText, setBulkText] = useState("");
+  const [importing, setImporting] = useState(false);
   // Step 8 - PR
   const [prLinks, setPrLinks] = useState<{ name: string; commission: number }[]>([]);
   const [fullPassOnly, setFullPassOnly] = useState(false);
@@ -167,6 +291,8 @@ export default function VendorCreateEvent() {
   const savingRef = useRef(false);
   const hydratedIdRef = useRef<string | null>(null);
   const baselinePendingRef = useRef(false);
+  // Carried-over values captured at hydration; a new-edition field is "pending" until it differs.
+  const editionBaselineRef = useRef<{ title: string; startDate: string; startTime: string; endDate: string; endTime: string } | null>(null);
 
   // Validation visibility: steps the user has left (or all, after a submit attempt)
   const [visited, setVisited] = useState<Set<StepKey>>(() => new Set());
@@ -180,16 +306,23 @@ export default function VendorCreateEvent() {
       { key: "dateVenue", label: STEP_LABELS.dateVenue },
       { key: "capacity", label: STEP_LABELS.capacity },
       { key: "ticketing", label: STEP_LABELS.ticketing },
-      { key: "tickets", label: STEP_LABELS.tickets },
     ];
-    if (ticketingMode === "seat-map") list.push({ key: "seatMap", label: STEP_LABELS.seatMap });
+    // Only the steps for the chosen mode exist: normal → Tickets, seat-map → Seat Map, both → both.
+    if (ticketingMode !== "seat-map") list.push({ key: "tickets", label: STEP_LABELS.tickets });
+    if (ticketingMode !== "normal") list.push({ key: "seatMap", label: STEP_LABELS.seatMap });
     if (guestlistEnabled) list.push({ key: "guestlist", label: STEP_LABELS.guestlist });
     list.push({ key: "pr", label: STEP_LABELS.pr }, { key: "media", label: STEP_LABELS.media }, { key: "review", label: STEP_LABELS.review });
     return list;
   }, [ticketingMode, guestlistEnabled]);
 
-  const stepParam = parseInt(searchParams.get("step") || "0", 10) || 0;
-  const currentIndex = Math.min(Math.max(stepParam, 0), steps.length - 1);
+  // The `step` param is a step KEY (e.g. "tickets"), so deep-links survive the dynamic
+  // step order (seat-map-only events have no Tickets step) and mode toggles re-resolve to
+  // the same step. A bare number is still accepted for backwards-compatible links.
+  const stepParam = searchParams.get("step") || "";
+  const byKey = steps.findIndex((s) => s.key === stepParam);
+  const byIndex = /^\d+$/.test(stepParam) ? parseInt(stepParam, 10) : -1;
+  const resolvedIndex = byKey >= 0 ? byKey : byIndex;
+  const currentIndex = Math.min(Math.max(resolvedIndex >= 0 ? resolvedIndex : 0, 0), steps.length - 1);
   const current = steps[currentIndex];
 
   // pushState on navigation so browser Back steps back through the wizard.
@@ -198,7 +331,7 @@ export default function VendorCreateEvent() {
     if (target === currentIndex) return;
     setVisited((prev) => new Set(prev).add(current.key));
     const next = new URLSearchParams(searchParams);
-    next.set("step", String(target));
+    next.set("step", steps[target].key);
     setSearchParams(next);
   };
   const goToKey = (key: StepKey) => {
@@ -251,10 +384,6 @@ export default function VendorCreateEvent() {
     );
   };
 
-  useEffect(() => {
-    fetchOrganizerVenues().then(setVenues).catch(() => {});
-  }, []);
-
   /* ───────────── Edit-mode hydration ───────────── */
 
   useEffect(() => {
@@ -267,19 +396,39 @@ export default function VendorCreateEvent() {
         if (cancelled) return;
         hydratedIdRef.current = editId;
         const w = (ev.wizard || {}) as Record<string, unknown>;
+        // Snapshot the fields a new edition should refresh, so EditionFlag can tell touched from carried-over.
+        const wb = (w.basics && typeof w.basics === "object" ? w.basics : {}) as Partial<typeof basics>;
+        const wdv = (w.dateVenue && typeof w.dateVenue === "object" ? w.dateVenue : {}) as Partial<typeof dateVenue>;
+        editionBaselineRef.current = {
+          title: wb.title ?? "",
+          startDate: wdv.startDate ?? "",
+          startTime: wdv.startTime ?? "",
+          endDate: wdv.endDate ?? "",
+          endTime: wdv.endTime ?? "",
+        };
         if (w.basics && typeof w.basics === "object") setBasics((prev) => ({ ...prev, ...(w.basics as typeof basics) }));
         if (w.dateVenue && typeof w.dateVenue === "object") setDateVenue((prev) => ({ ...prev, ...(w.dateVenue as typeof dateVenue) }));
         if (w.capacity && typeof w.capacity === "object") setCapacity((prev) => ({ ...prev, ...(w.capacity as typeof capacity) }));
-        if (w.ticketingMode === "seat-map" || w.ticketingMode === "normal") setTicketingMode(w.ticketingMode);
+        if (w.ticketingMode === "seat-map" || w.ticketingMode === "normal" || w.ticketingMode === "both") setTicketingMode(w.ticketingMode);
         if (typeof w.passMode === "boolean") setPassMode(w.passMode);
         if (typeof w.tablesEnabled === "boolean") setTablesEnabled(w.tablesEnabled);
         if (typeof w.guestlistEnabled === "boolean") setGuestlistEnabled(w.guestlistEnabled);
+        if (w.seatInstallments && typeof w.seatInstallments === "object") setSeatInstallments(w.seatInstallments as InstallmentCfg);
         if (Array.isArray(w.tickets)) {
           const loaded = w.tickets as TicketType[];
           setTickets(loaded);
           setOpenTickets(loaded.length ? [loaded[0].id] : []);
         }
-        if (Array.isArray(w.guestlist)) setGuestlist(w.guestlist as { name: string; email: string }[]);
+        if (Array.isArray(w.guestlist)) {
+          // Older drafts stored only { name, email } — backfill type as "normal".
+          setGuestlist(
+            (w.guestlist as GuestEntry[]).map((g) => ({
+              name: String(g.name || "").trim(),
+              email: g.email?.trim() || undefined,
+              type: g.type ? String(g.type) : "normal",
+            }))
+          );
+        }
         if (Array.isArray(w.prLinks)) setPrLinks(w.prLinks as { name: string; commission: number }[]);
         if (typeof w.fullPassOnly === "boolean") setFullPassOnly(w.fullPassOnly);
         if (w.guestlistMax != null) setGuestlistMax(String(w.guestlistMax));
@@ -310,6 +459,7 @@ export default function VendorCreateEvent() {
     tablesEnabled,
     guestlistEnabled,
     tickets,
+    seatInstallments,
     guestlist,
     guestlistMax: guestlistMax ? Number(guestlistMax) : undefined,
     prLinks,
@@ -325,12 +475,16 @@ export default function VendorCreateEvent() {
   const dirty = lastSavedJson !== null ? wizardJson !== lastSavedJson : wizardJson !== initialJsonRef.current;
 
   // After edit-mode hydration settles, the freshly loaded state IS the saved state.
+  // Deliberately no dep array: hydration always commits a render (setServerEvent/setVisited
+  // run unconditionally) but wizardJson may be UNCHANGED (empty stored wizard) — keying on
+  // [wizardJson] would consume the flag on a later, user-edited render and mark unsaved
+  // input as saved.
   useEffect(() => {
     if (baselinePendingRef.current) {
       baselinePendingRef.current = false;
       setLastSavedJson(wizardJson);
     }
-  }, [wizardJson]);
+  });
 
   /* ───────────── Validation ───────────── */
 
@@ -345,7 +499,9 @@ export default function VendorCreateEvent() {
     const validStart = start && !Number.isNaN(start.getTime()) ? start : null;
     const validEnd = end && !Number.isNaN(end.getTime()) ? end : null;
     if (validStart && validEnd && validEnd.getTime() <= validStart.getTime()) {
+      // Flag both end inputs — the end DATE and TIME together define the end moment.
       out.push({ step: "dateVenue", field: "endDate", message: "Event end must be after the start" });
+      out.push({ step: "dateVenue", field: "endTime", message: "Event end must be after the start" });
     }
     if (!(capacity.overall > 0)) out.push({ step: "capacity", field: "overall", message: "Overall capacity must be at least 1" });
     if (capacity.salesWindowStart && capacity.salesWindowEnd) {
@@ -362,31 +518,77 @@ export default function VendorCreateEvent() {
         out.push({ step: "capacity", field: "salesWindowEnd", message: "Sales window must close by the time the event ends" });
       }
     }
-    tickets.forEach((t, i) => {
-      const label = t.name.trim() || `Ticket ${i + 1}`;
-      if (!t.name.trim()) out.push({ step: "tickets", field: `t-${t.id}-name`, message: `Ticket ${i + 1}: name is required` });
-      if (!(Number(t.price) >= 0)) out.push({ step: "tickets", field: `t-${t.id}-price`, message: `${label}: price can't be negative` });
-      if (!(t.capacity > 0)) out.push({ step: "tickets", field: `t-${t.id}-capacity`, message: `${label}: capacity must be at least 1` });
-      if (t.visibility === "password" && !(t.password || "").trim()) {
-        out.push({ step: "tickets", field: `t-${t.id}-password`, message: `${label}: password is required for password-protected tickets` });
+    // Seat-map-only events have no Tickets step — ticket issues would point at a step
+    // that isn't in the wizard, so they don't apply.
+    if (ticketingMode !== "seat-map") {
+      tickets.forEach((t, i) => {
+        const label = t.name.trim() || `Ticket ${i + 1}`;
+        if (!t.name.trim()) out.push({ step: "tickets", field: `t-${t.id}-name`, message: `Ticket ${i + 1}: name is required` });
+        if (!(Number(t.price) >= 0)) out.push({ step: "tickets", field: `t-${t.id}-price`, message: `${label}: price can't be negative` });
+        if (!(t.capacity > 0)) out.push({ step: "tickets", field: `t-${t.id}-capacity`, message: `${label}: capacity must be at least 1` });
+        if (t.visibility === "password" && !(t.password || "").trim()) {
+          out.push({ step: "tickets", field: `t-${t.id}-password`, message: `${label}: password is required for password-protected tickets` });
+        }
+        if (t.minPerOrder != null && (t.minPerOrder < 1 || (capacity.maxPerOrder > 0 && t.minPerOrder > capacity.maxPerOrder))) {
+          out.push({ step: "tickets", field: `t-${t.id}-minPerOrder`, message: `${label}: min per order must be between 1 and ${capacity.maxPerOrder}` });
+        }
+      });
+      // Total ticket allocation must fit within the overall capacity (UI already flags
+      // "Over by N" — block submit instead of only warning).
+      const ticketCapSum = tickets.reduce((s, t) => s + (t.capacity || 0), 0);
+      if (capacity.overall > 0 && ticketCapSum > capacity.overall) {
+        out.push({
+          step: "tickets",
+          field: "ticketCapTotal",
+          message: `Ticket capacities total ${ticketCapSum}, over the overall capacity of ${capacity.overall}`,
+        });
       }
-      if (t.minPerOrder != null && (t.minPerOrder < 1 || (capacity.maxPerOrder > 0 && t.minPerOrder > capacity.maxPerOrder))) {
-        out.push({ step: "tickets", field: `t-${t.id}-minPerOrder`, message: `${label}: min per order must be between 1 and ${capacity.maxPerOrder}` });
-      }
-    });
+    }
     prLinks.forEach((p, i) => {
       if (p.commission < 0 || p.commission > 100) {
         out.push({ step: "pr", field: `pr-${i}-commission`, message: `PR row ${i + 1}: commission must be between 0 and 100` });
       }
     });
     return out;
-  }, [basics.title, dateVenue, capacity, tickets, prLinks]);
+  }, [basics.title, dateVenue, capacity, tickets, prLinks, ticketingMode]);
 
   const stepSeen = (key: StepKey) => submitAttempted || visited.has(key);
   const fieldError = (stepKey: StepKey, field: string): string | null => {
     if (!stepSeen(stepKey)) return null;
     return issues.find((i) => i.step === stepKey && i.field === field)?.message ?? null;
   };
+
+  // Some validations flag more than one field with the same message (e.g. end date + time).
+  // Dedupe by message for the human-facing checklist + counts so it reads cleanly.
+  const blockers = useMemo(() => {
+    const seen = new Set<string>();
+    return issues.filter((i) => (seen.has(i.message) ? false : (seen.add(i.message), true)));
+  }, [issues]);
+
+  /* ───────────── New-edition review cues ───────────── */
+
+  // A carried-over field is "pending" until its value differs from what the edition inherited.
+  // Empty baselines (nothing to carry over) get no flag, so we never nag about blanks.
+  type EditionField = "title" | "startDate" | "startTime" | "endDate" | "endTime";
+  const editionState = (field: EditionField): EditionState => {
+    if (!newEdition) return null;
+    const base = editionBaselineRef.current?.[field];
+    if (!base) return null;
+    const cur = field === "title" ? basics.title : dateVenue[field];
+    return cur === base ? "pending" : "updated";
+  };
+  const editionStepPending = (key: StepKey): boolean => {
+    if (!newEdition) return false;
+    if (key === "basics") return editionState("title") === "pending";
+    if (key === "dateVenue") return (["startDate", "startTime", "endDate", "endTime"] as const).some((f) => editionState(f) === "pending");
+    return false;
+  };
+  const editionFields: EditionField[] = ["title", "startDate", "startTime", "endDate", "endTime"];
+  const editionStates = editionFields.map(editionState).filter((s): s is "pending" | "updated" => s !== null);
+  const editionTotal = editionStates.length;
+  const editionDone = editionStates.filter((s) => s === "updated").length;
+  // Original event name for the banner — the inherited title minus the copy/edition suffix.
+  const originalTitle = (editionBaselineRef.current?.title ?? "").replace(/\s*\((?:Edition|Linked edition|Copy)\)\s*$/i, "").trim();
 
   const ticketCapTotal = tickets.reduce((s, t) => s + (t.capacity || 0), 0);
   const capDelta = ticketCapTotal - capacity.overall;
@@ -406,12 +608,15 @@ export default function VendorCreateEvent() {
       goToKey("basics");
       throw new Error("missing title");
     }
-    // New venue typed in free text → save it for next time (best-effort).
+    // New venue typed in free text → save it to the shared library for next time (best-effort).
     const venueName = dateVenue.venue.trim();
     if (venueName && !venues.some((v) => v.name.toLowerCase() === venueName.toLowerCase())) {
-      void createOrganizerVenue({ name: venueName, address: dateVenue.address || undefined })
-        .then(() => fetchOrganizerVenues().then(setVenues))
-        .catch(() => {});
+      void createVenue({
+        name: venueName,
+        address: dateVenue.address || undefined,
+        lat: dateVenue.lat.trim() !== "" && !Number.isNaN(Number(dateVenue.lat)) ? Number(dateVenue.lat) : undefined,
+        lng: dateVenue.lng.trim() !== "" && !Number.isNaN(Number(dateVenue.lng)) ? Number(dateVenue.lng) : undefined,
+      }).catch(() => {});
     }
     const wizard = buildWizard();
     const json = JSON.stringify(wizard);
@@ -426,7 +631,9 @@ export default function VendorCreateEvent() {
   };
 
   const saveDraft = async () => {
-    if (savingRef.current) return;
+    // A background autosave may be in flight — wait for it instead of dropping the click.
+    if (savingRef.current) await autosavePromiseRef.current?.catch(() => {});
+    if (savingRef.current) return; // another manual save is still running
     savingRef.current = true;
     setLoading(true);
     try {
@@ -450,15 +657,17 @@ export default function VendorCreateEvent() {
 
   const submitForApproval = async () => {
     setSubmitAttempted(true);
-    if (issues.length > 0) {
+    if (blockers.length > 0) {
       toast({
-        title: `Fix ${issues.length} issue${issues.length === 1 ? "" : "s"} before submitting`,
+        title: `Fix ${blockers.length} issue${blockers.length === 1 ? "" : "s"} before submitting`,
         description: "Each item in the checklist jumps to its step.",
         variant: "destructive",
       });
       return;
     }
-    if (savingRef.current) return;
+    // A background autosave may be in flight — wait for it instead of dropping the click.
+    if (savingRef.current) await autosavePromiseRef.current?.catch(() => {});
+    if (savingRef.current) return; // another manual save is still running
     savingRef.current = true;
     setLoading(true);
     try {
@@ -478,29 +687,33 @@ export default function VendorCreateEvent() {
   // Autosave: debounce 2.5s after any change once an event id exists.
   const editIdRef = useRef(editId);
   editIdRef.current = editId;
-  const runAutosave = useCallback(async () => {
+  const autosavePromiseRef = useRef<Promise<void> | null>(null);
+  const runAutosave = useCallback(() => {
     const id = editIdRef.current;
     if (!id || savingRef.current) return;
     savingRef.current = true;
     setAutoSaving(true);
-    try {
-      const wizard = buildWizardRef.current();
-      await updateOrganizerEvent(id, { wizard, title: wizard.basics.title });
-      setLastSavedJson(JSON.stringify(wizard));
-      setLastSavedAt(new Date());
-      setAutosaveError(null);
-    } catch (e) {
-      setAutosaveError(e instanceof Error ? e.message : "Autosave failed");
-    } finally {
-      savingRef.current = false;
-      setAutoSaving(false);
-    }
+    autosavePromiseRef.current = (async () => {
+      try {
+        const wizard = buildWizardRef.current();
+        await updateOrganizerEvent(id, { wizard, title: wizard.basics.title });
+        setLastSavedJson(JSON.stringify(wizard));
+        setLastSavedAt(new Date());
+        setAutosaveError(null);
+      } catch (e) {
+        setAutosaveError(e instanceof Error ? e.message : "Autosave failed");
+      } finally {
+        savingRef.current = false;
+        setAutoSaving(false);
+        autosavePromiseRef.current = null;
+      }
+    })();
   }, []);
 
   useEffect(() => {
     if (!editId || !dirty || loading) return;
     if (!basics.title.trim()) return; // can't save without a title — status stays "Unsaved changes"
-    const t = window.setTimeout(() => void runAutosave(), 2500);
+    const t = window.setTimeout(() => runAutosave(), 2500);
     return () => window.clearTimeout(t);
   }, [editId, dirty, wizardJson, loading, basics.title, runAutosave]);
 
@@ -524,6 +737,28 @@ export default function VendorCreateEvent() {
 
   /* ───────────── Media uploads ───────────── */
 
+  // Media uploads attach to a persisted event. Before the first save there is no event to
+  // attach to (and no autosave yet), so uploaded files would be orphaned and their URLs lost
+  // on navigate-away. Create the draft first so the media sticks and autosave takes over.
+  const ensureSavedForMedia = async (): Promise<string | null> => {
+    if (editId) return editId;
+    if (savingRef.current) return null; // a save is already creating the draft
+    savingRef.current = true;
+    try {
+      const id = await persistEvent();
+      hydratedIdRef.current = id;
+      const next = new URLSearchParams(searchParams);
+      next.set("edit", id);
+      navigate(`/vendor/events/create?${next.toString()}`, { replace: true });
+      return id;
+    } catch {
+      // persistEvent already surfaced the reason (e.g. missing title) and jumped there.
+      return null;
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
   const handleCoverUpload = async (file: File) => {
     const invalid = validateMediaFile(file);
     if (invalid) {
@@ -532,6 +767,7 @@ export default function VendorCreateEvent() {
     }
     setUploading(true);
     try {
+      if (!(await ensureSavedForMedia())) return;
       const res = await uploadMedia(file);
       setBasics((prev) => ({ ...prev, coverImage: res.url }));
       toast({ title: "Cover image uploaded", description: "Save to keep it." });
@@ -555,6 +791,10 @@ export default function VendorCreateEvent() {
     }
     if (!valid.length) return;
     setUploading(true);
+    if (!(await ensureSavedForMedia())) {
+      setUploading(false);
+      return;
+    }
     setGalleryProgress({ done: 0, total: valid.length });
     const urls: string[] = [];
     let failed = 0;
@@ -584,28 +824,61 @@ export default function VendorCreateEvent() {
       toast({ title: "Guest name is required", variant: "destructive" });
       return;
     }
-    setGuestlist([...guestlist, { name: guestName.trim(), email: guestEmail.trim() }]);
-    setGuestName("");
-    setGuestEmail("");
-  };
-
-  const parseGuestLines = (text: string) => {
-    const entries = text
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((l) => {
-        const [name, email] = l.split(",").map((s) => s.trim());
-        return name && name.toLowerCase() !== "name" ? { name, email: email || "" } : null;
-      })
-      .filter(Boolean) as { name: string; email: string }[];
-    if (!entries.length) {
-      toast({ title: "No rows found — expected lines of: name,email", variant: "destructive" });
+    const entry: GuestEntry = {
+      name: guestName.trim(),
+      email: guestEmail.trim() || undefined,
+      type: guestType || "normal",
+    };
+    const { added, duplicates } = dedupeAgainst(guestlist, [entry]);
+    if (!added.length) {
+      toast({ title: "Already on the guestlist", description: entry.name, variant: "destructive" });
       return;
     }
-    setGuestlist((prev) => [...prev, ...entries]);
-    toast({ title: `${entries.length} guests added` });
+    setGuestlist([...guestlist, ...added]);
+    setGuestName("");
+    setGuestEmail("");
+    if (duplicates) toast({ title: "Guest added", description: `${duplicates} duplicate skipped.` });
   };
+
+  /** Smart parse: turn any pasted/typed blob into name+type rows, default "normal". */
+  const smartAddText = (text: string, source: string) => {
+    const parsed = parseGuestList(text);
+    if (!parsed.length) {
+      toast({ title: "Couldn't find any names in that input", variant: "destructive" });
+      return;
+    }
+    const { added, duplicates } = dedupeAgainst(guestlist, parsed);
+    if (!added.length) {
+      toast({ title: "Everyone in that list is already added", variant: "destructive" });
+      return;
+    }
+    setGuestlist((prev) => [...prev, ...added]);
+    const summary = summarizeGuestTypes(added)
+      .map((s) => `${s.count} ${guestTypeLabel(s.type)}`)
+      .join(" · ");
+    toast({
+      title: `${added.length} guest${added.length === 1 ? "" : "s"} added from ${source}`,
+      description: `${summary}${duplicates ? ` · ${duplicates} duplicate(s) skipped` : ""}`,
+    });
+  };
+
+  /** Read an uploaded Excel/CSV/text file, then run it through the smart parser. */
+  const smartImportFile = async (file: File) => {
+    setImporting(true);
+    try {
+      const text = await readGuestFile(file);
+      smartAddText(text, file.name);
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not read that file", variant: "destructive" });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const updateGuestType = (idx: number, type: string) =>
+    setGuestlist((prev) => prev.map((g, i) => (i === idx ? { ...g, type } : g)));
+
+  const guestTypeSummary = summarizeGuestTypes(guestlist);
 
   /* ───────────── Save status (header) ───────────── */
 
@@ -628,21 +901,53 @@ export default function VendorCreateEvent() {
 
   return (
     <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-4xl">
-      {/* Header */}
-      <div className="flex items-center gap-4">
+      {/* Header — full-bleed band + hairline on phones, plain row on >=sm. */}
+      <div className="flex items-center gap-3 sm:gap-4 -mx-4 px-4 pb-4 border-b border-[#E8E8C4]/10 sm:mx-0 sm:px-0 sm:pb-0 sm:border-0">
         <Link to="/vendor/events">
-          <Button variant="ghost" size="icon" aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Button>
+          <Button variant="ghost" size="icon" className="shrink-0 -ml-1" aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Button>
         </Link>
         <div className="min-w-0">
-          <h1 className="text-2xl font-heading font-bold">{editId ? "Edit Event" : "Create Event"}</h1>
-          <p className="text-muted-foreground text-sm">Step {currentIndex + 1} of {steps.length}: {current.label}</p>
+          <h1 className="text-2xl font-heading font-bold leading-[1.14] truncate">{newEdition ? "New Edition" : editId ? "Edit Event" : "Create Event"}</h1>
+          <p className="text-muted-foreground text-sm truncate">Step {currentIndex + 1} of {steps.length}: {current.label}</p>
         </div>
         <div className="ml-auto shrink-0">{saveStatus}</div>
       </div>
 
+      {/* New-edition banner: reframes the carried-over draft as a fresh run and tracks review progress */}
+      {newEdition && (
+        <div className="rounded-xl border border-amber-400/30 bg-amber-400/[0.06] p-4">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-400/15 text-amber-400">
+              <Link2 className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-semibold text-[#F6F6D6]">
+                New edition{originalTitle ? <> of <span className="text-amber-200">{originalTitle}</span></> : ""}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Everything from the last edition is carried over. Refresh what changes each run — flagged fields show a{" "}
+                <span className="inline-grid h-4 w-4 -mb-0.5 place-items-center rounded-full bg-amber-400 text-[10px] font-bold leading-none text-black">?</span>{" "}
+                until you update them.
+              </p>
+              {editionTotal > 0 &&
+                (editionDone >= editionTotal ? (
+                  <p className="flex items-center gap-1.5 pt-0.5 text-sm text-success">
+                    <Check className="h-4 w-4" /> All edition fields updated.
+                  </p>
+                ) : (
+                  <div className="flex items-center gap-3 pt-1">
+                    <Bar value={editionDone} max={editionTotal} className="max-w-[160px] flex-1" />
+                    <span className="whitespace-nowrap text-xs tabular-nums text-amber-200/80">{editionDone} of {editionTotal} updated</span>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Rejection banner (edit mode) */}
       {serverEvent?.status === "rejected" && (
-        <div className="rounded-xl border border-[#AA2C1F]/40 bg-[#3A0D0A] p-4">
+        <div className="rounded-xl border border-[#AA2C1F]/40 bg-[#3A0D0A]/40 p-4">
           <p className="text-sm font-semibold text-[#E5D4CC] flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" /> This event was rejected
           </p>
@@ -663,7 +968,9 @@ export default function VendorCreateEvent() {
           const hasIssues = issues.some((x) => x.step === step.key);
           const seen = stepSeen(step.key);
           const showError = hasIssues && seen && i !== currentIndex;
-          const showCheck = !hasIssues && seen && i !== currentIndex;
+          // In new-edition mode a step with un-refreshed carried-over fields shows the amber review
+          // dot instead of a "done" check — don't tell the organizer it's settled when it isn't.
+          const showCheck = !hasIssues && seen && i !== currentIndex && !editionStepPending(step.key);
           return (
             <button
               key={step.key}
@@ -678,9 +985,11 @@ export default function VendorCreateEvent() {
             >
               {showCheck && <Check className="h-3 w-3" />}
               <span>{step.label}</span>
-              {(showError || (hasIssues && seen && i === currentIndex)) && (
+              {(showError || (hasIssues && seen && i === currentIndex)) ? (
                 <span className="h-1.5 w-1.5 rounded-full bg-[#AA2C1F]" aria-hidden />
-              )}
+              ) : editionStepPending(step.key) && i !== currentIndex ? (
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden title="Fields to review for this edition" />
+              ) : null}
             </button>
           );
         })}
@@ -734,7 +1043,10 @@ export default function VendorCreateEvent() {
               />
             </div>
             <div>
-              <Label>Event Title *</Label>
+              <div className="flex items-center gap-2">
+                <Label>Event Title *</Label>
+                <EditionFlag state={editionState("title")} />
+              </div>
               <Input
                 placeholder="Enter event title"
                 value={basics.title}
@@ -760,29 +1072,50 @@ export default function VendorCreateEvent() {
             <h2 className="text-lg font-semibold">Date & Venue</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <Label>Start Date *</Label>
+                <div className="flex items-center gap-2">
+                  <Label>Start Date *</Label>
+                  <EditionFlag state={editionState("startDate")} />
+                </div>
                 <Input type="date" value={dateVenue.startDate} onChange={e => setDateVenue({ ...dateVenue, startDate: e.target.value })} className={errCls(fieldError("dateVenue", "startDate"))} />
                 <FieldErr msg={fieldError("dateVenue", "startDate")} />
               </div>
               <div>
-                <Label>Start Time *</Label>
+                <div className="flex items-center gap-2">
+                  <Label>Start Time *</Label>
+                  <EditionFlag state={editionState("startTime")} />
+                </div>
                 <Input type="time" value={dateVenue.startTime} onChange={e => setDateVenue({ ...dateVenue, startTime: e.target.value })} className={errCls(fieldError("dateVenue", "startTime"))} />
                 <FieldErr msg={fieldError("dateVenue", "startTime")} />
               </div>
               <div>
-                <Label>End Date</Label>
+                <div className="flex items-center gap-2">
+                  <Label>End Date</Label>
+                  <EditionFlag state={editionState("endDate")} />
+                </div>
                 <Input type="date" value={dateVenue.endDate} onChange={e => setDateVenue({ ...dateVenue, endDate: e.target.value })} className={errCls(fieldError("dateVenue", "endDate"))} />
                 <FieldErr msg={fieldError("dateVenue", "endDate")} />
               </div>
               <div>
-                <Label>End Time</Label>
-                <Input type="time" value={dateVenue.endTime} onChange={e => setDateVenue({ ...dateVenue, endTime: e.target.value })} className={errCls(fieldError("dateVenue", "endDate"))} />
+                <div className="flex items-center gap-2">
+                  <Label>End Time</Label>
+                  <EditionFlag state={editionState("endTime")} />
+                </div>
+                <Input type="time" value={dateVenue.endTime} onChange={e => setDateVenue({ ...dateVenue, endTime: e.target.value })} className={errCls(fieldError("dateVenue", "endTime"))} />
               </div>
             </div>
             <div className="pt-4 border-t border-border">
               <h3 className="text-sm font-semibold mb-3">Venue</h3>
               <div>
-                <Label>Venue Name *</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Venue Name *</Label>
+                  <button
+                    type="button"
+                    onClick={() => setVenuesDialogOpen(true)}
+                    className="text-xs text-primary hover:underline"
+                  >
+                    Edit venues
+                  </button>
+                </div>
                 <Input
                   placeholder="Select or create venue"
                   list="venue-options"
@@ -817,6 +1150,7 @@ export default function VendorCreateEvent() {
                 <MapPin className="h-5 w-5 mr-2" /> Map preview (pin location)
               </div>
             </div>
+            <VenueManagerDialog open={venuesDialogOpen} onOpenChange={setVenuesDialogOpen} />
           </>
         )}
 
@@ -868,20 +1202,27 @@ export default function VendorCreateEvent() {
                 <p className="text-sm text-muted-foreground">Assigned seating with floor plan</p>
               </button>
             </div>
+            <button
+              onClick={() => setTicketingMode("both")}
+              className={`w-full p-3 rounded-xl border-2 text-left transition-colors ${ticketingMode === "both" ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground"}`}
+            >
+              <h3 className="font-semibold text-sm">Both</h3>
+              <p className="text-xs text-muted-foreground">Normal tickets and a seat map in the same event</p>
+            </button>
             <p className="text-xs text-muted-foreground">
-              The step list adapts: Seat Map appears only in seat-map mode, Guestlist only when enabled below.
+              Only the steps for your choice appear: Tickets for normal, Seat Map for seat map, both for Both. Guestlist only when enabled below.
             </p>
             <div className="pt-4 border-t border-border space-y-4">
               <h3 className="text-sm font-semibold">Optional Modules</h3>
-              <div className="flex items-center justify-between p-4 rounded-lg bg-secondary/50">
+              <div className="flex items-center justify-between p-4 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
                 <div><p className="font-medium text-sm">Pass Mode (Multi-day)</p><p className="text-xs text-muted-foreground">Enable day blocks + full pass logic</p></div>
                 <Switch checked={passMode} onCheckedChange={setPassMode} />
               </div>
-              <div className="flex items-center justify-between p-4 rounded-lg bg-secondary/50">
+              <div className="flex items-center justify-between p-4 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
                 <div><p className="font-medium text-sm">Tables</p><p className="text-xs text-muted-foreground">Enable table reservations</p></div>
                 <Switch checked={tablesEnabled} onCheckedChange={setTablesEnabled} />
               </div>
-              <div className="flex items-center justify-between p-4 rounded-lg bg-secondary/50">
+              <div className="flex items-center justify-between p-4 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
                 <div><p className="font-medium text-sm">Guestlist</p><p className="text-xs text-muted-foreground">Enable guestlist management</p></div>
                 <Switch checked={guestlistEnabled} onCheckedChange={setGuestlistEnabled} />
               </div>
@@ -909,7 +1250,7 @@ export default function VendorCreateEvent() {
                   Over by {fmtNumber(capDelta)}
                 </span>
               ) : capDelta < 0 ? (
-                <span className="shrink-0 rounded-full border border-[#E8E8C4]/12 bg-black/25 px-2.5 py-1 text-xs text-[#9C9C78] tabular-nums">
+                <span className="shrink-0 rounded-full border border-[#F6F6D6]/10 bg-[#F6F6D6]/5 px-2.5 py-1 text-xs text-[#9C9C78] tabular-nums">
                   Under by {fmtNumber(-capDelta)}
                 </span>
               ) : (
@@ -961,7 +1302,7 @@ export default function VendorCreateEvent() {
                   </div>
                 );
                 return (
-                  <div key={ticket.id} className="p-4 rounded-lg bg-secondary/50 space-y-3">
+                  <div key={ticket.id} className="p-4 rounded-lg bg-black/20 border border-[#F6F6D6]/10 space-y-3">
                     {header}
                     {open && (
                       <>
@@ -1030,6 +1371,10 @@ export default function VendorCreateEvent() {
                           )}
                         </div>
                         <div><Label className="text-xs">Description (optional)</Label><Input placeholder="What's included?" value={ticket.description} onChange={e => updateTicket(ticket.id, "description", e.target.value)} /></div>
+                        <InstallmentConfigEditor
+                          value={ticket.installments}
+                          onChange={(cfg) => setTickets((prev) => prev.map((t) => (t.id === ticket.id ? { ...t, installments: cfg } : t)))}
+                        />
                       </>
                     )}
                   </div>
@@ -1039,29 +1384,35 @@ export default function VendorCreateEvent() {
           </>
         )}
 
-        {/* Seat Map (only present in seat-map mode) */}
+        {/* Seat Map (only present in seat-map or both mode) */}
         {current.key === "seatMap" && (
           <>
             <h2 className="text-lg font-semibold">Seat Map</h2>
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <button disabled className="p-6 rounded-xl border-2 border-border text-center opacity-50 cursor-not-allowed">
-                  <p className="font-medium text-sm">Choose Template</p>
-                  <p className="text-xs text-muted-foreground mt-1">Select from available layouts</p>
-                </button>
-                <button disabled className="p-6 rounded-xl border-2 border-border text-center opacity-50 cursor-not-allowed">
-                  <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
-                  <p className="font-medium text-sm">Upload AI Floor-Map</p>
-                </button>
-                <button disabled className="p-6 rounded-xl border-2 border-border text-center opacity-50 cursor-not-allowed">
-                  <p className="font-medium text-sm">Draw Manually</p>
-                  <p className="text-xs text-muted-foreground mt-1">Draw sections/boxes</p>
-                </button>
+            <div className="rounded-xl bg-black/20 border border-[#F6F6D6]/10 p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#F6F6D6]/8 border border-[#F6F6D6]/10 text-[#E8E8C4]">
+                  <Armchair className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="font-medium text-sm">Design your floor plan in the Seat Map Studio</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Lay out seating sections, tables, standing zones and the stage — priced by colour-coded tiers, the
+                    same layout buyers see when they pick seats.
+                    {ticketingMode === "both" ? " It runs alongside your normal ticket types." : ""}
+                  </p>
+                </div>
               </div>
-              <p className="text-sm text-muted-foreground text-center">
-                Seat-map editor coming soon — your ticket types from the Tickets step are used in the meantime.
+              <Link to="/vendor/seat-maps" target="_blank" rel="noopener noreferrer">
+                <Button type="button" variant="outline" className="h-11">
+                  <Armchair className="h-4 w-4 mr-2" /> Open Seat Map Studio
+                </Button>
+              </Link>
+              <p className="text-xs text-muted-foreground">
+                Maps you design are saved to your Seat Map library. Linking a specific saved map to this event is coming soon.
               </p>
             </div>
+            {/* Event-level installments for seats & tables — buyers secure a seat/table with a deposit. */}
+            <InstallmentConfigEditor value={seatInstallments} onChange={setSeatInstallments} />
           </>
         )}
 
@@ -1070,66 +1421,156 @@ export default function VendorCreateEvent() {
           <>
             <h2 className="text-lg font-semibold">Guestlist</h2>
             <div className="space-y-4">
-              <div className="flex gap-2 flex-wrap">
-                <Button variant="outline" size="sm" className="h-11 sm:h-9" onClick={() => guestCsvRef.current?.click()}>
-                  <Upload className="h-4 w-4 mr-1" /> CSV Upload
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-11 sm:h-9"
-                  onClick={() => {
-                    const blob = new Blob(["name,email\nJane Doe,jane@example.com\nSami K,\n"], { type: "text/csv" });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = "guestlist-sample.csv";
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
-                >
-                  <Download className="h-4 w-4 mr-1" /> Sample CSV
-                </Button>
-                <input
-                  ref={guestCsvRef}
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (f) parseGuestLines(await f.text());
-                    e.target.value = "";
-                  }}
-                />
-              </div>
-              <CollapsibleSection title="Bulk paste" storageKey="wizard-guest-bulk">
-                <div className="space-y-2">
-                  <Label className="text-xs">One guest per line: name, email</Label>
-                  <Textarea rows={4} placeholder={"Jane Doe, jane@example.com\nSami K"} value={bulkText} onChange={(e) => setBulkText(e.target.value)} />
-                  <Button size="sm" className="h-11 sm:h-9" onClick={() => { parseGuestLines(bulkText); setBulkText(""); }}>
-                    <Plus className="h-3 w-3 mr-1" /> Add lines
-                  </Button>
+              {/* Smart import — reads Excel/CSV/pasted text and sorts everyone into types automatically. */}
+              <div className="rounded-xl border border-primary/30 bg-primary/[0.06] p-4 space-y-3">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">Smart import</p>
+                    <p className="text-sm text-muted-foreground">
+                      Upload an Excel/CSV file or paste a rough list — even messy ones like{" "}
+                      <span className="font-mono text-xs">ely-normal pamela-vip</span>. It sorts everyone into a
+                      Name + Type table; anyone without a type becomes <span className="font-medium">Normal</span>.
+                    </p>
+                  </div>
                 </div>
-              </CollapsibleSection>
-              <div className="p-4 rounded-lg bg-secondary/50">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                  <div><Label className="text-xs">Name *</Label><Input placeholder="Guest name" value={guestName} onChange={(e) => setGuestName(e.target.value)} /></div>
+                <div className="flex gap-2 flex-wrap">
+                  <Button size="sm" className="h-11 sm:h-9" disabled={importing} onClick={() => guestCsvRef.current?.click()}>
+                    <Sparkles className="h-4 w-4 mr-1" /> {importing ? "Reading…" : "Import file"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-11 sm:h-9"
+                    onClick={() => {
+                      const blob = new Blob(
+                        ["name,email,type\nJane Doe,jane@example.com,vip\nSami K,,\nLea - staff\nNoor (press)\nely-normal pamela-vip\n"],
+                        { type: "text/csv" }
+                      );
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = "guestlist-sample.csv";
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                  >
+                    <Download className="h-4 w-4 mr-1" /> Sample file
+                  </Button>
+                  <input
+                    ref={guestCsvRef}
+                    type="file"
+                    accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void smartImportFile(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+                <CollapsibleSection title="Paste names" storageKey="wizard-guest-bulk">
+                  <div className="space-y-2">
+                    <Label className="text-xs">One per line, or a rough list — names, emails and types are detected.</Label>
+                    <Textarea
+                      rows={4}
+                      placeholder={"Jane Doe, jane@example.com, vip\nSami K\nLea - staff\nNoor (press)\nely-normal pamela-vip"}
+                      value={bulkText}
+                      onChange={(e) => setBulkText(e.target.value)}
+                    />
+                    <Button size="sm" className="h-11 sm:h-9" disabled={!bulkText.trim()} onClick={() => { smartAddText(bulkText, "paste"); setBulkText(""); }}>
+                      <Sparkles className="h-3 w-3 mr-1" /> Reorganize & add
+                    </Button>
+                  </div>
+                </CollapsibleSection>
+              </div>
+
+              {/* Manual single add, with a type. */}
+              <div className="p-4 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+                  <div><Label className="text-xs">Name *</Label><Input placeholder="Guest name" value={guestName} onChange={(e) => setGuestName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addGuest(); } }} /></div>
                   <div><Label className="text-xs">Email (optional)</Label><Input placeholder="guest@email.com" value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} /></div>
+                  <div>
+                    <Label className="text-xs">Type</Label>
+                    <Input list="guest-type-options" placeholder="normal" value={guestType} onChange={(e) => setGuestType(e.target.value)} />
+                    <datalist id="guest-type-options">
+                      {GUEST_TYPE_SUGGESTIONS.map((t) => <option key={t} value={t} />)}
+                    </datalist>
+                  </div>
                 </div>
                 <Button size="sm" className="h-11 sm:h-9" onClick={addGuest}><Plus className="h-3 w-3 mr-1" /> Add to List</Button>
               </div>
+
+              {/* Preview table — name + type for everyone, types editable inline. */}
               {guestlist.length > 0 && (
-                <div className="space-y-1 max-h-48 overflow-y-auto">
-                  {guestlist.map((g, i) => (
-                    <div key={`${g.name}-${i}`} className="flex items-center justify-between px-3 py-2 rounded-lg bg-secondary/40">
-                      <span className="text-sm">{g.name} <span className="text-xs text-muted-foreground">{g.email}</span></span>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" aria-label={`Remove ${g.name}`} onClick={() => setGuestlist(guestlist.filter((_, j) => j !== i))}>
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-xs text-muted-foreground">Preview ({guestlist.length})</p>
+                    <div className="flex gap-1.5 flex-wrap">
+                      {guestTypeSummary.map((s) => (
+                        <Badge key={s.type} variant="outline" className={cn("text-xs", guestTypeBadgeClass(s.type))}>
+                          {s.count} {guestTypeLabel(s.type)}
+                        </Badge>
+                      ))}
                     </div>
-                  ))}
+                  </div>
+                  <div className="rounded-lg border border-[#F6F6D6]/10 overflow-hidden">
+                    <div className="max-h-72 overflow-auto">
+                      <Table>
+                        <TableHeader className="sticky top-0 bg-[#0b0b07] z-10">
+                          <TableRow className="border-border hover:bg-transparent">
+                            <TableHead>Name</TableHead>
+                            <TableHead className="w-[140px]">Type</TableHead>
+                            <TableHead className="hidden sm:table-cell">Email</TableHead>
+                            <TableHead className="w-[44px]" />
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {guestlist.map((g, i) => {
+                            const opts = GUEST_TYPE_SUGGESTIONS.includes(g.type || "normal")
+                              ? GUEST_TYPE_SUGGESTIONS
+                              : [g.type || "normal", ...GUEST_TYPE_SUGGESTIONS];
+                            return (
+                              <TableRow key={`${g.name}-${i}`} className="border-border">
+                                <TableCell className="font-medium">
+                                  {g.name}
+                                  {g.email ? <span className="sm:hidden block text-xs text-muted-foreground">{g.email}</span> : null}
+                                </TableCell>
+                                <TableCell>
+                                  <select
+                                    className={cn(
+                                      "h-9 w-full rounded-md border bg-background px-2 text-xs capitalize",
+                                      guestTypeBadgeClass(g.type)
+                                    )}
+                                    value={g.type || "normal"}
+                                    onChange={(e) => updateGuestType(i, e.target.value)}
+                                    aria-label={`Type for ${g.name}`}
+                                  >
+                                    {opts.map((t) => (
+                                      <option key={t} value={t} className="bg-background text-foreground">
+                                        {guestTypeLabel(t)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </TableCell>
+                                <TableCell className="hidden sm:table-cell text-sm text-muted-foreground">{g.email || "—"}</TableCell>
+                                <TableCell>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" aria-label={`Remove ${g.name}`} onClick={() => setGuestlist(guestlist.filter((_, j) => j !== i))}>
+                                    <Trash2 className="h-3 w-3" />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </div>
                 </div>
               )}
+
               <div>
                 <Label className="text-xs">Max Guestlist Count (optional)</Label>
                 <Input type="number" placeholder="No limit" className="max-w-xs mt-1" value={guestlistMax} onChange={(e) => setGuestlistMax(e.target.value)} />
@@ -1150,7 +1591,7 @@ export default function VendorCreateEvent() {
               </div>
               {prLinks.length === 0 && <p className="text-sm text-muted-foreground">No PR links yet.</p>}
               {prLinks.map((pr, i) => (
-                <div key={i} className="p-3 rounded-lg bg-secondary/50 space-y-2">
+                <div key={i} className="p-3 rounded-lg bg-black/20 border border-[#F6F6D6]/10 space-y-2">
                   <div className="flex items-start gap-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 min-w-0">
                       <div><Label className="text-xs">PR Name</Label><Input value={pr.name} onChange={e => { const n = [...prLinks]; n[i].name = e.target.value; setPrLinks(n); }} /></div>
@@ -1172,7 +1613,7 @@ export default function VendorCreateEvent() {
               </p>
             </div>
             <div className="pt-4 border-t border-border">
-              <div className="flex items-center justify-between p-4 rounded-lg bg-secondary/50">
+              <div className="flex items-center justify-between p-4 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
                 <div><p className="font-medium text-sm">Full Pass Only Event</p><p className="text-xs text-muted-foreground">Sticky seat + table reservations across days</p></div>
                 <Switch checked={fullPassOnly} onCheckedChange={setFullPassOnly} />
               </div>
@@ -1222,7 +1663,7 @@ export default function VendorCreateEvent() {
               {media.gallery.length > 0 && (
                 <div className="flex gap-2 flex-wrap mt-3">
                   {media.gallery.map((url, i) => (
-                    <div key={url} className="relative">
+                    <div key={`${url}-${i}`} className="relative">
                       <img src={url} alt={`Gallery ${i + 1}`} className="h-24 w-24 object-cover rounded-lg" />
                       {basics.coverImage === url ? (
                         <span className="absolute bottom-1 left-1 rounded bg-black/75 px-1.5 py-0.5 text-[10px] text-[#F6F6D6]">Cover</span>
@@ -1295,30 +1736,42 @@ export default function VendorCreateEvent() {
                 </p>
               </ReviewCard>
 
-              <ReviewCard title={`Tickets (${tickets.length}) — ${ticketingMode === "seat-map" ? "Seat Map" : "Normal"}`} onEdit={() => goToKey("tickets")}>
-                <div className="divide-y divide-border/60">
-                  {tickets.map((t, i) => (
-                    <div key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                      <div className="min-w-0">
-                        <p className="font-medium truncate">{t.name || `Ticket ${i + 1}`}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {t.visibility === "password" ? "Password-protected" : t.visibility === "hidden" ? "Hidden" : "Public"}
-                          {t.minPerOrder ? ` · min ${t.minPerOrder}/order` : ""}
-                          {t.salesStart || t.salesEnd ? ` · sales ${t.salesStart ? fmtDateTime(t.salesStart) : "now"} → ${t.salesEnd ? fmtDateTime(t.salesEnd) : "open"}` : ""}
-                        </p>
+              {ticketingMode !== "seat-map" && (
+                <ReviewCard title={`Tickets (${tickets.length}) — ${ticketingMode === "both" ? "Normal + Seat Map" : "Normal"}`} onEdit={() => goToKey("tickets")}>
+                  <div className="divide-y divide-border/60">
+                    {tickets.map((t, i) => (
+                      <div key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{t.name || `Ticket ${i + 1}`}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {t.visibility === "password" ? "Password-protected" : t.visibility === "hidden" ? "Hidden" : "Public"}
+                            {t.minPerOrder ? ` · min ${t.minPerOrder}/order` : ""}
+                            {t.salesStart || t.salesEnd ? ` · sales ${t.salesStart ? fmtDateTime(t.salesStart) : "now"} → ${t.salesEnd ? fmtDateTime(t.salesEnd) : "open"}` : ""}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="font-medium tabular-nums">{fmtMoney(t.price)}</p>
+                          <p className="text-xs text-muted-foreground tabular-nums">cap {fmtNumber(t.capacity)}</p>
+                        </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <p className="font-medium tabular-nums">{fmtMoney(t.price)}</p>
-                        <p className="text-xs text-muted-foreground tabular-nums">cap {fmtNumber(t.capacity)}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-xs text-muted-foreground mt-2 tabular-nums">
-                  Σ {fmtNumber(ticketCapTotal)} of {fmtNumber(capacity.overall)} overall capacity
-                  {capDelta > 0 ? ` · over by ${fmtNumber(capDelta)}` : capDelta < 0 ? ` · under by ${fmtNumber(-capDelta)}` : " · matches"}
-                </p>
-              </ReviewCard>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2 tabular-nums">
+                    Σ {fmtNumber(ticketCapTotal)} of {fmtNumber(capacity.overall)} overall capacity
+                    {capDelta > 0 ? ` · over by ${fmtNumber(capDelta)}` : capDelta < 0 ? ` · under by ${fmtNumber(-capDelta)}` : " · matches"}
+                  </p>
+                </ReviewCard>
+              )}
+
+              {ticketingMode !== "normal" && (
+                <ReviewCard title="Seat Map" onEdit={() => goToKey("seatMap")}>
+                  <p className="font-medium">Assigned seating</p>
+                  <p className="text-sm text-muted-foreground">
+                    Design the floor plan in the Seat Map Studio.
+                    {ticketingMode === "both" ? " Runs alongside your normal ticket types." : ""}
+                  </p>
+                </ReviewCard>
+              )}
 
               <ReviewCard title="Modules" onEdit={() => goToKey("ticketing")}>
                 <div className="flex gap-2 mt-1 flex-wrap">
@@ -1333,6 +1786,15 @@ export default function VendorCreateEvent() {
               {guestlistEnabled && (
                 <ReviewCard title="Guestlist" onEdit={() => goToKey("guestlist")}>
                   <p className="font-medium tabular-nums">{fmtNumber(guestlist.length)} guests{guestlistMax ? ` · max ${guestlistMax}` : ""}</p>
+                  {guestTypeSummary.length > 0 && (
+                    <div className="flex gap-1.5 flex-wrap mt-1.5">
+                      {guestTypeSummary.map((s) => (
+                        <Badge key={s.type} variant="outline" className={cn("text-xs", guestTypeBadgeClass(s.type))}>
+                          {s.count} {guestTypeLabel(s.type)}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
                 </ReviewCard>
               )}
 
@@ -1359,7 +1821,7 @@ export default function VendorCreateEvent() {
                     <span className="text-sm text-muted-foreground">No cover image</span>
                   )}
                   {media.gallery.slice(0, 6).map((url, i) => (
-                    <img key={url} src={url} alt={`Gallery ${i + 1}`} className="h-14 w-14 object-cover rounded-lg" />
+                    <img key={`${url}-${i}`} src={url} alt={`Gallery ${i + 1}`} className="h-14 w-14 object-cover rounded-lg" />
                   ))}
                   {media.gallery.length > 6 && <span className="text-xs text-muted-foreground">+{media.gallery.length - 6} more</span>}
                 </div>
@@ -1369,13 +1831,13 @@ export default function VendorCreateEvent() {
               </ReviewCard>
 
               {/* Publish blockers */}
-              {issues.length > 0 ? (
+              {blockers.length > 0 ? (
                 <div className="p-4 rounded-lg border border-[#AA2C1F]/40 bg-[#3A0D0A]/30 space-y-2">
                   <p className="text-sm font-medium text-[#E5D4CC] flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 shrink-0" /> Publish blockers ({issues.length})
+                    <AlertTriangle className="h-4 w-4 shrink-0" /> Publish blockers ({blockers.length})
                   </p>
                   <ul className="space-y-1.5">
-                    {issues.map((iss) => (
+                    {blockers.map((iss) => (
                       <li key={`${iss.step}-${iss.field}`} className="flex items-center justify-between gap-2">
                         <span className="text-sm text-[#E5D4CC]/85 min-w-0">{iss.message}</span>
                         <Button variant="ghost" size="sm" className="h-9 shrink-0 text-[#E5D4CC]" onClick={() => goToKey(iss.step)}>
@@ -1394,13 +1856,13 @@ export default function VendorCreateEvent() {
       </div>
 
       {/* Submit checklist — failures jump to their step */}
-      {submitAttempted && issues.length > 0 && current.key !== "review" && (
+      {submitAttempted && blockers.length > 0 && current.key !== "review" && (
         <div className="rounded-xl border border-[#AA2C1F]/40 bg-[#3A0D0A]/40 p-4 space-y-2">
           <p className="text-sm font-medium text-[#E5D4CC] flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" /> Fix before submitting ({issues.length})
+            <AlertTriangle className="h-4 w-4 shrink-0" /> Fix before submitting ({blockers.length})
           </p>
           <ul className="space-y-1.5">
-            {issues.map((iss) => (
+            {blockers.map((iss) => (
               <li key={`${iss.step}-${iss.field}`} className="flex items-center justify-between gap-2">
                 <span className="text-sm text-[#E5D4CC]/85 min-w-0">{iss.message}</span>
                 <Button variant="ghost" size="sm" className="h-9 shrink-0 text-[#E5D4CC]" onClick={() => goToKey(iss.step)}>

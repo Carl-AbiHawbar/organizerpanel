@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
+import { DirectionProvider } from "@radix-ui/react-direction";
+import { panelTranslations } from "@/i18n/panel";
 
 type Language = "en" | "ar" | "fr";
 
 interface LanguageContextType {
   language: Language;
   setLanguage: (lang: Language) => void;
-  t: (key: string) => string;
+  t: (key: string, vars?: Record<string, string | number>) => string;
   dir: "ltr" | "rtl";
 }
 
@@ -1254,26 +1256,48 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
 
   useEffect(() => {
-    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+    // Translation only — the layout never mirrors. Arabic text still renders
+    // right-to-left inside its own runs (browser bidi), but placement of every
+    // element stays exactly where it is in English/French.
+    document.documentElement.dir = "ltr";
     document.documentElement.lang = language;
   }, [language]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
     localStorage.setItem(STORAGE_KEY, lang);
-    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.documentElement.dir = "ltr";
     document.documentElement.lang = lang;
   };
 
-  const t = (key: string): string => {
-    return translations[language][key] || translations.en[key] || key;
+  // Lookup order: public-site dict → organizer-panel dict, each falling back to
+  // English before echoing the key. `vars` does simple "{name}" interpolation so
+  // dynamic copy ("{n} orders") can translate without string concatenation.
+  const t = (key: string, vars?: Record<string, string | number>): string => {
+    let text =
+      translations[language][key] ||
+      panelTranslations[language][key] ||
+      translations.en[key] ||
+      panelTranslations.en[key] ||
+      key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        text = text.split(`{${k}}`).join(String(v));
+      }
+    }
+    return text;
   };
 
-  const dir = language === "ar" ? "rtl" : "ltr";
+  // Pinned to ltr by design: switching to Arabic translates the copy without
+  // mirroring the layout — everything keeps its place across all three languages.
+  const dir = "ltr" as const;
 
   return (
     <LanguageContext.Provider value={{ language, setLanguage, t, dir }}>
-      {children}
+      {/* Keep Radix's direction context in lockstep with the pinned document
+          direction so portalled surfaces (dropdowns, selects, popovers) never
+          mirror either — Radix reads this context, not documentElement.dir. */}
+      <DirectionProvider dir={dir}>{children}</DirectionProvider>
     </LanguageContext.Provider>
   );
 };

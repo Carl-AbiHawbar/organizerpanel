@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface ResponsiveModalProps {
   open: boolean;
@@ -57,7 +58,7 @@ export function ResponsiveModal({
             <DrawerTitle>{title}</DrawerTitle>
             {description ? <DrawerDescription>{description}</DrawerDescription> : null}
           </DrawerHeader>
-          <div className="overflow-y-auto px-4 pb-2">{children}</div>
+          <div className="overflow-y-auto overscroll-contain px-4 pb-2">{children}</div>
           {footer ? <DrawerFooter>{footer}</DrawerFooter> : null}
         </DrawerContent>
       </Drawer>
@@ -98,6 +99,8 @@ interface ResponsiveConfirmProps {
   cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
+  /** Block the confirm action (e.g. nothing eligible / not permitted) while keeping the dialog open. */
+  confirmDisabled?: boolean;
   onConfirm: () => void | Promise<void>;
 }
 
@@ -111,13 +114,17 @@ export function ResponsiveConfirm({
   title,
   description,
   children,
-  confirmLabel = "Confirm",
+  confirmLabel,
   busyLabel,
-  cancelLabel = "Cancel",
+  cancelLabel,
   destructive = false,
   busy = false,
+  confirmDisabled = false,
   onConfirm,
 }: ResponsiveConfirmProps) {
+  const { t } = useLanguage();
+  const confirmText = confirmLabel ?? t("kit.confirm");
+  const cancelText = cancelLabel ?? t("kit.cancel");
   return (
     <ResponsiveModal
       open={open}
@@ -128,7 +135,7 @@ export function ResponsiveConfirm({
       footer={
         <>
           <Button variant="outline" className="h-11 sm:h-10" disabled={busy} onClick={() => onOpenChange(false)}>
-            {cancelLabel}
+            {cancelText}
           </Button>
           <Button
             className={cn(
@@ -137,10 +144,10 @@ export function ResponsiveConfirm({
                 ? "bg-[#3A0D0A] text-[#E5D4CC] border border-[#AA2C1F]/40 hover:bg-[#4A120E]"
                 : "bg-primary text-primary-foreground hover:bg-primary/90"
             )}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             onClick={() => void onConfirm()}
           >
-            {busy ? busyLabel || `${confirmLabel}…` : confirmLabel}
+            {busy ? busyLabel || `${confirmText}…` : confirmText}
           </Button>
         </>
       }

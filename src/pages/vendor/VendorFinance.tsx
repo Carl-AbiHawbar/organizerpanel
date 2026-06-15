@@ -9,23 +9,22 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Wallet, Download, Plus, CheckCircle, XCircle, AlertCircle, MoreHorizontal, Pencil, Trash2, Ban,
+  Wallet, Download, Plus, CheckCircle, XCircle, AlertCircle, Pencil, Trash2, Ban,
   Landmark, Smartphone, ArrowLeftRight, CreditCard, TrendingUp, Banknote, Clock, Megaphone, History,
-  Loader2,
+  Loader2, Coins, HandCoins,
 } from "lucide-react";
+import { groupActions, RowActionsButton, LongPressMenu } from "@/components/vendor/RowActions";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganizer } from "@/contexts/OrganizerContext";
 import { useOrganizerData, useSoftData } from "@/hooks/useOrganizerData";
 import {
   PageHeader, StatCard, StatStrip, FilterChips, SearchInput, SortMenu,
-  EmptyState, ErrorState, RefreshControl, StatusBadge,
+  EmptyState, ErrorState, RefreshControl, StatusBadge, CollapsibleSection,
 } from "@/components/vendor/VendorKit";
+import { InstallmentsPanel } from "@/components/vendor/InstallmentsPanel";
 import { ResponsiveModal, ResponsiveConfirm } from "@/components/vendor/ResponsiveModal";
 import { fmtMoney, fmtDate } from "@/lib/format";
-import { downloadCsv } from "@/lib/csv";
+import { downloadXlsx } from "@/lib/xlsx";
 import { cn } from "@/lib/utils";
 import {
   fetchOrganizerWallet,
@@ -36,18 +35,87 @@ import {
   createPayoutDestination,
   updatePayoutDestination,
   deletePayoutDestination,
+  fetchInstallmentPlans,
   type Withdrawal,
   type PayoutDestination,
+  type InstallmentPlan,
 } from "@/services/organizerApi";
 
-const DESTINATION_TYPES = ["Bank Transfer", "Wish Money", "Neo-to-Neo", "Other"];
+type DestKind = "bank" | "mobile" | "crypto" | "other";
 
-const DEST_TYPE_ICONS: Record<string, ComponentType<{ className?: string }>> = {
-  "Bank Transfer": Landmark,
-  "Wish Money": Smartphone,
-  "Neo-to-Neo": ArrowLeftRight,
-  Other: CreditCard,
-};
+interface DestTypeDef {
+  value: string;
+  icon: ComponentType<{ className?: string }>;
+  kind: DestKind;
+  detailsLabel: string;
+  detailsPlaceholder: string;
+  /** Always-on helper text under the details field. */
+  hint?: string;
+}
+
+// USDT lives on many chains and they are NOT interchangeable — picking the wrong
+// one loses the funds. Keep the most common networks the platform can pay out to.
+const USDT_NETWORKS = [
+  "TRC20 (Tron)",
+  "ERC20 (Ethereum)",
+  "BEP20 (BNB Chain)",
+  "Solana (SPL)",
+  "Polygon",
+  "TON",
+];
+
+// How a crypto destination's network + address are joined into the single `details` string.
+const CRYPTO_SEP = " · ";
+
+const DESTINATION_TYPES: DestTypeDef[] = [
+  {
+    value: "Bank Transfer", icon: Landmark, kind: "bank",
+    detailsLabel: "Account details",
+    detailsPlaceholder: "IBAN / account no · Beneficiary · Bank",
+    hint: "Include the IBAN or account number, the beneficiary name, and the bank.",
+  },
+  {
+    value: "Wish Money", icon: Smartphone, kind: "mobile",
+    detailsLabel: "Phone & name",
+    detailsPlaceholder: "+961 71 123 456 · Full name",
+  },
+  {
+    value: "OMT", icon: HandCoins, kind: "mobile",
+    detailsLabel: "Receiver details",
+    detailsPlaceholder: "Full name · +961 71 123 456",
+  },
+  {
+    value: "Neo-to-Neo", icon: ArrowLeftRight, kind: "mobile",
+    detailsLabel: "Neo account",
+    detailsPlaceholder: "Neo phone / account · Full name",
+  },
+  {
+    value: "USDT (Crypto)", icon: Coins, kind: "crypto",
+    detailsLabel: "Wallet address",
+    detailsPlaceholder: "Paste your USDT wallet address",
+  },
+  {
+    value: "Other", icon: CreditCard, kind: "other",
+    detailsLabel: "Details",
+    detailsPlaceholder: "Account or wallet details",
+  },
+];
+
+// Unknown/legacy types fall back to the last entry ("Other") so the UI never breaks.
+const getDestDef = (type: string): DestTypeDef =>
+  DESTINATION_TYPES.find((d) => d.value === type) ?? DESTINATION_TYPES[DESTINATION_TYPES.length - 1];
+
+// Split a stored crypto `details` back into network + address for editing.
+function parseCrypto(details: string): { network: string; address: string } {
+  const idx = details.indexOf(CRYPTO_SEP);
+  if (idx > -1) {
+    const network = details.slice(0, idx);
+    if (USDT_NETWORKS.includes(network)) {
+      return { network, address: details.slice(idx + CRYPTO_SEP.length) };
+    }
+  }
+  return { network: USDT_NETWORKS[0], address: details };
+}
 
 const HISTORY_STATUS_ORDER = ["pending", "approved", "paid", "rejected", "cancelled"];
 
@@ -68,6 +136,77 @@ function SkeletonRows({ count = 3, className }: { count?: number; className?: st
   );
 }
 
+/** Type-aware fields for the add/edit destination dialogs. Crypto gets a network
+ *  picker + address with a hard "wrong network = lost funds" warning. */
+function DestinationFields({
+  typeValue, onType, network, onNetwork, details, onDetails, idPrefix,
+}: {
+  typeValue: string;
+  onType: (v: string) => void;
+  network: string;
+  onNetwork: (v: string) => void;
+  details: string;
+  onDetails: (v: string) => void;
+  idPrefix: string;
+}) {
+  const def = getDestDef(typeValue);
+  const isCrypto = def.kind === "crypto";
+  return (
+    <div className="space-y-4 py-1">
+      <div>
+        <Label>Type</Label>
+        <Select value={typeValue} onValueChange={onType}>
+          <SelectTrigger className="mt-1 h-11 sm:h-10 w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {DESTINATION_TYPES.map((t) => (
+              <SelectItem key={t.value} value={t.value}>
+                <span className="flex items-center gap-2">
+                  <t.icon className="h-4 w-4 text-[#E8E8C4]/80" /> {t.value}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isCrypto && (
+        <div>
+          <Label>Network</Label>
+          <Select value={network} onValueChange={onNetwork}>
+            <SelectTrigger className="mt-1 h-11 sm:h-10 w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {USDT_NETWORKS.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      <div>
+        <Label htmlFor={`${idPrefix}-details`}>{def.detailsLabel}</Label>
+        <Input
+          id={`${idPrefix}-details`}
+          placeholder={def.detailsPlaceholder}
+          value={details}
+          onChange={(e) => onDetails(e.target.value)}
+          className={cn("mt-1 h-11 sm:h-10", isCrypto && "font-mono text-sm")}
+        />
+        {def.hint ? (
+          <p className="text-xs text-muted-foreground mt-1.5">{def.hint}</p>
+        ) : !details.trim() ? (
+          <p className="text-xs text-muted-foreground mt-1.5">Enter the account or wallet details.</p>
+        ) : null}
+      </div>
+
+      {isCrypto && (
+        <p className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-xs text-amber-300/90">
+          <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+          Double-check the network matches your wallet. USDT sent on the wrong network can’t be recovered.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function VendorFinance() {
   const { toast } = useToast();
   const { can, me } = useOrganizer();
@@ -79,6 +218,11 @@ export default function VendorFinance() {
   const wallet = useOrganizerData(() => fetchOrganizerWallet(), []);
   const withdrawals = useSoftData(() => fetchWithdrawals(), []);
   const destinations = useSoftData(() => fetchPayoutDestinations(), []);
+  // Installment receivables — org-wide, gated by the orders module (soft-fail otherwise).
+  // Keyed on the permission so it refetches once `me` (and thus `can`) loads after mount,
+  // instead of being stuck on the empty placeholder it resolves to before permissions arrive.
+  const canViewOrders = can("orders", "view");
+  const installmentsQ = useSoftData(() => (canViewOrders ? fetchInstallmentPlans() : Promise.resolve([] as InstallmentPlan[])), [canViewOrders]);
 
   // Withdrawal form
   const [withdrawAmount, setWithdrawAmount] = useState("");
@@ -96,17 +240,21 @@ export default function VendorFinance() {
   // Per-row in-flight withdrawal action + cancel confirm
   const [rowBusyId, setRowBusyId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Withdrawal | null>(null);
+  // Root-only status change (approve / mark paid / reject) — confirmed before applying.
+  const [statusTarget, setStatusTarget] = useState<{ w: Withdrawal; status: "approved" | "paid" | "rejected" } | null>(null);
 
   // Add destination dialog
   const [addOpen, setAddOpen] = useState(false);
   const [addType, setAddType] = useState("Bank Transfer");
-  const [addDetails, setAddDetails] = useState("");
+  const [addDetails, setAddDetails] = useState(""); // for crypto this holds the wallet address
+  const [addNetwork, setAddNetwork] = useState(USDT_NETWORKS[0]);
   const [addSaving, setAddSaving] = useState(false);
 
   // Edit destination dialog
   const [editDest, setEditDest] = useState<PayoutDestination | null>(null);
   const [editType, setEditType] = useState("Bank Transfer");
   const [editDetails, setEditDetails] = useState("");
+  const [editNetwork, setEditNetwork] = useState(USDT_NETWORKS[0]);
   const [editSaving, setEditSaving] = useState(false);
 
   // Delete destination confirm
@@ -134,6 +282,7 @@ export default function VendorFinance() {
     void wallet.refresh();
     void withdrawals.refresh();
     void destinations.refresh();
+    void installmentsQ.refresh();
   };
 
   /* ───────── Stats ───────── */
@@ -141,6 +290,17 @@ export default function VendorFinance() {
   const pendingRows = useMemo(() => allWithdrawals.filter((w) => w.status === "pending"), [allWithdrawals]);
   const pendingSum = useMemo(() => pendingRows.reduce((s, w) => s + (Number(w.amount) || 0), 0), [pendingRows]);
   const prCommissionOwed = wallet.data?.prCommissionOwed ?? 0;
+
+  // Installment receivables roll-up for the KPI strip + tracker section.
+  const installmentStats = useMemo(() => {
+    const rows = installmentsQ.data ?? [];
+    let outstanding = 0, overdue = 0, active = 0;
+    for (const p of rows) {
+      if (p.status === "active") { active += 1; outstanding += p.remaining; }
+      if (p.overdue) overdue += 1;
+    }
+    return { outstanding, overdue, active, count: rows.length };
+  }, [installmentsQ.data]);
   const prSales = wallet.data?.prSales ?? 0;
 
   /* ───────── Withdrawal form validation (inline, no error toasts) ───────── */
@@ -199,21 +359,26 @@ export default function VendorFinance() {
       ["ID", "Amount", "Destination", "Phone", "Note", "Status", "Date"],
       ...allWithdrawals.map((w) => [w.id, w.amount, w.destination, w.phone, w.note, w.status, w.date]),
     ];
-    downloadCsv(`finance-statement-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+    downloadXlsx(`finance-statement-${new Date().toISOString().slice(0, 10)}`, rows, "Statement");
     toast({ title: "Statement downloaded" });
   };
 
   /* ───────── Destinations CRUD ───────── */
 
+  // Crypto stores network + address inside the single `details` string.
+  const composeDetails = (type: string, details: string, network: string) =>
+    getDestDef(type).kind === "crypto" ? `${network}${CRYPTO_SEP}${details.trim()}` : details.trim();
+
   const handleAddDestination = async () => {
     if (!addDetails.trim()) return;
     setAddSaving(true);
     try {
-      await createPayoutDestination({ type: addType, details: addDetails.trim() });
+      await createPayoutDestination({ type: addType, details: composeDetails(addType, addDetails, addNetwork) });
       toast({ title: "Destination added" });
       setAddOpen(false);
       setAddType("Bank Transfer");
       setAddDetails("");
+      setAddNetwork(USDT_NETWORKS[0]);
       void destinations.refresh();
     } catch (e) {
       errToast(e, "Could not add destination");
@@ -223,16 +388,27 @@ export default function VendorFinance() {
   };
 
   const openEdit = (d: PayoutDestination) => {
+    const def = getDestDef(d.type);
     setEditDest(d);
-    setEditType(DESTINATION_TYPES.includes(d.type) ? d.type : "Other");
-    setEditDetails(d.details);
+    setEditType(def.value);
+    if (def.kind === "crypto") {
+      const { network, address } = parseCrypto(d.details);
+      setEditNetwork(network);
+      setEditDetails(address);
+    } else {
+      setEditNetwork(USDT_NETWORKS[0]);
+      setEditDetails(d.details);
+    }
   };
 
   const handleEditDestination = async () => {
     if (!editDest || !editDetails.trim()) return;
     setEditSaving(true);
     try {
-      await updatePayoutDestination(editDest.id, { type: editType, details: editDetails.trim() });
+      await updatePayoutDestination(editDest.id, {
+        type: editType,
+        details: composeDetails(editType, editDetails, editNetwork),
+      });
       toast({ title: "Destination updated" });
       setEditDest(null);
       void destinations.refresh();
@@ -336,13 +512,43 @@ export default function VendorFinance() {
       ["ID", "Amount", "Destination", "Phone", "Note", "Status", "Date"],
       ...filteredHistory.map((w) => [w.id, w.amount, w.destination, w.phone, w.note, w.status, w.date]),
     ];
-    downloadCsv(`withdrawals-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+    downloadXlsx(`withdrawals-${new Date().toISOString().slice(0, 10)}`, rows, "Withdrawals");
     toast({ title: `Exported ${filteredHistory.length} withdrawal${filteredHistory.length === 1 ? "" : "s"}` });
   };
 
   const clearHistoryFilters = () => {
     setHistoryStatus("all");
     setHistorySearch("");
+  };
+
+  /* ───────── Row actions ───────── */
+
+  const destActions = (d: PayoutDestination) => groupActions([
+    [ { key: "edit", label: "Edit", icon: Pencil, onSelect: () => openEdit(d) } ],
+    [ { key: "delete", label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleteDest(d) } ],
+  ]);
+
+  // Process-only set: mirrors the mobile ⋮ (shown only when canProcess).
+  const withdrawalProcessActions = (w: Withdrawal) => groupActions([
+    [
+      w.status === "pending" && { key: "approve", label: "Approve", icon: AlertCircle, onSelect: () => setStatusTarget({ w, status: "approved" }) },
+      { key: "paid", label: "Mark as paid", icon: CheckCircle, onSelect: () => setStatusTarget({ w, status: "paid" }) },
+      { key: "reject", label: "Reject", icon: XCircle, onSelect: () => setStatusTarget({ w, status: "rejected" }) },
+    ],
+  ]);
+
+  // Full set: mirrors the desktop ⋮ (process actions + Cancel request).
+  const withdrawalActions = (w: Withdrawal) => {
+    const canCancel = canEdit && w.status === "pending";
+    const canProcess = isRoot && ["pending", "approved"].includes(w.status);
+    return groupActions([
+      [
+        canProcess && w.status === "pending" && { key: "approve", label: "Approve", icon: AlertCircle, onSelect: () => setStatusTarget({ w, status: "approved" }) },
+        canProcess && { key: "paid", label: "Mark as paid", icon: CheckCircle, onSelect: () => setStatusTarget({ w, status: "paid" }) },
+        canProcess && { key: "reject", label: "Reject", icon: XCircle, onSelect: () => setStatusTarget({ w, status: "rejected" }) },
+      ],
+      [ canCancel && { key: "cancel", label: "Cancel request", icon: Ban, destructive: true, onSelect: () => setCancelTarget(w) } ],
+    ]);
   };
 
   /* ───────── Render ───────── */
@@ -394,6 +600,15 @@ export default function VendorFinance() {
                 to="/vendor/pr"
               />
             )}
+            {installmentStats.count > 0 && (
+              <StatCard
+                label="Outstanding installments"
+                value={fmtMoney(installmentStats.outstanding)}
+                hint={`${installmentStats.active} active${installmentStats.overdue > 0 ? ` · ${installmentStats.overdue} overdue` : ""}`}
+                icon={HandCoins}
+                loading={installmentsQ.loading}
+              />
+            )}
           </StatStrip>
           {(prSales > 0 || prCommissionOwed > 0) && !wallet.loading && (
             <p className="text-[11px] text-muted-foreground px-1">
@@ -402,6 +617,20 @@ export default function VendorFinance() {
             </p>
           )}
         </div>
+      )}
+
+      {/* Installment receivables — collapsed unless something is overdue (don't overwhelm) */}
+      {can("orders", "view") && installmentStats.count > 0 && (
+        <CollapsibleSection
+          title={<span className="flex items-center gap-2">Installments <span className="text-xs text-muted-foreground tabular-nums">{installmentStats.count}</span></span>}
+          badge={installmentStats.overdue > 0 ? (
+            <span className="rounded-full bg-[#3A0D0A] text-[#E5D4CC] border border-[#AA2C1F]/40 px-2 py-0.5 text-[10px] font-medium">{installmentStats.overdue} overdue</span>
+          ) : undefined}
+          storageKey="finance-installments"
+          defaultOpen={installmentStats.overdue > 0}
+        >
+          <InstallmentsPanel canEdit={can("orders", "edit")} heading={false} onMutated={() => void installmentsQ.refresh()} />
+        </CollapsibleSection>
       )}
 
       {/* Withdraw */}
@@ -521,37 +750,24 @@ export default function VendorFinance() {
         ) : (
           <div className={cn("space-y-2 transition-opacity", destinations.refreshing && "opacity-60")}>
             {destList.map((d) => {
-              const TypeIcon = DEST_TYPE_ICONS[d.type] ?? CreditCard;
+              const TypeIcon = getDestDef(d.type).icon;
               return (
-                <div key={d.id} className="flex items-center justify-between gap-3 p-3 rounded-lg bg-secondary/50 border border-[#E8E8C4]/[0.06]">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="p-2 rounded-lg bg-black/25 border border-[#F6F6D6]/[0.06] shrink-0">
-                      <TypeIcon className="h-4 w-4 text-[#E8E8C4]/90" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">{d.type}</p>
-                      <p className="text-xs text-muted-foreground truncate">{d.details}</p>
+                <LongPressMenu key={d.id} items={destActions(d)} enabled={canEdit}>
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="p-2 rounded-lg bg-accent/10 shrink-0">
+                        <TypeIcon className="h-4 w-4 text-[#E8E8C4]/90" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">{d.type}</p>
+                        <p className="text-xs text-muted-foreground truncate">{d.details}</p>
+                      </div>
                     </div>
+                    {canEdit && (
+                      <RowActionsButton items={destActions(d)} label={`Actions for ${d.type}`} />
+                    )}
                   </div>
-                  {canEdit && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-11 w-11 sm:h-8 sm:w-8 shrink-0" aria-label={`Actions for ${d.type}`}>
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-40">
-                        <DropdownMenuItem onClick={() => openEdit(d)}>
-                          <Pencil className="h-4 w-4 mr-2" /> Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeleteDest(d)}>
-                          <Trash2 className="h-4 w-4 mr-2" /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                </div>
+                </LongPressMenu>
               );
             })}
           </div>
@@ -632,7 +848,8 @@ export default function VendorFinance() {
                   const canProcess = isRoot && ["pending", "approved"].includes(w.status);
                   const busy = rowBusyId === w.id;
                   return (
-                    <div key={w.id} className="p-4 space-y-1.5">
+                    <LongPressMenu key={w.id} items={withdrawalActions(w)} enabled={canCancel || canProcess}>
+                    <div className="p-4 space-y-1.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <p className="font-semibold tabular-nums">{fmtMoney(w.amount)}</p>
@@ -657,31 +874,13 @@ export default function VendorFinance() {
                             </Button>
                           )}
                           {canProcess && (
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-11 w-11" disabled={busy} aria-label={`Actions for ${w.id}`}>
-                                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end" className="w-44">
-                                {w.status === "pending" && (
-                                  <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "approved")}>
-                                    <AlertCircle className="h-4 w-4 mr-2" /> Approve
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "paid")}>
-                                  <CheckCircle className="h-4 w-4 mr-2" /> Mark as paid
-                                </DropdownMenuItem>
-                                <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "rejected")}>
-                                  <XCircle className="h-4 w-4 mr-2" /> Reject
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            <RowActionsButton items={withdrawalProcessActions(w)} busy={busy} label={`Actions for ${w.id}`} />
                           )}
                         </div>
                       </div>
                       {w.note ? <p className="text-xs text-muted-foreground/80 italic truncate">{w.note}</p> : null}
                     </div>
+                    </LongPressMenu>
                   );
                 })}
               </div>
@@ -715,38 +914,7 @@ export default function VendorFinance() {
                         {canEdit && (
                           <TableCell className="text-right">
                             {(canCancel || canProcess) ? (
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon" className="h-8 w-8" disabled={busy} aria-label={`Actions for ${w.id}`}>
-                                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-44">
-                                  {canProcess && w.status === "pending" && (
-                                    <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "approved")}>
-                                      <AlertCircle className="h-4 w-4 mr-2" /> Approve
-                                    </DropdownMenuItem>
-                                  )}
-                                  {canProcess && (
-                                    <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "paid")}>
-                                      <CheckCircle className="h-4 w-4 mr-2" /> Mark as paid
-                                    </DropdownMenuItem>
-                                  )}
-                                  {canProcess && (
-                                    <DropdownMenuItem onClick={() => void handleWithdrawalStatus(w, "rejected")}>
-                                      <XCircle className="h-4 w-4 mr-2" /> Reject
-                                    </DropdownMenuItem>
-                                  )}
-                                  {canCancel && (
-                                    <>
-                                      {canProcess && <DropdownMenuSeparator />}
-                                      <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setCancelTarget(w)}>
-                                        <Ban className="h-4 w-4 mr-2" /> Cancel request
-                                      </DropdownMenuItem>
-                                    </>
-                                  )}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                              <RowActionsButton items={withdrawalActions(w)} busy={busy} label={`Actions for ${w.id}`} />
                             ) : (
                               <span className="text-xs text-muted-foreground">—</span>
                             )}
@@ -806,6 +974,39 @@ export default function VendorFinance() {
         }}
       />
 
+      {/* Approve / mark paid / reject confirm (root only) */}
+      <ResponsiveConfirm
+        open={Boolean(statusTarget)}
+        onOpenChange={(open) => { if (!open && rowBusyId !== statusTarget?.w.id) setStatusTarget(null); }}
+        title={
+          statusTarget?.status === "approved" ? "Approve this withdrawal?"
+          : statusTarget?.status === "paid" ? "Mark this withdrawal as paid?"
+          : "Reject this withdrawal?"
+        }
+        description={
+          statusTarget
+            ? statusTarget.status === "paid"
+              ? `${fmtMoney(statusTarget.w.amount)} to ${statusTarget.w.destination} will be marked as paid out.`
+              : statusTarget.status === "rejected"
+                ? `${fmtMoney(statusTarget.w.amount)} to ${statusTarget.w.destination} will be rejected and the reserved amount returned to the balance.`
+                : `${fmtMoney(statusTarget.w.amount)} to ${statusTarget.w.destination} will be approved for payout.`
+            : undefined
+        }
+        confirmLabel={
+          statusTarget?.status === "approved" ? "Approve"
+          : statusTarget?.status === "paid" ? "Mark as paid"
+          : "Reject"
+        }
+        busyLabel="Updating…"
+        destructive={statusTarget?.status === "rejected"}
+        busy={Boolean(statusTarget) && rowBusyId === statusTarget?.w.id}
+        onConfirm={async () => {
+          if (!statusTarget) return;
+          await handleWithdrawalStatus(statusTarget.w, statusTarget.status);
+          setStatusTarget(null);
+        }}
+      />
+
       {/* Add destination dialog */}
       <ResponsiveModal
         open={addOpen}
@@ -822,22 +1023,15 @@ export default function VendorFinance() {
           </>
         }
       >
-        <div className="space-y-4 py-1">
-          <div>
-            <Label>Type</Label>
-            <Select value={addType} onValueChange={setAddType}>
-              <SelectTrigger className="mt-1 h-11 sm:h-10 w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {DESTINATION_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="add-dest-details">Details</Label>
-            <Input id="add-dest-details" placeholder="e.g. •••• 4567 - Chase Bank" value={addDetails} onChange={(e) => setAddDetails(e.target.value)} className="mt-1 h-11 sm:h-10" />
-            {!addDetails.trim() && <p className="text-xs text-muted-foreground mt-1.5">Enter the account or wallet details.</p>}
-          </div>
-        </div>
+        <DestinationFields
+          typeValue={addType}
+          onType={setAddType}
+          network={addNetwork}
+          onNetwork={setAddNetwork}
+          details={addDetails}
+          onDetails={setAddDetails}
+          idPrefix="add-dest"
+        />
       </ResponsiveModal>
 
       {/* Edit destination dialog */}
@@ -856,22 +1050,15 @@ export default function VendorFinance() {
           </>
         }
       >
-        <div className="space-y-4 py-1">
-          <div>
-            <Label>Type</Label>
-            <Select value={editType} onValueChange={setEditType}>
-              <SelectTrigger className="mt-1 h-11 sm:h-10 w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {DESTINATION_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label htmlFor="edit-dest-details">Details</Label>
-            <Input id="edit-dest-details" value={editDetails} onChange={(e) => setEditDetails(e.target.value)} className="mt-1 h-11 sm:h-10" />
-            {!editDetails.trim() && <p className="text-xs text-muted-foreground mt-1.5">Enter the account or wallet details.</p>}
-          </div>
-        </div>
+        <DestinationFields
+          typeValue={editType}
+          onType={setEditType}
+          network={editNetwork}
+          onNetwork={setEditNetwork}
+          details={editDetails}
+          onDetails={setEditDetails}
+          idPrefix="edit-dest"
+        />
       </ResponsiveModal>
 
       {/* Delete destination confirm */}

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { InstallmentsPanel } from "@/components/vendor/InstallmentsPanel";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -17,9 +18,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import {
-  AlertTriangle, Archive, ArrowLeft, Calendar, CheckCircle, ClipboardList, Clock, Copy, DollarSign, Download,
+  AlertTriangle, Archive, ArrowLeft, Calendar, CheckCircle, ChevronLeft, ChevronRight, ClipboardList, Clock, Copy, DollarSign, Download,
   Edit, ExternalLink, Link2, MapPin, Megaphone, MoreHorizontal, Plus, ScanLine, Share2,
-  ShoppingCart, Ticket, Trash2, Upload, Users, XCircle,
+  ShoppingCart, Sparkles, Ticket, Trash2, Users, XCircle,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -54,11 +55,25 @@ import {
   SearchInput, SortMenu, StatCard, StatStrip, StatusBadge, statusLabel,
 } from "@/components/vendor/VendorKit";
 import { fmtDate, fmtDateTime, fmtMoney, fmtNumber, fmtTimeAgo } from "@/lib/format";
-import { downloadCsv } from "@/lib/csv";
+import { downloadXlsx } from "@/lib/xlsx";
+import {
+  parseGuestList,
+  dedupeAgainst,
+  guestKey,
+  guestTypeLabel,
+  guestTypeBadgeClass,
+  summarizeGuestTypes,
+  normalizeGuestType,
+  GUEST_TYPE_SUGGESTIONS,
+  type GuestEntry,
+} from "@/lib/guestList";
+import { readGuestFile } from "@/lib/xlsxReader";
 import { cn } from "@/lib/utils";
+import { useSwipe } from "@/hooks/useSwipe";
+import { useActiveTabScrollIntoView } from "@/hooks/useActiveTabScrollIntoView";
 
 type EventData = Awaited<ReturnType<typeof fetchOrganizerEvent>>;
-type GuestEntry = { name: string; email?: string };
+const GUEST_PAGE_SIZE = 25;
 
 const statusActions: Record<string, { label: string; available: boolean }> = {
   live: { label: "Unpublish", available: true },
@@ -69,33 +84,11 @@ const statusActions: Record<string, { label: string; available: boolean }> = {
   archived: { label: "Unarchive", available: true },
 };
 
-/** Quote-safe split of one CSV line ("Doe, Jane",jane@x.com works). */
-function parseCsvLine(line: string): string[] {
-  const out: string[] = [];
-  let cur = "";
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') { cur += '"'; i++; }
-        else inQuotes = false;
-      } else cur += ch;
-    } else if (ch === '"') inQuotes = true;
-    else if (ch === ",") { out.push(cur); cur = ""; }
-    else cur += ch;
-  }
-  out.push(cur);
-  return out.map((s) => s.trim());
-}
-
-const guestKey = (g: GuestEntry) => `${g.name.trim().toLowerCase()}|${(g.email || "").trim().toLowerCase()}`;
-
 function SparkTooltip({ active, payload }: { active?: boolean; payload?: { payload: { label: string; revenue: number; tickets: number } }[] }) {
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   return (
-    <div className="rounded-lg border border-[#E8E8C4]/15 bg-[#13130D] px-3 py-2 text-xs shadow-xl">
+    <div className="rounded-lg border border-[#E8E8C4]/15 bg-black/60 backdrop-blur-xl px-3 py-2 text-xs shadow-xl">
       <p className="text-[#9C9C78]">{p.label}</p>
       <p className="text-[#F6F6D6] font-medium tabular-nums">{fmtMoney(p.revenue)} · {fmtNumber(p.tickets)} tickets</p>
     </div>
@@ -107,6 +100,17 @@ export default function VendorEventDetail() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { can, me } = useOrganizer();
+
+  // Controlled tabs so a left/right swipe can move between sections and the active
+  // trigger auto-scrolls into view. tabKeys mirrors the rendered TabsTriggers.
+  const [tab, setTab] = useState("overview");
+  const tabKeys = ["overview", "tickets", ...(can("orders", "view") ? ["installments"] : []), "guestlist", "pr", "orders", "attendees", "checkin", "media", "publish"];
+  const goTab = (dir: 1 | -1) => {
+    const next = tabKeys[tabKeys.indexOf(tab) + dir];
+    if (next) setTab(next);
+  };
+  const swipeRef = useSwipe<HTMLDivElement>({ onSwipeLeft: () => goTab(1), onSwipeRight: () => goTab(-1) });
+  const tabsListRef = useActiveTabScrollIntoView<HTMLDivElement>(tab);
 
   /* ───────────── data (skeleton on first load, dim + keep on refetch) ───────────── */
   const eventQ = useOrganizerData<EventData>(() => {
@@ -127,6 +131,16 @@ export default function VendorEventDetail() {
   useEffect(() => { if (attendeesQ.data) setAttendees(attendeesQ.data); }, [attendeesQ.data]);
   const [prLinks, setPrLinks] = useState<PrLink[]>([]);
   useEffect(() => { if (prLinksQ.data) setPrLinks(prLinksQ.data); }, [prLinksQ.data]);
+
+  // Switching events keeps the data hooks' previous payload (stale-while-revalidate), so
+  // clear the local optimistic copies immediately on id change. Otherwise the header/stats
+  // and mutation targets would show the PREVIOUS event until the new fetch lands.
+  useEffect(() => {
+    setEv(null);
+    setAttendees([]);
+    setPrLinks([]);
+    setOrderDetail(null);
+  }, [id]);
 
   const orders = ordersQ.data ?? [];
   const scanners = useMemo(
@@ -163,11 +177,16 @@ export default function VendorEventDetail() {
 
   // Guestlist
   const [guestOpen, setGuestOpen] = useState(false);
-  const [guestForm, setGuestForm] = useState({ name: "", email: "" });
+  const [guestForm, setGuestForm] = useState({ name: "", email: "", type: "normal" });
   const [guestBusy, setGuestBusy] = useState(false);
+  const [guestImporting, setGuestImporting] = useState(false);
   const [guestPreview, setGuestPreview] = useState<{ entries: GuestEntry[]; duplicates: number } | null>(null);
-  const [removeGuestIdx, setRemoveGuestIdx] = useState<number | null>(null);
+  const [removeGuest, setRemoveGuest] = useState<GuestEntry | null>(null);
   const guestFileRef = useRef<HTMLInputElement>(null);
+  // Big paginated table controls
+  const [guestSearch, setGuestSearch] = useState("");
+  const [guestTypeFilter, setGuestTypeFilter] = useState("all");
+  const [guestPage, setGuestPage] = useState(0);
 
   // PR link dialog + row actions
   const [prOpen, setPrOpen] = useState(false);
@@ -194,11 +213,50 @@ export default function VendorEventDetail() {
   const basics = (wizard.basics || {}) as { description?: string; coverImage?: string };
   const guestlist = (Array.isArray(wizard.guestlist) ? wizard.guestlist : []) as GuestEntry[];
 
+  // Guestlist table: type facets, search + type filter, then client-side pagination.
+  const guestTypeSummary = useMemo(() => summarizeGuestTypes(guestlist), [guestlist]);
+  const filteredGuests = useMemo(() => {
+    const q = guestSearch.trim().toLowerCase();
+    return guestlist.filter((g) => {
+      if (guestTypeFilter !== "all" && normalizeGuestType(g.type) !== guestTypeFilter) return false;
+      if (!q) return true;
+      return (
+        g.name.toLowerCase().includes(q) ||
+        (g.email || "").toLowerCase().includes(q) ||
+        guestTypeLabel(g.type).toLowerCase().includes(q)
+      );
+    });
+  }, [guestlist, guestSearch, guestTypeFilter]);
+  const guestPageCount = Math.max(1, Math.ceil(filteredGuests.length / GUEST_PAGE_SIZE));
+  const guestPageSafe = Math.min(guestPage, guestPageCount - 1);
+  const pagedGuests = useMemo(
+    () => filteredGuests.slice(guestPageSafe * GUEST_PAGE_SIZE, guestPageSafe * GUEST_PAGE_SIZE + GUEST_PAGE_SIZE),
+    [filteredGuests, guestPageSafe]
+  );
+  // Windowed page numbers with ellipses (1 … 4 5 6 … 20), AWS-console style.
+  const guestPageNumbers = useMemo<(number | "...")[]>(() => {
+    const total = guestPageCount;
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i);
+    const cur = guestPageSafe;
+    const pages: (number | "...")[] = [0];
+    const start = Math.max(1, cur - 1);
+    const end = Math.min(total - 2, cur + 1);
+    if (start > 1) pages.push("...");
+    for (let i = start; i <= end; i++) pages.push(i);
+    if (end < total - 2) pages.push("...");
+    pages.push(total - 1);
+    return pages;
+  }, [guestPageCount, guestPageSafe]);
+  // Reset to the first page whenever the filter/search narrows the list.
+  useEffect(() => {
+    setGuestPage(0);
+  }, [guestSearch, guestTypeFilter]);
+
   // Real per-type stats from the API; fallback to wizard tickets for old drafts.
   const ticketTypes: EventTicketTypeStat[] =
     ev?.ticketTypes ??
-    ((Array.isArray(wizard.tickets) ? wizard.tickets : []) as { id: string; name: string; price: number; capacity: number; visibility?: string }[]).map(
-      (t) => ({ id: t.id, name: t.name, price: Number(t.price) || 0, capacity: Number(t.capacity) || 0, visibility: t.visibility || "public", sold: 0, holds: 0 })
+    ((Array.isArray(wizard.tickets) ? wizard.tickets : []) as { id: string; name: string; price: number; capacity: number; visibility?: string; installments?: { enabled?: boolean } }[]).map(
+      (t) => ({ id: t.id, name: t.name, price: Number(t.price) || 0, capacity: Number(t.capacity) || 0, visibility: t.visibility || "public", sold: 0, holds: 0, installmentsEnabled: Boolean(t.installments?.enabled) })
     );
 
   const currency = orders[0]?.currency;
@@ -255,7 +313,7 @@ export default function VendorEventDetail() {
       if (o.status !== "confirmed" || !o.date) continue;
       if (new Date(o.date).toDateString() !== today) continue;
       amount += o.amount;
-      tickets += o.quantity;
+      tickets += Number(o.quantity) || 0;
     }
     return { amount, tickets };
   }, [ordersQ.data]);
@@ -343,7 +401,9 @@ export default function VendorEventDetail() {
       const newId = results.find((r) => r.newId)?.newId;
       toast({ title: doneTitle });
       if (newId) {
-        navigate(`/vendor/events/create?edit=${encodeURIComponent(newId)}`);
+        // Linked editions land in the wizard in "new edition" mode so carried-over fields get flagged.
+        const edition = action === "linked_edition" ? "&newEdition=1" : "";
+        navigate(`/vendor/events/create?edit=${encodeURIComponent(newId)}${edition}`);
         return;
       }
       await eventQ.refresh();
@@ -405,6 +465,11 @@ export default function VendorEventDetail() {
         toast({ title: "Already scanned", description: `${a.name} was checked in earlier.` });
       }
       setAttendees((prev) => prev.map((x) => (x.orderId === a.orderId ? { ...x, checkedIn: !a.checkedIn, checkInTime: !a.checkedIn ? new Date().toISOString() : null } : x)));
+      // Keep the header stat + overview bar in sync (no count change on duplicate scans).
+      if (!res.duplicate) {
+        const delta = !a.checkedIn ? a.quantity : -a.quantity;
+        setEv((cur) => (cur ? { ...cur, checkins: Math.max(0, cur.checkins + delta) } : cur));
+      }
     } catch (e) {
       toast({ title: e instanceof Error ? e.message : "Check-in failed", variant: "destructive" });
     } finally {
@@ -417,7 +482,11 @@ export default function VendorEventDetail() {
       toast({ title: "Guest name is required", variant: "destructive" });
       return;
     }
-    const entry: GuestEntry = { name: guestForm.name.trim(), email: guestForm.email.trim() || undefined };
+    const entry: GuestEntry = {
+      name: guestForm.name.trim(),
+      email: guestForm.email.trim() || undefined,
+      type: normalizeGuestType(guestForm.type),
+    };
     if (guestlist.some((g) => guestKey(g) === guestKey(entry))) {
       toast({ title: "Already on the guestlist", description: entry.name, variant: "destructive" });
       return;
@@ -426,7 +495,7 @@ export default function VendorEventDetail() {
     try {
       await persistWizard({ guestlist: [...guestlist, entry] });
       setGuestOpen(false);
-      setGuestForm({ name: "", email: "" });
+      setGuestForm({ name: "", email: "", type: "normal" });
       toast({ title: "Guest added" });
     } catch (e) {
       toast({ title: e instanceof Error ? e.message : "Could not add guest", variant: "destructive" });
@@ -435,31 +504,28 @@ export default function VendorEventDetail() {
     }
   };
 
-  // Parse + dedupe, then show a preview count before committing anything.
-  const handleGuestCsv = async (file: File) => {
-    const text = await file.text();
-    const seen = new Set(guestlist.map(guestKey));
-    const entries: GuestEntry[] = [];
-    let duplicates = 0;
-    for (const rawLine of text.split(/\r?\n/)) {
-      const line = rawLine.trim();
-      if (!line) continue;
-      const [name, email] = parseCsvLine(line);
-      if (!name || name.toLowerCase() === "name") continue; // header row
-      const entry: GuestEntry = { name, email: email || undefined };
-      const key = guestKey(entry);
-      if (seen.has(key)) { duplicates++; continue; }
-      seen.add(key);
-      entries.push(entry);
+  // Smart import: read Excel/CSV/text, reorganize into name+type, dedupe, then preview before committing.
+  const handleGuestImport = async (file: File) => {
+    setGuestImporting(true);
+    try {
+      const text = await readGuestFile(file);
+      const parsed = parseGuestList(text);
+      const { added, duplicates } = dedupeAgainst(guestlist, parsed);
+      if (!added.length) {
+        toast({
+          title: duplicates
+            ? "Everyone in that file is already on the guestlist"
+            : "Couldn't find any names in that file",
+          variant: "destructive",
+        });
+        return;
+      }
+      setGuestPreview({ entries: added, duplicates });
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not read that file", variant: "destructive" });
+    } finally {
+      setGuestImporting(false);
     }
-    if (!entries.length) {
-      toast({
-        title: duplicates ? "Everyone in that file is already on the guestlist" : "No rows found — expected lines of: name,email",
-        variant: "destructive",
-      });
-      return;
-    }
-    setGuestPreview({ entries, duplicates });
   };
 
   const confirmGuestImport = async () => {
@@ -479,13 +545,21 @@ export default function VendorEventDetail() {
     }
   };
 
+  const updateGuestType = async (guest: GuestEntry, type: string) => {
+    const key = guestKey(guest);
+    await persistWizard({
+      guestlist: guestlist.map((g) => (guestKey(g) === key ? { ...g, type: normalizeGuestType(type) } : g)),
+    }).catch((e) => toast({ title: e instanceof Error ? e.message : "Could not update type", variant: "destructive" }));
+  };
+
   const confirmRemoveGuest = async () => {
-    if (removeGuestIdx === null) return;
+    if (!removeGuest) return;
+    const key = guestKey(removeGuest);
     setGuestBusy(true);
     try {
-      await persistWizard({ guestlist: guestlist.filter((_, j) => j !== removeGuestIdx) });
+      await persistWizard({ guestlist: guestlist.filter((g) => guestKey(g) !== key) });
       toast({ title: "Guest removed" });
-      setRemoveGuestIdx(null);
+      setRemoveGuest(null);
     } catch (e) {
       toast({ title: e instanceof Error ? e.message : "Failed", variant: "destructive" });
     } finally {
@@ -571,7 +645,9 @@ export default function VendorEventDetail() {
   };
 
   /* ───────────── first load / not found ───────────── */
-  if (eventQ.loading) {
+  // Show the skeleton on the first load AND whenever we're fetching a different event than
+  // the one currently held locally (id switched) — never render the previous event's data.
+  if (eventQ.loading || (eventQ.refreshing && (!ev || ev.id !== id))) {
     return (
       <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
         <div className="flex items-center gap-3">
@@ -596,7 +672,7 @@ export default function VendorEventDetail() {
     );
   }
 
-  if (!ev) {
+  if (!ev || ev.id !== id) {
     return (
       <div className="p-4 sm:p-6 space-y-3">
         <ErrorState message={eventQ.error || "Event not found."} onRetry={() => void eventQ.refresh()} />
@@ -611,30 +687,34 @@ export default function VendorEventDetail() {
 
   const totalSold = ev.ticketsSold;
   const totalCapacity = ticketTypes.reduce((s, t) => s + t.capacity, 0) || ev.capacity;
+  // Attendee quantities are the best check-in denominator, but the attendees endpoint
+  // can be unavailable (no demo branch / no permission) — fall back to tickets sold.
+  const checkinDenom = totalQuantity > 0 ? totalQuantity : totalSold;
   const action = statusActions[ev.status] || { label: "—", available: false };
   const canEdit = can("events", "edit");
+  const canPr = can("pr", "edit"); // PR endpoints are gated by the "pr" module, not "events"
   const orderFiltersActive = Boolean(orderSearch.trim()) || orderStatus !== "all";
   const attFiltersActive = Boolean(attSearch.trim()) || attFilter !== "all";
 
   return (
     <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <Link to="/vendor/events"><Button variant="ghost" size="icon" aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Button></Link>
+      {/* Header — full-bleed band + hairline on phones, inline row on >=sm. */}
+      <div className="flex flex-col gap-3.5 sm:flex-row sm:items-start sm:gap-4 -mx-4 px-4 pb-4 border-b border-[#E8E8C4]/10 sm:mx-0 sm:px-0 sm:pb-0 sm:border-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
+          <Link to="/vendor/events"><Button variant="ghost" size="icon" className="shrink-0 -ml-1" aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Button></Link>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-2xl font-heading font-bold truncate">{ev.title}</h1>
+              <h1 className="text-2xl font-heading font-bold truncate leading-[1.14]">{ev.title}</h1>
               <StatusBadge status={ev.status} />
             </div>
-            <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1 flex-wrap">
+            <div className="flex items-center gap-x-4 gap-y-1 text-sm text-muted-foreground mt-1 flex-wrap">
               <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{ev.date ? fmtDate(ev.date) : "—"}</span>
               <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{ev.time}</span>
-              <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{ev.venue}</span>
+              <span className="flex items-center gap-1 min-w-0"><MapPin className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{ev.venue}</span></span>
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+        <div className="flex items-center gap-2 flex-shrink-0 -mx-4 px-4 overflow-x-auto flex-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 sm:mx-0 sm:px-0 sm:overflow-visible sm:flex-wrap">
           <RefreshControl refreshing={anyRefreshing} onRefresh={refreshAll} lastUpdated={eventQ.lastUpdated} />
           <Button variant="outline" size="sm" className="h-9" onClick={() => void handleShare()}><Share2 className="h-4 w-4 mr-1" /> Share</Button>
           {canEdit && (
@@ -759,28 +839,31 @@ export default function VendorEventDetail() {
           <StatCard
             icon={Users}
             label="Attendees"
-            value={fmtNumber(attendees.length)}
+            value={attendeesQ.data ? fmtNumber(attendees.length) : "—"}
             hint={totalQuantity > 0 ? `${fmtNumber(totalQuantity)} tickets` : undefined}
             loading={attendeesQ.loading}
           />
           <StatCard
             icon={ScanLine}
             label="Check-ins"
-            value={`${fmtNumber(ev.checkins)} / ${fmtNumber(Math.max(totalQuantity, 1))}`}
-            hint={totalQuantity > 0 ? `${Math.min(100, Math.round((ev.checkins / totalQuantity) * 100))}% in` : undefined}
+            value={checkinDenom > 0 ? `${fmtNumber(ev.checkins)} / ${fmtNumber(checkinDenom)}` : fmtNumber(ev.checkins)}
+            hint={checkinDenom > 0 ? `${Math.min(100, Math.round((ev.checkins / checkinDenom) * 100))}% in` : undefined}
             loading={attendeesQ.loading}
           />
         </StatStrip>
       </div>
 
-      {/* Tabs */}
-      <Tabs defaultValue="overview" className="space-y-4">
-        {/* One horizontally-scrollable row with an edge fade — thumb-swipable on phones. */}
+      {/* Tabs — swipe left/right anywhere on the content to move between sections. */}
+      <Tabs ref={swipeRef} value={tab} onValueChange={setTab} className="space-y-4">
+        {/* One horizontally-scrollable row with an edge fade — thumb-swipable on phones.
+            data-noswipe: dragging the bar scrolls it, it never switches the tab under it. */}
         <TabsList
-          className="w-full justify-start h-auto gap-1 overflow-x-auto flex-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          ref={tabsListRef}
+          data-noswipe
+          className="w-full justify-start h-auto gap-1 overflow-x-auto overscroll-x-contain flex-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{ WebkitMaskImage: "linear-gradient(90deg, #000 92%, transparent)" }}
         >
-          {["overview", "tickets", "guestlist", "pr", "orders", "attendees", "checkin", "media", "publish"].map((t) => (
+          {tabKeys.map((t) => (
             <TabsTrigger key={t} value={t} className="text-xs capitalize shrink-0 min-h-[2.25rem]">
               {t === "pr" ? "PR Links" : t === "checkin" ? "Check-in" : t}
             </TabsTrigger>
@@ -874,7 +957,7 @@ export default function VendorEventDetail() {
               action={
                 canEdit ? (
                   <Button asChild className="h-11 sm:h-10">
-                    <Link to={`/vendor/events/create?edit=${encodeURIComponent(id || "")}&step=4`}>
+                    <Link to={`/vendor/events/create?edit=${encodeURIComponent(id || "")}&step=tickets`}>
                       <Plus className="h-4 w-4 mr-1.5" /> Add ticket types
                     </Link>
                   </Button>
@@ -895,7 +978,14 @@ export default function VendorEventDetail() {
                   <TableBody>
                     {ticketTypes.map((t) => (
                       <TableRow key={t.id} className="border-border">
-                        <TableCell className="font-medium">{t.name}</TableCell>
+                        <TableCell className="font-medium">
+                          <div className="flex items-center gap-2">
+                            <span>{t.name}</span>
+                            {t.installmentsEnabled ? (
+                              <Badge variant="outline" className="text-[10px] border-[#AA2C1F]/40 text-[#E5B8A0]">Installments</Badge>
+                            ) : null}
+                          </div>
+                        </TableCell>
                         <TableCell className="tabular-nums">{fmtMoney(t.price, currency)}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2.5">
@@ -906,7 +996,10 @@ export default function VendorEventDetail() {
                           </div>
                         </TableCell>
                         <TableCell><Badge variant="outline" className="text-xs">{t.visibility}</Badge></TableCell>
-                        <TableCell className="tabular-nums">{t.holds}</TableCell>
+                        <TableCell className="tabular-nums">
+                          {t.holds}
+                          {t.installmentHolds ? <span className="text-xs text-[#9C9C78]"> · {t.installmentHolds} secured</span> : null}
+                        </TableCell>
                         <TableCell className="font-medium text-right tabular-nums">{fmtMoney(t.sold * t.price, currency)}</TableCell>
                       </TableRow>
                     ))}
@@ -919,7 +1012,12 @@ export default function VendorEventDetail() {
                   <div key={t.id} className="p-4 space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <p className="font-medium text-sm truncate">{t.name}</p>
-                      <Badge variant="outline" className="text-xs shrink-0">{t.visibility}</Badge>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {t.installmentsEnabled ? (
+                          <Badge variant="outline" className="text-[10px] border-[#AA2C1F]/40 text-[#E5B8A0]">Installments</Badge>
+                        ) : null}
+                        <Badge variant="outline" className="text-xs">{t.visibility}</Badge>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2.5">
                       <Bar value={t.sold} max={t.capacity} className="flex-1" />
@@ -928,7 +1026,7 @@ export default function VendorEventDetail() {
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-                      <span>{fmtMoney(t.price, currency)} each{t.holds > 0 ? ` · ${t.holds} held` : ""}</span>
+                      <span>{fmtMoney(t.price, currency)} each{t.holds > 0 ? ` · ${t.holds} held` : ""}{t.installmentHolds ? ` · ${t.installmentHolds} secured` : ""}</span>
                       <span className="text-sm font-medium text-foreground">{fmtMoney(t.sold * t.price, currency)}</span>
                     </div>
                   </div>
@@ -938,10 +1036,27 @@ export default function VendorEventDetail() {
           )}
         </TabsContent>
 
+        {/* Installments — partial-payment tracker scoped to this event */}
+        {can("orders", "view") && (
+          <TabsContent value="installments" className="space-y-4">
+            <InstallmentsPanel
+              eventId={id}
+              currency={currency}
+              canEdit={can("orders", "edit")}
+              ticketTypes={ticketTypes.map((t) => ({
+                id: String(t.id),
+                name: t.name,
+                price: t.price,
+                installmentsEnabled: t.installmentsEnabled,
+              }))}
+            />
+          </TabsContent>
+        )}
+
         {/* Guestlist */}
         <TabsContent value="guestlist" className="glass-card rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h3 className="font-semibold">Guestlist {guestlist.length > 0 && <span className="text-sm text-muted-foreground font-normal">({guestlist.length})</span>}</h3>
+            <h3 className="font-semibold">Guestlist {guestlist.length > 0 && <span className="text-sm text-muted-foreground font-normal">({fmtNumber(guestlist.length)})</span>}</h3>
             <div className="flex gap-2 flex-wrap">
               {guestlist.length > 0 && (
                 <Button
@@ -949,25 +1064,31 @@ export default function VendorEventDetail() {
                   size="sm"
                   className="h-9"
                   onClick={() => {
-                    downloadCsv(`guestlist-${ev.id}.csv`, [["Name", "Email"], ...guestlist.map((g) => [g.name, g.email || ""])]);
+                    downloadXlsx(
+                      `guestlist-${ev.id}`,
+                      [["Name", "Type", "Email"], ...guestlist.map((g) => [g.name, guestTypeLabel(g.type), g.email || ""])],
+                      "Guestlist"
+                    );
                     toast({ title: `Exported ${guestlist.length} guest${guestlist.length === 1 ? "" : "s"}` });
                   }}
                 >
-                  <Download className="h-3 w-3 mr-1" /> Export ({guestlist.length})
+                  <Download className="h-3 w-3 mr-1" /> Export ({fmtNumber(guestlist.length)})
                 </Button>
               )}
               {canEdit && (
                 <>
                   <Button variant="outline" size="sm" className="h-9" onClick={() => setGuestOpen(true)}><Plus className="h-3 w-3 mr-1" /> Add</Button>
-                  <Button variant="outline" size="sm" className="h-9" onClick={() => guestFileRef.current?.click()}><Upload className="h-3 w-3 mr-1" /> Upload CSV</Button>
+                  <Button size="sm" className="h-9" disabled={guestImporting} onClick={() => guestFileRef.current?.click()}>
+                    <Sparkles className="h-3 w-3 mr-1" /> {guestImporting ? "Reading…" : "Smart import"}
+                  </Button>
                   <input
                     ref={guestFileRef}
                     type="file"
-                    accept=".csv,text/csv"
+                    accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                     className="hidden"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
-                      if (f) void handleGuestCsv(f);
+                      if (f) void handleGuestImport(f);
                       e.target.value = "";
                     }}
                   />
@@ -979,26 +1100,154 @@ export default function VendorEventDetail() {
             <EmptyState
               icon={ClipboardList}
               title="No guests yet"
-              hint="Add names manually or upload a CSV (name,email per line). Duplicates are skipped automatically."
+              hint="Add names manually, or use Smart import to drop an Excel/CSV file or paste a rough list — names are sorted into types automatically (anyone without a type becomes Normal)."
               action={canEdit ? <Button className="h-11 sm:h-10" onClick={() => setGuestOpen(true)}><Plus className="h-4 w-4 mr-1.5" /> Add a guest</Button> : undefined}
             />
           ) : (
-            <div className={cn("space-y-2", eventQ.refreshing && "opacity-60 transition-opacity")}>
-              {guestlist.map((g, i) => (
-                <div key={`${g.name}-${i}`} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 gap-2">
-                  <div className="min-w-0"><p className="text-sm font-medium truncate">{g.name}</p><p className="text-xs text-muted-foreground truncate">{g.email || "—"}</p></div>
-                  {canEdit && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-xs text-destructive hover:text-destructive h-9 shrink-0"
-                      onClick={() => setRemoveGuestIdx(i)}
-                    >
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              ))}
+            <div className={cn("space-y-3", eventQ.refreshing && "opacity-60 transition-opacity")}>
+              {/* Type breakdown */}
+              <div className="flex gap-1.5 flex-wrap">
+                {guestTypeSummary.map((s) => (
+                  <Badge key={s.type} variant="outline" className={cn("text-xs", guestTypeBadgeClass(s.type))}>
+                    {fmtNumber(s.count)} {guestTypeLabel(s.type)}
+                  </Badge>
+                ))}
+              </div>
+
+              {/* Search + type filter */}
+              <div className="flex flex-col sm:flex-row gap-2">
+                <SearchInput value={guestSearch} onChange={setGuestSearch} placeholder="Search name, email or type…" className="flex-1" />
+              </div>
+              {guestTypeSummary.length > 1 && (
+                <FilterChips
+                  aria-label="Guest type"
+                  value={guestTypeFilter}
+                  onChange={setGuestTypeFilter}
+                  options={[
+                    { value: "all", label: "All", count: guestlist.length },
+                    ...guestTypeSummary.map((s) => ({ value: s.type, label: guestTypeLabel(s.type), count: s.count })),
+                  ]}
+                />
+              )}
+
+              {filteredGuests.length === 0 ? (
+                <EmptyState
+                  icon={ClipboardList}
+                  title="No guests match"
+                  hint="Try a different search or type filter."
+                  action={<Button variant="outline" className="h-11 sm:h-10" onClick={() => { setGuestSearch(""); setGuestTypeFilter("all"); }}>Clear filters</Button>}
+                />
+              ) : (
+                <>
+                  <div className="rounded-lg border border-[#F6F6D6]/10 overflow-hidden">
+                    {/* Desktop table */}
+                    <div className="hidden md:block">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="border-border hover:bg-transparent">
+                            <TableHead className="w-[48px] text-xs">#</TableHead>
+                            <TableHead>Name</TableHead>
+                            <TableHead className="w-[170px]">Type</TableHead>
+                            <TableHead>Email</TableHead>
+                            {canEdit && <TableHead className="w-[80px] text-right">Action</TableHead>}
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {pagedGuests.map((g, i) => {
+                            const rowNo = guestPageSafe * GUEST_PAGE_SIZE + i + 1;
+                            const opts = GUEST_TYPE_SUGGESTIONS.includes(normalizeGuestType(g.type))
+                              ? GUEST_TYPE_SUGGESTIONS
+                              : [normalizeGuestType(g.type), ...GUEST_TYPE_SUGGESTIONS];
+                            return (
+                              <TableRow key={guestKey(g)} className="border-border">
+                                <TableCell className="text-xs text-muted-foreground tabular-nums">{rowNo}</TableCell>
+                                <TableCell className="font-medium">{g.name}</TableCell>
+                                <TableCell>
+                                  {canEdit ? (
+                                    <select
+                                      className={cn("h-9 w-full rounded-md border bg-background px-2 text-xs capitalize", guestTypeBadgeClass(g.type))}
+                                      value={normalizeGuestType(g.type)}
+                                      onChange={(e) => void updateGuestType(g, e.target.value)}
+                                      aria-label={`Type for ${g.name}`}
+                                    >
+                                      {opts.map((t) => (
+                                        <option key={t} value={t} className="bg-background text-foreground">{guestTypeLabel(t)}</option>
+                                      ))}
+                                    </select>
+                                  ) : (
+                                    <Badge variant="outline" className={cn("text-xs", guestTypeBadgeClass(g.type))}>{guestTypeLabel(g.type)}</Badge>
+                                  )}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground">{g.email || "—"}</TableCell>
+                                {canEdit && (
+                                  <TableCell className="text-right">
+                                    <Button variant="ghost" size="icon" className="h-9 w-9 text-[#9C9C78] hover:text-destructive" aria-label={`Remove ${g.name}`} onClick={() => setRemoveGuest(g)}>
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </TableCell>
+                                )}
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                    {/* Mobile cards */}
+                    <div className="md:hidden divide-y divide-border">
+                      {pagedGuests.map((g) => (
+                        <div key={guestKey(g)} className="p-3 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-medium truncate">{g.name}</p>
+                              <Badge variant="outline" className={cn("text-[10px] shrink-0", guestTypeBadgeClass(g.type))}>{guestTypeLabel(g.type)}</Badge>
+                            </div>
+                            <p className="text-xs text-muted-foreground truncate">{g.email || "—"}</p>
+                          </div>
+                          {canEdit && (
+                            <Button variant="ghost" size="icon" className="h-9 w-9 text-destructive shrink-0" aria-label={`Remove ${g.name}`} onClick={() => setRemoveGuest(g)}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Pager — AWS-style numbered pages */}
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      Showing {fmtNumber(guestPageSafe * GUEST_PAGE_SIZE + 1)}–{fmtNumber(Math.min((guestPageSafe + 1) * GUEST_PAGE_SIZE, filteredGuests.length))} of {fmtNumber(filteredGuests.length)}
+                    </p>
+                    {guestPageCount > 1 && (
+                      <div className="flex items-center gap-1">
+                        <Button variant="outline" size="icon" className="h-8 w-8" disabled={guestPageSafe === 0} aria-label="Previous page" onClick={() => setGuestPage(guestPageSafe - 1)}>
+                          <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        {guestPageNumbers.map((p, idx) =>
+                          p === "..." ? (
+                            <span key={`gap-${idx}`} className="px-1 text-xs text-muted-foreground">…</span>
+                          ) : (
+                            <Button
+                              key={p}
+                              variant={p === guestPageSafe ? "default" : "outline"}
+                              size="icon"
+                              className={cn("h-8 w-8 text-xs tabular-nums", p === guestPageSafe && "bg-primary hover:bg-primary/90")}
+                              aria-label={`Page ${p + 1}`}
+                              aria-current={p === guestPageSafe ? "page" : undefined}
+                              onClick={() => setGuestPage(p)}
+                            >
+                              {p + 1}
+                            </Button>
+                          )
+                        )}
+                        <Button variant="outline" size="icon" className="h-8 w-8" disabled={guestPageSafe >= guestPageCount - 1} aria-label="Next page" onClick={() => setGuestPage(guestPageSafe + 1)}>
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
           <p className="text-xs text-muted-foreground">Guestlist entries are stored with the event and visible to door staff.</p>
@@ -1008,7 +1257,7 @@ export default function VendorEventDetail() {
         <TabsContent value="pr" className="glass-card rounded-xl overflow-hidden">
           <div className="p-4 border-b border-border flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-semibold">PR Links {prLinks.length > 0 && <span className="text-sm text-muted-foreground font-normal">({prLinks.length})</span>}</h3>
-            {canEdit && (
+            {canPr && (
               <Button variant="outline" size="sm" className="h-9" onClick={() => setPrOpen(true)}><Plus className="h-3 w-3 mr-1" /> Create Link</Button>
             )}
           </div>
@@ -1017,7 +1266,7 @@ export default function VendorEventDetail() {
               icon={Megaphone}
               title="No PR links yet"
               hint="Create trackable promo links for your promoters — sales and commission are tracked per link."
-              action={canEdit ? <Button className="h-11 sm:h-10" onClick={() => setPrOpen(true)}><Plus className="h-4 w-4 mr-1.5" /> Create link</Button> : undefined}
+              action={canPr ? <Button className="h-11 sm:h-10" onClick={() => setPrOpen(true)}><Plus className="h-4 w-4 mr-1.5" /> Create link</Button> : undefined}
             />
           ) : (
             <div className={cn(prLinksQ.refreshing && "opacity-60 transition-opacity")}>
@@ -1049,7 +1298,7 @@ export default function VendorEventDetail() {
                         <TableCell className="tabular-nums">{pr.commission}%</TableCell>
                         <TableCell className="text-xs">{pr.expiry ? fmtDate(pr.expiry) : "—"}</TableCell>
                         <TableCell>
-                          {canEdit ? (
+                          {canPr ? (
                             <Switch
                               checked={pr.active}
                               disabled={prRowBusy === pr.id}
@@ -1063,7 +1312,7 @@ export default function VendorEventDetail() {
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
                             {pr.url && <CopyButton text={pr.url} label={`Copy URL for ${pr.name}`} toastTitle="Link copied" />}
-                            {canEdit && (
+                            {canPr && (
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -1090,13 +1339,15 @@ export default function VendorEventDetail() {
                         <p className="font-medium text-sm truncate">{pr.name}</p>
                         <p className="text-xs text-muted-foreground font-mono">{pr.code}{pr.accountName ? ` · ${pr.accountName}` : ""}</p>
                       </div>
-                      {canEdit && (
+                      {canPr ? (
                         <Switch
                           checked={pr.active}
                           disabled={prRowBusy === pr.id}
                           onCheckedChange={() => void handleTogglePrLink(pr)}
                           aria-label={`${pr.active ? "Deactivate" : "Activate"} ${pr.name}`}
                         />
+                      ) : (
+                        <Badge variant="secondary" className={cn("shrink-0", pr.active ? "bg-success/10 text-success" : "bg-muted text-muted-foreground")}>{pr.active ? "Active" : "Inactive"}</Badge>
                       )}
                     </div>
                     <div className="flex items-center gap-2.5">
@@ -1111,7 +1362,7 @@ export default function VendorEventDetail() {
                       </span>
                       <div className="flex items-center gap-1">
                         {pr.url && <CopyButton text={pr.url} label={`Copy URL for ${pr.name}`} toastTitle="Link copied" className="h-11 w-11" />}
-                        {canEdit && (
+                        {canPr && (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1161,7 +1412,7 @@ export default function VendorEventDetail() {
                       toast({ title: "No orders to export", variant: "destructive" });
                       return;
                     }
-                    downloadCsv(`orders-${ev.id}.csv`, [
+                    downloadXlsx(`orders-${ev.id}`, [
                       ["ID", "Customer", "Email", "Phone", "Ticket", "Code", "Qty", "Amount", "Currency", "Status", "Date"],
                       ...filteredOrders.map((o) => [o.id, o.buyerName, o.email || "", o.phone || "", o.ticketType, o.ticketCode || "", o.quantity, o.amount, o.currency, o.status, o.date]),
                     ]);
@@ -1208,8 +1459,8 @@ export default function VendorEventDetail() {
                       >
                         <TableCell className="font-mono text-xs">{o.id}</TableCell>
                         <TableCell><p className="font-medium text-sm">{o.buyerName}</p><p className="text-xs text-muted-foreground">{o.email || "—"}</p></TableCell>
-                        <TableCell className="text-sm">{o.ticketType}</TableCell>
-                        <TableCell className="tabular-nums">{o.quantity}</TableCell>
+                        <TableCell className="text-sm">{o.ticketType || "—"}</TableCell>
+                        <TableCell className="tabular-nums">{o.quantity ?? "—"}</TableCell>
                         <TableCell className="font-medium tabular-nums">{fmtMoney(o.amount, o.currency)}</TableCell>
                         <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{fmtDateTime(o.date)}</TableCell>
                         <TableCell><StatusBadge status={o.status} /></TableCell>
@@ -1231,7 +1482,9 @@ export default function VendorEventDetail() {
                       <p className="font-medium text-sm truncate">{o.buyerName}</p>
                       <StatusBadge status={o.status} className="shrink-0" />
                     </div>
-                    <p className="text-xs text-muted-foreground truncate">{o.ticketType} × {o.quantity}{o.email ? ` · ${o.email}` : ""}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {[o.ticketType ? `${o.ticketType} × ${o.quantity ?? 1}` : null, o.email].filter(Boolean).join(" · ") || "—"}
+                    </p>
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
                       <span>{fmtDateTime(o.date)}</span>
                       <span className="text-sm font-medium text-foreground tabular-nums">{fmtMoney(o.amount, o.currency)}</span>
@@ -1260,7 +1513,7 @@ export default function VendorEventDetail() {
                     toast({ title: "No attendees to export", variant: "destructive" });
                     return;
                   }
-                  downloadCsv(`attendees-${ev.id}.csv`, [
+                  downloadXlsx(`attendees-${ev.id}`, [
                     ["Name", "Email", "Phone", "Ticket", "Qty", "Code", "Order", "Checked in", "Check-in time"],
                     ...filteredAttendees.map((a) => [a.name, a.email, a.phone, a.ticketType, a.quantity, a.ticketCode || "", a.orderId, a.checkedIn ? "yes" : "no", a.checkInTime || ""]),
                   ]);
@@ -1394,7 +1647,7 @@ export default function VendorEventDetail() {
           )}
           <div className={cn("space-y-3", scannersQ.refreshing && "opacity-60 transition-opacity")}>
             {scanners.map((s) => (
-              <div key={s.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 gap-2">
+              <div key={s.id} className="flex items-center justify-between p-3 rounded-lg bg-black/20 border border-[#F6F6D6]/10 gap-2">
                 <div className="min-w-0"><p className="text-sm font-medium truncate">{s.name}</p><Badge variant="outline" className="text-xs mt-1">{s.tag}</Badge></div>
                 <span className="text-xs text-muted-foreground text-right shrink-0">
                   {fmtNumber(s.scans)} scans · {s.lastActive ? `Active ${fmtTimeAgo(s.lastActive)}` : "Never active"}
@@ -1440,12 +1693,12 @@ export default function VendorEventDetail() {
           <p className="text-sm text-muted-foreground">Review the essentials, then submit for approval.</p>
           <div className="space-y-3">
             {[
-              { label: "Title", value: ev.title, step: 0 },
-              { label: "Date", value: `${ev.date ? fmtDate(ev.date) : "—"} at ${ev.time || "—"}`, step: 1 },
-              { label: "Venue", value: ev.venue || "—", step: 1 },
-              { label: "Tickets", value: `${ticketTypes.length} types, ${totalCapacity > 0 ? fmtNumber(totalCapacity) : "unlimited"} capacity`, step: 4 },
+              { label: "Title", value: ev.title, step: "basics" },
+              { label: "Date", value: `${ev.date ? fmtDate(ev.date) : "—"} at ${ev.time || "—"}`, step: "dateVenue" },
+              { label: "Venue", value: ev.venue || "—", step: "dateVenue" },
+              { label: "Tickets", value: `${ticketTypes.length} types, ${totalCapacity > 0 ? fmtNumber(totalCapacity) : "unlimited"} capacity`, step: "tickets" },
             ].map((item) => (
-              <div key={item.label} className="flex items-center justify-between p-3 rounded-lg bg-secondary/50 gap-2">
+              <div key={item.label} className="flex items-center justify-between p-3 rounded-lg bg-black/20 border border-[#F6F6D6]/10 gap-2">
                 <div className="min-w-0"><p className="text-xs text-muted-foreground">{item.label}</p><p className="text-sm font-medium truncate">{item.value}</p></div>
                 {canEdit && (
                   <Button
@@ -1460,7 +1713,7 @@ export default function VendorEventDetail() {
               </div>
             ))}
           </div>
-          <Button className="bg-primary hover:bg-primary/90 h-11 sm:h-10" disabled={!canEdit || !id || ev.status === "pending"} onClick={async () => {
+          <Button className="bg-primary hover:bg-primary/90 h-11 sm:h-10" disabled={!canEdit || !id || ev.status === "pending" || ev.status === "live"} onClick={async () => {
             if (!id) return;
             try {
               await organizerPublishFlow(id, "submit");
@@ -1469,7 +1722,7 @@ export default function VendorEventDetail() {
             } catch (e) {
               toast({ title: e instanceof Error ? e.message : "Submit failed", variant: "destructive" });
             }
-          }}>{ev.status === "pending" ? "Pending approval…" : "Submit for Approval"}</Button>
+          }}>{ev.status === "pending" ? "Pending approval…" : ev.status === "live" ? "Already live" : "Submit for Approval"}</Button>
         </TabsContent>
       </Tabs>
 
@@ -1509,9 +1762,9 @@ export default function VendorEventDetail() {
             <div className="pt-3">
               <p className="text-xs uppercase tracking-wider text-[#6E6E54] mb-2">Items</p>
               <div className="space-y-2">
-                {orderDetail.items.length === 0 && <p className="text-sm text-muted-foreground">No line items.</p>}
-                {orderDetail.items.map((it, i) => (
-                  <div key={it.id || i} className="flex items-center justify-between gap-2 rounded-lg bg-black/20 border border-[#E8E8C4]/[0.06] px-3 py-2">
+                {(orderDetail.items ?? []).length === 0 && <p className="text-sm text-muted-foreground">No line items.</p>}
+                {(orderDetail.items ?? []).map((it, i) => (
+                  <div key={it.id || i} className="flex items-center justify-between gap-2 rounded-lg bg-black/20 border border-[#E8E8C4]/10 px-3 py-2">
                     <div className="min-w-0">
                       <p className="text-sm text-[#E8E8C4] truncate">{it.name} × {it.quantity}</p>
                       {it.seat && <p className="text-xs text-muted-foreground">Seat {it.seat}</p>}
@@ -1555,20 +1808,34 @@ export default function VendorEventDetail() {
             <Label htmlFor="guest-email">Email (optional)</Label>
             <Input id="guest-email" type="email" value={guestForm.email} onChange={(e) => setGuestForm({ ...guestForm, email: e.target.value })} />
           </div>
+          <div>
+            <Label htmlFor="guest-type">Type</Label>
+            <Input
+              id="guest-type"
+              list="guest-detail-type-options"
+              placeholder="normal"
+              value={guestForm.type}
+              onChange={(e) => setGuestForm({ ...guestForm, type: e.target.value })}
+            />
+            <datalist id="guest-detail-type-options">
+              {GUEST_TYPE_SUGGESTIONS.map((t) => <option key={t} value={t} />)}
+            </datalist>
+          </div>
         </div>
       </ResponsiveModal>
 
-      {/* Guest CSV import preview */}
+      {/* Smart import preview — names reorganized into types before committing */}
       <ResponsiveModal
         open={Boolean(guestPreview)}
         onOpenChange={(o) => { if (!o && !guestBusy) setGuestPreview(null); }}
-        title="Import guestlist"
+        title="Review import"
         description={
           guestPreview
-            ? `${guestPreview.entries.length} new guest${guestPreview.entries.length === 1 ? "" : "s"} ready to add${guestPreview.duplicates ? ` — ${guestPreview.duplicates} duplicate${guestPreview.duplicates === 1 ? "" : "s"} skipped` : ""}.`
+            ? `${guestPreview.entries.length} new guest${guestPreview.entries.length === 1 ? "" : "s"} sorted into types${guestPreview.duplicates ? ` — ${guestPreview.duplicates} duplicate${guestPreview.duplicates === 1 ? "" : "s"} skipped` : ""}.`
             : undefined
         }
         dismissible={!guestBusy}
+        className="sm:max-w-lg"
         footer={
           <>
             <Button variant="outline" className="h-11 sm:h-10" disabled={guestBusy} onClick={() => setGuestPreview(null)}>Cancel</Button>
@@ -1578,22 +1845,47 @@ export default function VendorEventDetail() {
           </>
         }
       >
-        <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
-          {guestPreview?.entries.map((g, i) => (
-            <div key={`${g.name}-${i}`} className="flex items-center justify-between gap-2 rounded-lg bg-black/20 border border-[#E8E8C4]/[0.06] px-3 py-2">
-              <p className="text-sm truncate">{g.name}</p>
-              <p className="text-xs text-muted-foreground truncate">{g.email || "—"}</p>
+        {guestPreview && (
+          <div className="space-y-3">
+            <div className="flex gap-1.5 flex-wrap">
+              {summarizeGuestTypes(guestPreview.entries).map((s) => (
+                <Badge key={s.type} variant="outline" className={cn("text-xs", guestTypeBadgeClass(s.type))}>
+                  {s.count} {guestTypeLabel(s.type)}
+                </Badge>
+              ))}
             </div>
-          ))}
-        </div>
+            <div className="max-h-72 overflow-y-auto rounded-lg border border-[#E8E8C4]/10">
+              <Table>
+                <TableHeader className="sticky top-0 bg-[#0b0b07] z-10">
+                  <TableRow className="border-border hover:bg-transparent">
+                    <TableHead>Name</TableHead>
+                    <TableHead className="w-[120px]">Type</TableHead>
+                    <TableHead className="hidden sm:table-cell">Email</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {guestPreview.entries.map((g, i) => (
+                    <TableRow key={`${g.name}-${i}`} className="border-border">
+                      <TableCell className="font-medium">{g.name}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={cn("text-xs", guestTypeBadgeClass(g.type))}>{guestTypeLabel(g.type)}</Badge>
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell text-sm text-muted-foreground">{g.email || "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        )}
       </ResponsiveModal>
 
       {/* Guest remove confirm */}
       <ResponsiveConfirm
-        open={removeGuestIdx !== null}
-        onOpenChange={(o) => { if (!o && !guestBusy) setRemoveGuestIdx(null); }}
+        open={removeGuest !== null}
+        onOpenChange={(o) => { if (!o && !guestBusy) setRemoveGuest(null); }}
         title="Remove guest?"
-        description={removeGuestIdx !== null && guestlist[removeGuestIdx] ? `${guestlist[removeGuestIdx].name} will lose free entry at the door.` : undefined}
+        description={removeGuest ? `${removeGuest.name} will lose free entry at the door.` : undefined}
         confirmLabel="Remove"
         busyLabel="Removing…"
         destructive

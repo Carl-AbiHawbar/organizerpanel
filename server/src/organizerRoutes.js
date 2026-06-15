@@ -4,7 +4,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import { query } from './db.js';
-import { authCredentialsLimiter, uploadsLimiter, autoLoginLimiter } from './security-middleware.js';
+import { authCredentialsLimiter, uploadsLimiter, autoLoginLimiter, assistantBurstLimiter, assistantUserLimiter } from './security-middleware.js';
+import { generateBase32Secret, verifyTotp, otpauthUri, generateOtpCode } from './totp.js';
+import { buildSystemPrompt, REFUSAL_REPLY, NOT_CONFIGURED_REPLY, EMPTY_REPLY } from './assistant/knowledge.js';
+import { classifyMessage } from './assistant/gate.js';
+import { callAssistant, isAssistantConfigured, AssistantError } from './assistant/provider.js';
 
 export const ORG_MODULES = [
   'dashboard',
@@ -38,6 +42,121 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const UPLOAD_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+
+/* ---------------- Two-factor auth ---------------- */
+const TWO_FA_ISSUER = process.env.TWO_FA_ISSUER || DEFAULT_ORG_NAME;
+const TWO_FA_ENROLL_TTL_MIN = 10;
+const TWO_FA_LOGIN_TTL_MIN = 5;
+const TWO_FA_MAX_ATTEMPTS = 5;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Drop expired challenge rows so the table never accumulates dead state. */
+function sweep2faChallenges() {
+  return query('DELETE FROM organizer_2fa_challenges WHERE expires_at < NOW()').catch(() => {});
+}
+
+/** Shared `security` block returned by the account + settings endpoints. */
+function twoFactorState(user) {
+  const enabled = Number(user?.two_factor_enabled) === 1;
+  const method = enabled ? user?.two_factor_method || null : null;
+  return {
+    twoFactorEnabled: enabled,
+    twoFactorMethod: method,
+    twoFactorEmail: method === 'email' && user?.two_factor_email ? maskEmail(user.two_factor_email) : null,
+    passwordChangedAt: user?.password_changed_at ? new Date(user.password_changed_at).toISOString() : null,
+    backupCodesRemaining: enabled ? parseBackupCodes(user?.two_factor_backup_codes).length : 0,
+  };
+}
+
+/* ---------------- Two-factor recovery (backup) codes ----------------
+ * One-time codes a user can use in place of their authenticator/email at sign-in.
+ * Stored as a JSON array of bcrypt hashes; each is removed the moment it's used. */
+const BACKUP_CODE_COUNT = 10;
+
+/** Human-friendly one-time codes like "k3f9-x7m2" (no ambiguous 0/o/1/l/i characters). */
+function generateBackupCodes(n = BACKUP_CODE_COUNT) {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const one = () => {
+    const bytes = crypto.randomBytes(8);
+    let s = '';
+    for (let i = 0; i < 8; i++) s += alphabet[bytes[i] % alphabet.length];
+    return `${s.slice(0, 4)}-${s.slice(4)}`;
+  };
+  return Array.from({ length: n }, one);
+}
+
+/** Normalize a code to its comparable form (strip separators, lowercase). */
+const normalizeBackupCode = (c) => String(c || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+
+async function hashBackupCodes(codes) {
+  return Promise.all(codes.map((c) => bcrypt.hash(normalizeBackupCode(c), 10)));
+}
+
+function parseBackupCodes(raw) {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Consume a backup code if it matches; returns remaining count on success, or -1 on no match. */
+async function consumeBackupCode(userId, input) {
+  const norm = normalizeBackupCode(input);
+  if (norm.length < 6) return -1;
+  const [u] = await query('SELECT two_factor_backup_codes FROM organizer_users WHERE id = ?', [userId]);
+  const hashes = parseBackupCodes(u?.two_factor_backup_codes);
+  for (let i = 0; i < hashes.length; i++) {
+    if (await bcrypt.compare(norm, hashes[i])) {
+      hashes.splice(i, 1);
+      await query('UPDATE organizer_users SET two_factor_backup_codes = ? WHERE id = ?', [JSON.stringify(hashes), userId]);
+      return hashes.length;
+    }
+  }
+  return -1;
+}
+
+/** Partially hide an address for "we sent a code to …" hints. */
+function maskEmail(email) {
+  const [user, domain] = String(email || '').split('@');
+  if (!domain) return String(email || '');
+  const head = user.length <= 2 ? user.slice(0, 1) : user.slice(0, 2);
+  return `${head}${'•'.repeat(Math.max(1, user.length - head.length))}@${domain}`;
+}
+
+/**
+ * Deliver an OTP by email. Real delivery is opt-in: set SMTP_HOST (+ SMTP_USER/
+ * SMTP_PASS) and `npm i nodemailer` and codes go to the inbox. With no SMTP
+ * configured (this build), nothing is sent and the caller surfaces the code
+ * in-app so the flow stays testable. Returns whether it actually went out.
+ */
+async function deliverOtpEmail(to, code, ttlMin) {
+  if (!process.env.SMTP_HOST) {
+    console.log(`[2fa] OTP for ${to}: ${code} (no SMTP configured — shown in-app)`);
+    return { delivered: false };
+  }
+  try {
+    const { default: nodemailer } = await import('nodemailer');
+    const transport = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT) || 587,
+      secure: process.env.SMTP_SECURE === '1',
+      auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
+    });
+    await transport.sendMail({
+      from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@tazaker.co',
+      to,
+      subject: `${TWO_FA_ISSUER} verification code`,
+      text: `Your verification code is ${code}. It expires in ${ttlMin} minutes.`,
+    });
+    return { delivered: true };
+  } catch (e) {
+    console.error('deliverOtpEmail failed:', e.message);
+    return { delivered: false };
+  }
+}
 
 // Orders in these statuses count toward sold/revenue (refunded/cancelled don't).
 const SOLD_STATUSES = new Set(['confirmed', 'refund_requested']);
@@ -81,6 +200,13 @@ function localTime(d) {
   if (Number.isNaN(dt.getTime())) return '';
   const p = (x) => String(x).padStart(2, '0');
   return `${p(dt.getHours())}:${p(dt.getMinutes())}`;
+}
+// Full UTC instant (keeps time-of-day) so "Updated Xm ago" reads correctly,
+// instead of collapsing to midnight via a date-only string.
+function isoInstant(d) {
+  if (!d) return '';
+  const dt = new Date(d);
+  return Number.isNaN(dt.getTime()) ? '' : dt.toISOString();
 }
 
 function slugify(name) {
@@ -353,21 +479,26 @@ function sessionPublicId(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 16);
 }
 
-/** Public ticket_types JSON per Tazaker-Elio contract: major units, available = capacity - sold - PR holds. */
-function publicTicketTypes(wizard, perType = new Map(), holds = new Map()) {
+/** Public ticket_types JSON per Tazaker-Elio contract: major units, available = capacity - sold - PR holds - installment-secured. */
+function publicTicketTypes(wizard, perType = new Map(), holds = new Map(), instHolds = new Map()) {
   return wizardTickets(wizard)
     .filter((t) => t && (t.visibility || 'public') === 'public')
     .map((t, i) => {
       const id = String(t.id ?? i + 1);
+      const nameKey = String(t.name || '').toLowerCase();
       const capacity = Math.max(0, Math.floor(Number(t.capacity) || 0));
-      const sold = perType.get(id) || perType.get(String(t.name || '').toLowerCase()) || 0;
-      const held = holds.get(id) || holds.get(String(t.name || '').toLowerCase()) || 0;
+      const sold = perType.get(id) || perType.get(nameKey) || 0;
+      const held = holds.get(id) || holds.get(nameKey) || 0;
+      const secured = instHolds.get(id) || instHolds.get(nameKey) || 0;
+      const inst = sanitizeInstallmentConfig(t.installments);
       return {
         id,
         name: String(t.name || 'General').slice(0, 200),
         price: round2(t.price),
         capacity,
-        available: Math.max(0, capacity - sold - held),
+        available: Math.max(0, capacity - sold - held - secured),
+        // Additive key: lets the public checkout offer "pay in installments" on this type.
+        ...(inst ? { installments: inst } : {}),
       };
     });
 }
@@ -396,6 +527,191 @@ async function prHoldsForEvent(orgId, eventId) {
     if (nameKey && nameKey !== idKey) m.set(nameKey, (m.get(nameKey) || 0) + held);
   }
   return m;
+}
+
+/* ------------------------------------------------------------------ */
+/* Installment plans (panel-owned bookkeeping — no payment processor)  */
+/* ------------------------------------------------------------------ */
+
+// Defaults when a ticket type enables installments without overriding the knobs.
+const INSTALLMENT_DEFAULTS = { depositPct: 25, count: 3, cadenceDays: 30, graceDays: 5 };
+const INSTALLMENT_PLAN_STATUSES = new Set(['active', 'completed', 'defaulted', 'cancelled']);
+
+/** Clamp a raw wizard installments block into a safe config (or null when not enabled). */
+function sanitizeInstallmentConfig(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.enabled) return null;
+  const num = (v, def, min, max) => {
+    const n = Math.floor(Number(v));
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+  };
+  return {
+    enabled: true,
+    depositPct: num(raw.depositPct, INSTALLMENT_DEFAULTS.depositPct, 5, 95),
+    count: num(raw.count, INSTALLMENT_DEFAULTS.count, 1, 12),
+    cadenceDays: num(raw.cadenceDays, INSTALLMENT_DEFAULTS.cadenceDays, 1, 90),
+    graceDays: num(raw.graceDays, INSTALLMENT_DEFAULTS.graceDays, 0, 30),
+  };
+}
+
+/** Per-ticket-type installments config from the wizard blob (additive keys only). */
+function installmentConfigForType(wizard, typeId) {
+  const tickets = wizardTickets(wizard);
+  const idx = tickets.findIndex((t, i) => String(t.id ?? i + 1) === String(typeId));
+  if (idx === -1) return null;
+  return sanitizeInstallmentConfig(tickets[idx]?.installments);
+}
+
+/** Event-level tables/seats installments config (seat inventory is free-form labels). */
+function seatInstallmentConfig(wizard) {
+  return sanitizeInstallmentConfig(wizard?.seatInstallments);
+}
+
+function installmentsEnabledForEvent(wizard) {
+  if (seatInstallmentConfig(wizard)) return true;
+  return wizardTickets(wizard).some((t) => sanitizeInstallmentConfig(t?.installments));
+}
+
+/**
+ * Spots secured by installment plans, dual-keyed like perType/PR holds. Plans
+ * without a linked buyer_orders row hold their qty while active or completed
+ * (a completed plan is a sale that never enters buyer_orders); linked orders
+ * are already counted as sold, so those plans hold nothing extra.
+ */
+async function installmentHoldsForEvent(orgId, eventId) {
+  const rows = await query(
+    `SELECT ticket_type_id, ticket_type_name, SUM(qty) AS held
+     FROM organizer_installment_plans
+     WHERE org_id = ? AND event_id = ? AND order_id IS NULL AND status IN ('active','completed')
+     GROUP BY ticket_type_id, ticket_type_name`,
+    [orgId, eventId]
+  );
+  const m = new Map();
+  for (const r of rows) {
+    const held = Number(r.held) || 0;
+    if (!held) continue;
+    const idKey = String(r.ticket_type_id || '');
+    const nameKey = String(r.ticket_type_name || '').toLowerCase();
+    if (idKey) m.set(idKey, (m.get(idKey) || 0) + held);
+    if (nameKey && nameKey !== idKey) m.set(nameKey, (m.get(nameKey) || 0) + held);
+  }
+  return m;
+}
+
+/**
+ * Lazy default sweep: any active plan whose due date slipped past its grace
+ * window defaults — the spot is released back to public sale, the buyer is
+ * notified (when an order is linked) and the audit trail records it as a
+ * system action. Pass null to sweep every org (hourly timer in index.js);
+ * reads pass their own orgId so lists are always settled before rendering.
+ */
+export async function sweepInstallmentDefaults(orgId = null) {
+  let sql = `SELECT * FROM organizer_installment_plans
+             WHERE status = 'active' AND next_due_at IS NOT NULL
+               AND DATE_ADD(next_due_at, INTERVAL grace_days DAY) < NOW()`;
+  const params = [];
+  if (orgId) {
+    sql += ' AND org_id = ?';
+    params.push(orgId);
+  }
+  const rows = await query(sql, params);
+  for (const p of rows) {
+    await query(
+      `UPDATE organizer_installment_plans
+       SET status = 'defaulted', defaulted_at = NOW(), released_qty = qty
+       WHERE id = ? AND status = 'active'`,
+      [p.id]
+    );
+    await audit(p.org_id, null, 'installment_plan_default', {
+      id: p.id, buyer: p.buyer_name, type: p.ticket_type_name, qty: p.qty,
+      paid: round2(Number(p.paid_cents) / 100), total: round2(Number(p.total_cents) / 100), auto: true,
+    });
+    if (p.order_id) {
+      try {
+        const [bo] = await query('SELECT buyer_user_id, event_title FROM buyer_orders WHERE id = ?', [p.order_id]);
+        if (bo?.buyer_user_id) {
+          await query(
+            `INSERT INTO buyer_notifications (id, buyer_user_id, type, title, body, link) VALUES (?, ?, 'system', ?, ?, ?)`,
+            [
+              crypto.randomUUID(), bo.buyer_user_id, 'Installment plan cancelled',
+              `Your payment plan for "${bo.event_title || 'your event'}" missed its due date and the reserved spot was released.`,
+              '/my-tickets',
+            ]
+          );
+        }
+      } catch (e) {
+        console.error('installment default notification failed', e);
+      }
+    }
+    // Freed spots go straight back on sale on the public site.
+    try {
+      const [ev] = await query('SELECT * FROM organizer_events WHERE id = ? AND org_id = ?', [p.event_id, p.org_id]);
+      if (ev && ev.status === 'live') await syncEventToPublic(ev, p.org_id);
+    } catch (e) {
+      console.error('installment default resync failed', e);
+    }
+  }
+  return rows.length;
+}
+
+/** Seat labels stored on a plan — free-form strings, parse defensively. */
+function parsePlanSeats(json) {
+  try {
+    const v = JSON.parse(json || '[]');
+    return Array.isArray(v) ? v.filter((s) => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** API shape for a plan row (major units; cents stay in the DB). */
+function mapInstallmentPlan(r, schedule = []) {
+  const total = round2(Number(r.total_cents) / 100);
+  const paid = round2(Number(r.paid_cents) / 100);
+  const now = Date.now();
+  const due = r.next_due_at ? new Date(r.next_due_at).getTime() : null;
+  const graceMs = (Number(r.grace_days) || 0) * 86400000;
+  const overdue = r.status === 'active' && due != null && due < now;
+  return {
+    id: r.id,
+    eventId: r.event_id,
+    eventTitle: r.event_title || r.event_id,
+    orderId: r.order_id || undefined,
+    buyerName: r.buyer_name,
+    buyerEmail: r.buyer_email || undefined,
+    buyerPhone: r.buyer_phone || undefined,
+    ticketTypeId: r.ticket_type_id,
+    ticketTypeName: r.ticket_type_name,
+    qty: Number(r.qty) || 1,
+    seats: parsePlanSeats(r.seats_json),
+    currency: r.currency || 'USD',
+    total,
+    deposit: round2(Number(r.deposit_cents) / 100),
+    paid,
+    remaining: Math.max(0, round2(total - paid)),
+    installmentsTotal: Number(r.installments_total) || 0,
+    installmentsPaid: Number(r.installments_paid) || 0,
+    cadenceDays: Number(r.cadence_days) || 30,
+    graceDays: Number(r.grace_days) || 0,
+    nextDueAt: r.next_due_at ? new Date(r.next_due_at).toISOString() : null,
+    status: r.status,
+    overdue,
+    daysOverdue: overdue ? Math.floor((now - due) / 86400000) : 0,
+    graceEndsAt: overdue ? new Date(due + graceMs).toISOString() : null,
+    defaultedAt: r.defaulted_at ? new Date(r.defaulted_at).toISOString() : undefined,
+    releasedQty: Number(r.released_qty) || 0,
+    resalePrice: r.resale_price_cents != null ? round2(Number(r.resale_price_cents) / 100) : undefined,
+    resold: Number(r.resold) || 0,
+    note: r.note || undefined,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
+    schedule: schedule.map((s) => ({
+      seq: Number(s.seq),
+      amount: round2(Number(s.amount_cents) / 100),
+      dueAt: s.due_at ? new Date(s.due_at).toISOString() : null,
+      paidAt: s.paid_at ? new Date(s.paid_at).toISOString() : null,
+      method: s.method || undefined,
+      note: s.note || undefined,
+    })),
+  };
 }
 
 /** Make sure the shared `organizers` table has a row whose name matches this org (name is the only join key). */
@@ -431,9 +747,12 @@ async function syncEventToPublic(ev, orgId) {
   await ensurePublicOrganizer(orgId);
   const { byEvent } = await computeOrgStats(orgId);
   const perType = byEvent.get(ev.id)?.perType || new Map();
-  const holds = await prHoldsForEvent(orgId, ev.id);
+  const [holds, instHolds] = await Promise.all([
+    prHoldsForEvent(orgId, ev.id),
+    installmentHoldsForEvent(orgId, ev.id),
+  ]);
   const w = parseWizard(ev.wizard_json);
-  const tt = publicTicketTypes(w, perType, holds);
+  const tt = publicTicketTypes(w, perType, holds, instHolds);
   const prices = tt.map((t) => t.price).filter((p) => p > 0);
   const startingPrice = prices.length ? Math.floor(Math.min(...prices)) : 0;
   await query(
@@ -527,13 +846,13 @@ function mapEventRow(row, stats = null) {
     city: row.venue_city || w?.dateVenue?.address || '',
     status: row.status,
     rejectionNote: row.rejection_note || undefined,
-    ticketingMode: row.ticketing_mode === 'seat_map' ? 'seat-map' : row.ticketing_mode === 'pass' ? 'pass' : 'normal',
+    ticketingMode: row.ticketing_mode === 'seat_map' ? 'seat-map' : row.ticketing_mode === 'pass' ? 'pass' : row.ticketing_mode === 'both' ? 'both' : 'normal',
     ticketsSold: s.sold ?? row.tickets_sold ?? 0,
     capacity: row.capacity || ticketCapacity || 0,
     grossRevenue: Math.round(s.gross ?? (row.gross_revenue_cents || 0) / 100),
     netRevenue: Math.round(s.net ?? (row.net_revenue_cents || 0) / 100),
     checkins: s.checkins ?? row.checkins ?? 0,
-    lastUpdated: localDate(row.updated_at),
+    lastUpdated: isoInstant(row.updated_at),
     publicUrl: row.status === 'live' ? `${PUBLIC_SITE_ORIGIN}/events/${encodeURIComponent(row.id)}` : undefined,
     tags: parseTags(row.tags_json),
     wizard: w,
@@ -597,6 +916,8 @@ export function registerOrganizerRoutes(app) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   const authLimiter = authCredentialsLimiter();
   const autoLimiter = autoLoginLimiter();
+  const assistantIpLimiter = assistantBurstLimiter();
+  const assistantUserRl = assistantUserLimiter();
 
   /** Wrap async handlers so any thrown error becomes a JSON 500 instead of an unhandled rejection.
    *  Raw messages (SQL/driver details) stay in the server log; production clients get a generic one. */
@@ -673,7 +994,9 @@ export function registerOrganizerRoutes(app) {
     const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).json({ message: 'Email and password are required' });
     const rows = await query(
-      'SELECT id, email, password_hash, org_id, is_root, display_name, role FROM organizer_users WHERE email = ?',
+      `SELECT id, email, password_hash, org_id, is_root, display_name, role,
+              two_factor_enabled, two_factor_method, two_factor_secret, two_factor_email
+       FROM organizer_users WHERE email = ?`,
       [String(email).trim().toLowerCase()]
     );
     if (!rows.length) return res.status(401).json({ message: 'Invalid email or password.' });
@@ -683,9 +1006,84 @@ export function registerOrganizerRoutes(app) {
       if (user.org_id) await audit(user.org_id, user.id, 'login_failed', { email: user.email, reason: 'wrong_password' });
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
+    // 2FA gate: password is correct, but don't issue a session until the second
+    // factor is verified. Hand back a one-time challenge instead.
+    if (Number(user.two_factor_enabled) === 1 && user.two_factor_method) {
+      await sweep2faChallenges();
+      await query("DELETE FROM organizer_2fa_challenges WHERE organizer_user_id = ? AND purpose = 'login'", [user.id]);
+      const challengeId = crypto.randomUUID();
+      const expiresAt = new Date(Date.now() + TWO_FA_LOGIN_TTL_MIN * 60_000);
+      if (user.two_factor_method === 'email') {
+        const dest = user.two_factor_email || user.email;
+        const code = generateOtpCode();
+        const codeHash = await bcrypt.hash(code, 10);
+        await query(
+          'INSERT INTO organizer_2fa_challenges (id, organizer_user_id, purpose, method, email, code_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [challengeId, user.id, 'login', 'email', dest, codeHash, expiresAt]
+        );
+        const { delivered } = await deliverOtpEmail(dest, code, TWO_FA_LOGIN_TTL_MIN);
+        if (user.org_id) await audit(user.org_id, user.id, 'login_2fa_challenge', { email: user.email, method: 'email' });
+        return res.json({ twoFactorRequired: true, method: 'email', challengeId, emailHint: maskEmail(dest), delivered, devCode: delivered ? undefined : code });
+      }
+      await query(
+        'INSERT INTO organizer_2fa_challenges (id, organizer_user_id, purpose, method, secret, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [challengeId, user.id, 'login', 'totp', user.two_factor_secret, expiresAt]
+      );
+      if (user.org_id) await audit(user.org_id, user.id, 'login_2fa_challenge', { email: user.email, method: 'totp' });
+      return res.json({ twoFactorRequired: true, method: 'totp', challengeId });
+    }
     const body = await startSessionForOrganizerUser(user);
     await audit(body.orgId, body.userId, 'login', { email: body.email });
     res.json(body);
+  }));
+
+  // Second step of a 2FA sign-in: verify the challenge code, then issue the session.
+  app.post('/auth/login/2fa', authLimiter, wrap(async (req, res) => {
+    const { challengeId, code } = req.body || {};
+    const tok = String(code ?? '').trim();
+    const [ch] = await query("SELECT * FROM organizer_2fa_challenges WHERE id = ? AND purpose = 'login'", [String(challengeId || '')]);
+    if (!ch) return res.status(400).json({ message: 'Your sign-in request expired. Start again.' });
+    if (new Date(ch.expires_at).getTime() < Date.now()) {
+      await query('DELETE FROM organizer_2fa_challenges WHERE id = ?', [ch.id]);
+      return res.status(400).json({ message: 'This code expired. Sign in again.' });
+    }
+    if (ch.attempts >= TWO_FA_MAX_ATTEMPTS) {
+      await query('DELETE FROM organizer_2fa_challenges WHERE id = ?', [ch.id]);
+      return res.status(429).json({ message: 'Too many attempts. Sign in again.' });
+    }
+    const [user] = await query(
+      'SELECT id, email, org_id, is_root, display_name, role, two_factor_secret FROM organizer_users WHERE id = ?',
+      [ch.organizer_user_id]
+    );
+    if (!user) {
+      await query('DELETE FROM organizer_2fa_challenges WHERE id = ?', [ch.id]);
+      return res.status(400).json({ message: 'Your sign-in request expired. Start again.' });
+    }
+    const ok =
+      ch.method === 'totp'
+        ? verifyTotp(ch.secret || user.two_factor_secret, tok)
+        : /^\d{6}$/.test(tok) && (await bcrypt.compare(tok, ch.code_hash || ''));
+    // Fall back to a one-time recovery code when the primary factor doesn't match.
+    let usedBackup = false;
+    let backupRemaining = -1;
+    if (!ok) {
+      backupRemaining = await consumeBackupCode(user.id, tok);
+      usedBackup = backupRemaining >= 0;
+    }
+    if (!ok && !usedBackup) {
+      await query('UPDATE organizer_2fa_challenges SET attempts = attempts + 1 WHERE id = ?', [ch.id]);
+      if (user.org_id) await audit(user.org_id, user.id, 'login_failed', { email: user.email, reason: '2fa_code' });
+      return res.status(401).json({ message: 'That code is not right. Try again.' });
+    }
+    await query('DELETE FROM organizer_2fa_challenges WHERE id = ?', [ch.id]);
+    const body = await startSessionForOrganizerUser(user);
+    await audit(body.orgId, body.userId, 'login', {
+      email: body.email, via: usedBackup ? '2fa_backup' : '2fa',
+    });
+    if (usedBackup && user.org_id) {
+      await audit(user.org_id, user.id, '2fa_backup_used', { remaining: backupRemaining });
+    }
+    res.json(usedBackup ? { ...body, backupCodeUsed: true, backupCodesRemaining: backupRemaining } : body);
   }));
 
   app.post('/auth/logout', wrap(async (req, res) => {
@@ -811,10 +1209,120 @@ export function registerOrganizerRoutes(app) {
     });
   }));
 
+  /* ---------------- AI assistant ---------------- */
+
+  // In-panel helper. Security: valid session required (loadSession), per-IP guard before
+  // auth + per-user guard after, strict input caps, and a local topic gate that answers
+  // obvious off-topic messages WITHOUT any AI call (no quota). Only genuine on-topic
+  // questions reach the model, which also has a guardrail in its system prompt.
+  const ASSIST_LANGS = new Set(['en', 'fr', 'ar']);
+  const ASSIST_MAX_MSG_CHARS = 2000; // per message
+  const ASSIST_MAX_TURNS = 10; // history turns forwarded to the model
+  const ASSIST_MAX_TOTAL_CHARS = 8000; // total across history
+
+  app.post('/organizer/assistant', assistantIpLimiter, loadSession, assistantUserRl, wrap(async (req, res) => {
+    const body = req.body || {};
+    const lang = ASSIST_LANGS.has(body.lang) ? body.lang : 'en';
+
+    // Sanitize history: only user/assistant string turns, trimmed, capped in count + size.
+    // Dropping any other role blocks clients from injecting a fake "system" turn.
+    let total = 0;
+    const messages = (Array.isArray(body.messages) ? body.messages : [])
+      .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
+      .slice(-ASSIST_MAX_TURNS)
+      .map((m) => ({ role: m.role, content: m.content.trim().slice(0, ASSIST_MAX_MSG_CHARS) }))
+      .filter((m) => {
+        if (!m.content) return false;
+        total += m.content.length;
+        return total <= ASSIST_MAX_TOTAL_CHARS;
+      });
+
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== 'user') {
+      return res.status(400).json({ message: 'A user message is required.' });
+    }
+
+    // 1) Local topic gate — refuse obvious off-topic instantly, no AI call, no quota.
+    if (classifyMessage(last.content) === 'refuse') {
+      return res.json({ configured: isAssistantConfigured(), refused: true, reply: REFUSAL_REPLY[lang] });
+    }
+
+    // 2) No key configured yet — tell the organizer how to switch it on.
+    if (!isAssistantConfigured()) {
+      return res.json({ configured: false, reply: NOT_CONFIGURED_REPLY[lang] });
+    }
+
+    // 3) Genuine question → model, with current-page context for "next step from here".
+    const page = body.page && typeof body.page === 'object' ? body.page : {};
+    const pagePath = typeof page.path === 'string' ? page.path.slice(0, 120) : '';
+    const pageTitle = typeof page.title === 'string' ? page.title.slice(0, 120) : '';
+    const system = buildSystemPrompt({ pagePath, pageTitle, lang });
+
+    try {
+      const reply = await callAssistant({ system, messages });
+      return res.json({ configured: true, reply: (reply || '').trim() || EMPTY_REPLY[lang] });
+    } catch (err) {
+      if (err instanceof AssistantError && err.code === 'NOT_CONFIGURED') {
+        return res.json({ configured: false, reply: NOT_CONFIGURED_REPLY[lang] });
+      }
+      console.error('assistant call failed:', err?.message || err);
+      return res.status(502).json({ message: 'The assistant is unavailable right now. Please try again.' });
+    }
+  }));
+
+  /* ---------------- Seat Map Studio — describe-to-generate ---------------- */
+
+  // Turns a plain-language brief ("a 300-seat theatre with VIP / premium / balcony") into a
+  // compact JSON layout spec that the studio expands into a real map client-side. Same
+  // security envelope as the assistant (session + per-IP + per-user limits) plus the Events
+  // permission. When no AI key is configured we say so and the client falls back to its
+  // offline keyword generator.
+  const SEATMAP_MAX_PROMPT = 1200;
+  const SEATMAP_SYSTEM = [
+    'You are a seating-layout generator for an event ticketing dashboard.',
+    'Given a description, output ONLY a single JSON object (no prose, no markdown fences) describing the floor plan.',
+    'Schema:',
+    '{ "name": string, "venue"?: string, "width"?: number, "height"?: number,',
+    '  "tiers": [{ "name": string, "color"?: "gold|red|blue|green|teal|violet|rust|sage|mauve|steel|clay|#hex", "price": number }],',
+    '  "elements": [',
+    '    { "kind": "seats", "tier"?: tierName, "rows": n, "cols": n, "curve"?: bool, "aisle"?: bool, "rowStart"?: n, "label"?: s },',
+    '    { "kind": "tables", "tier"?: tierName, "gridRows"?: n, "gridCols"?: n, "count"?: n, "seats"?: n, "shape"?: "round|rect", "labelPrefix"?: "T" },',
+    '    { "kind": "zone", "tier"?: tierName, "label"?: s, "capacity": n, "shape"?: "rect|ellipse" },',
+    '    { "kind": "object", "object": "stage|screen|bar|dj|dancefloor|entrance|exit|restroom|wall|decor", "label"?: s },',
+    '    { "kind": "text", "text": s } ] }',
+    'Rules: Omit x/y — elements auto-flow top-to-bottom and are centred, in array order, so list the stage/DJ/screen FIRST.',
+    'Reference tiers by their name. Use realistic sizes: rows<=40, cols<=60, tables<=60. Be concise.',
+    'When given a "Current map", return the FULL updated spec reflecting the change (not just a diff).',
+  ].join('\n');
+
+  app.post('/organizer/seatmap/generate', assistantIpLimiter, loadSession, requireModule('events', 'view'), assistantUserRl, wrap(async (req, res) => {
+    const body = req.body || {};
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, SEATMAP_MAX_PROMPT) : '';
+    if (!prompt) return res.status(400).json({ message: 'Describe the layout you want.' });
+    if (!isAssistantConfigured()) return res.json({ configured: false });
+
+    const current = typeof body.current === 'string' ? body.current.trim().slice(0, 3000) : '';
+    const userMsg = current
+      ? `Current map:\n${current}\n\nChange request: ${prompt}\n\nReturn the FULL updated map spec as JSON.`
+      : `Design request: ${prompt}\n\nReturn the map spec as JSON.`;
+
+    try {
+      const reply = await callAssistant({ system: SEATMAP_SYSTEM, messages: [{ role: 'user', content: userMsg }] });
+      await audit(req.user.orgId, req.user.id, 'seatmap_generate', { promptLen: prompt.length, edit: Boolean(current) });
+      return res.json({ configured: true, reply: (reply || '').trim() });
+    } catch (err) {
+      if (err instanceof AssistantError && err.code === 'NOT_CONFIGURED') return res.json({ configured: false });
+      console.error('seatmap generate failed:', err?.message || err);
+      return res.status(502).json({ message: 'The map generator is unavailable right now. Please try again.' });
+    }
+  }));
+
   /* ---------------- Dashboard ---------------- */
 
   app.get('/organizer/dashboard', loadSession, requireModule('dashboard', 'view'), wrap(async (req, res) => {
     const orgId = req.user.orgId;
+    // Settle any plans that slipped past their grace window before counting.
+    await sweepInstallmentDefaults(orgId).catch(() => {});
     const { orders, byEvent, totals } = await computeOrgStats(orgId);
 
     const today = new Date();
@@ -855,8 +1363,30 @@ export function registerOrganizerRoutes(app) {
       console.error('pending refunds count failed', e);
     }
 
+    // Partial-payment tracker counters — same template as pendingRefunds.
+    let installmentsActive = 0;
+    let installmentsOverdue = 0;
+    let installmentsOutstanding = 0;
+    try {
+      const [inst] = await query(
+        `SELECT COUNT(*) AS active,
+                COALESCE(SUM(CASE WHEN next_due_at IS NOT NULL AND next_due_at < NOW() THEN 1 ELSE 0 END), 0) AS overdue,
+                COALESCE(SUM(total_cents - paid_cents), 0) AS outstanding_cents
+         FROM organizer_installment_plans WHERE org_id = ? AND status = 'active'`,
+        [orgId]
+      );
+      installmentsActive = Number(inst?.active) || 0;
+      installmentsOverdue = Number(inst?.overdue) || 0;
+      installmentsOutstanding = round2(Number(inst?.outstanding_cents || 0) / 100);
+    } catch (e) {
+      console.error('installments count failed', e);
+    }
+
     res.json({
       pendingRefunds,
+      installmentsActive,
+      installmentsOverdue,
+      installmentsOutstanding,
       grossRevenue: Math.round(totals.gross),
       netRevenue: Math.round(totals.net),
       ticketsSold: totals.sold,
@@ -908,6 +1438,43 @@ export function registerOrganizerRoutes(app) {
     );
     await audit(req.user.orgId, req.user.id, 'venue_create', { id, name });
     res.status(201).json({ id });
+  }));
+
+  app.put('/organizer/venues/:id', loadSession, requireModule('events', 'edit'), wrap(async (req, res) => {
+    const [existing] = await query('SELECT id, name FROM organizer_venues WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
+    if (!existing) return res.status(404).json({ message: 'Venue not found' });
+    const { name, address, city, lat, lng } = req.body || {};
+    if (!name) return res.status(400).json({ message: 'Venue name is required' });
+    await query(
+      'UPDATE organizer_venues SET name = ?, address = ?, city = ?, lat = ?, lng = ? WHERE id = ? AND org_id = ?',
+      [String(name).slice(0, 255), address || null, city || null,
+        lat != null && lat !== '' && !Number.isNaN(Number(lat)) ? Number(lat) : null,
+        lng != null && lng !== '' && !Number.isNaN(Number(lng)) ? Number(lng) : null,
+        req.params.id, req.user.orgId]
+    );
+    await audit(req.user.orgId, req.user.id, 'venue_update', { id: req.params.id, name });
+    res.json({ ok: true });
+  }));
+
+  app.delete('/organizer/venues/:id', loadSession, requireModule('events', 'edit'), wrap(async (req, res) => {
+    const [existing] = await query('SELECT id, name FROM organizer_venues WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
+    if (!existing) return res.status(404).json({ message: 'Venue not found' });
+    // Don't orphan events: block deletion while any event still references this venue
+    // (by saved id or by the denormalized venue name the wizard stores).
+    const [usage] = await query(
+      'SELECT COUNT(*) AS n FROM organizer_events WHERE org_id = ? AND (venue_id = ? OR venue_name = ?)',
+      [req.user.orgId, req.params.id, existing.name]
+    );
+    const inUse = Number(usage?.n) || 0;
+    if (inUse > 0) {
+      return res.status(409).json({
+        code: 'VENUE_IN_USE',
+        message: `“${existing.name}” is used by ${inUse} event${inUse === 1 ? '' : 's'}. Reassign or remove ${inUse === 1 ? 'it' : 'them'} first.`,
+      });
+    }
+    await query('DELETE FROM organizer_venues WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
+    await audit(req.user.orgId, req.user.id, 'venue_delete', { id: req.params.id, name: existing.name });
+    res.json({ ok: true });
   }));
 
   /* ---------------- Events ---------------- */
@@ -970,6 +1537,13 @@ export function registerOrganizerRoutes(app) {
         await query('DELETE FROM organizer_pr_allocations WHERE org_id = ? AND event_id = ?', [req.user.orgId, id]);
         await query('DELETE FROM organizer_checkins WHERE org_id = ? AND event_id = ?', [req.user.orgId, id]);
         await query('DELETE FROM organizer_scanners WHERE org_id = ? AND event_id = ?', [req.user.orgId, id]);
+        await query(
+          `DELETE p FROM organizer_installment_payments p
+           JOIN organizer_installment_plans ip ON ip.id = p.plan_id
+           WHERE ip.org_id = ? AND ip.event_id = ?`,
+          [req.user.orgId, id]
+        );
+        await query('DELETE FROM organizer_installment_plans WHERE org_id = ? AND event_id = ?', [req.user.orgId, id]);
         await query('DELETE FROM organizer_events WHERE id = ? AND org_id = ?', [id, req.user.orgId]);
         await audit(req.user.orgId, req.user.id, 'event_delete', { id, title: ev.title });
         results.push({ id, status: 'deleted' });
@@ -983,9 +1557,10 @@ export function registerOrganizerRoutes(app) {
   app.get('/organizer/events/:id', loadSession, requireModule('events', 'view'), wrap(async (req, res) => {
     const [row] = await query('SELECT * FROM organizer_events WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
     if (!row) return res.status(404).json({ message: 'Event not found' });
-    const [{ byEvent }, holds] = await Promise.all([
+    const [{ byEvent }, holds, instHolds] = await Promise.all([
       computeOrgStats(req.user.orgId),
       prHoldsForEvent(req.user.orgId, row.id),
+      installmentHoldsForEvent(req.user.orgId, row.id),
     ]);
     const stats = byEvent.get(row.id);
     const mapped = mapEventRow(row, stats);
@@ -993,16 +1568,20 @@ export function registerOrganizerRoutes(app) {
     const w = mapped.wizard || {};
     mapped.ticketTypes = wizardTickets(w).map((t, i) => {
       const id = String(t.id ?? i + 1);
+      const nameKey = String(t.name || '').toLowerCase();
       return {
         id,
         name: String(t.name || 'General'),
         price: round2(t.price),
         capacity: Math.max(0, Number(t.capacity) || 0),
         visibility: t.visibility || 'public',
-        sold: perType.get(id) || perType.get(String(t.name || '').toLowerCase()) || 0,
-        holds: holds.get(id) || holds.get(String(t.name || '').toLowerCase()) || 0,
+        sold: perType.get(id) || perType.get(nameKey) || 0,
+        holds: holds.get(id) || holds.get(nameKey) || 0,
+        installmentHolds: instHolds.get(id) || instHolds.get(nameKey) || 0,
+        installmentsEnabled: Boolean(sanitizeInstallmentConfig(t.installments)),
       };
     });
+    mapped.installmentsEnabled = installmentsEnabledForEvent(w);
     res.json(mapped);
   }));
 
@@ -1010,7 +1589,7 @@ export function registerOrganizerRoutes(app) {
     const id = crypto.randomUUID();
     const wizard = req.body?.wizard || {};
     const title = String(req.body?.title || wizard?.basics?.title || 'Untitled event').slice(0, 255);
-    const ticketingMode = wizard?.ticketingMode === 'seat-map' ? 'seat_map' : wizard?.passMode ? 'pass' : 'normal';
+    const ticketingMode = wizard?.ticketingMode === 'seat-map' ? 'seat_map' : wizard?.ticketingMode === 'both' ? 'both' : wizard?.passMode ? 'pass' : 'normal';
     const capacityNum = Number(wizard?.capacity?.overall);
     const capacity = Number.isFinite(capacityNum) ? Math.max(0, Math.floor(capacityNum)) : 0;
     const dv = wizard.dateVenue || {};
@@ -1038,7 +1617,7 @@ export function registerOrganizerRoutes(app) {
     if (!existing) return res.status(404).json({ message: 'Event not found' });
     const wizard = req.body?.wizard || parseWizard(existing.wizard_json);
     const title = String(req.body?.title || wizard?.basics?.title || existing.title).slice(0, 255);
-    const ticketingMode = wizard?.ticketingMode === 'seat-map' ? 'seat_map' : wizard?.passMode ? 'pass' : 'normal';
+    const ticketingMode = wizard?.ticketingMode === 'seat-map' ? 'seat_map' : wizard?.ticketingMode === 'both' ? 'both' : wizard?.passMode ? 'pass' : 'normal';
     const capacityNum = Number(wizard?.capacity?.overall ?? existing.capacity ?? 0);
     const capacity = Number.isFinite(capacityNum) ? Math.max(0, Math.floor(capacityNum)) : existing.capacity || 0;
     const dv = wizard.dateVenue || {};
@@ -1130,6 +1709,13 @@ export function registerOrganizerRoutes(app) {
     await query('DELETE FROM organizer_pr_allocations WHERE org_id = ? AND event_id = ?', [req.user.orgId, req.params.id]);
     await query('DELETE FROM organizer_checkins WHERE org_id = ? AND event_id = ?', [req.user.orgId, req.params.id]);
     await query('DELETE FROM organizer_scanners WHERE org_id = ? AND event_id = ?', [req.user.orgId, req.params.id]);
+    await query(
+      `DELETE p FROM organizer_installment_payments p
+       JOIN organizer_installment_plans ip ON ip.id = p.plan_id
+       WHERE ip.org_id = ? AND ip.event_id = ?`,
+      [req.user.orgId, req.params.id]
+    );
+    await query('DELETE FROM organizer_installment_plans WHERE org_id = ? AND event_id = ?', [req.user.orgId, req.params.id]);
     await query('DELETE FROM organizer_events WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
     await audit(req.user.orgId, req.user.id, 'event_delete', { id: req.params.id, title: ev.title, forced: force });
     res.json({ ok: true });
@@ -1256,6 +1842,22 @@ export function registerOrganizerRoutes(app) {
     if (action === 'approve') {
       await query(`UPDATE buyer_refund_requests SET status='approved', decided_at=NOW(), decided_by=? WHERE id=?`, [req.user.id, rr.id]);
       await query(`UPDATE buyer_orders SET status='refunded' WHERE id=?`, [rr.order_id]);
+      // If this order was backed by an active installment plan, the approved refund means the
+      // buyer no longer holds inventory — cancel the plan and release its held spot (same effect
+      // as a manual cancel: released_qty = qty), so the seats return to public availability.
+      const linkedPlans = await query(
+        `SELECT id, buyer_name FROM organizer_installment_plans WHERE org_id=? AND order_id=? AND status='active'`,
+        [req.user.orgId, rr.order_id]
+      );
+      for (const p of linkedPlans) {
+        await query(
+          `UPDATE organizer_installment_plans SET status='cancelled', released_qty=qty, next_due_at=NULL WHERE id=? AND org_id=?`,
+          [p.id, req.user.orgId]
+        );
+        await audit(req.user.orgId, req.user.id, 'installment_plan_cancel', {
+          id: p.id, buyer: p.buyer_name, event: rr.event_title, reason: 'refund approved', auto: true,
+        });
+      }
     } else {
       await query(`UPDATE buyer_refund_requests SET status='denied', decided_at=NOW(), decided_by=? WHERE id=?`, [req.user.id, rr.id]);
       await query(`UPDATE buyer_orders SET status='confirmed' WHERE id=? AND status='refund_requested'`, [rr.order_id]);
@@ -1281,6 +1883,307 @@ export function registerOrganizerRoutes(app) {
       refundId: rr.id, orderId: rr.order_id, buyer: rr.buyer_name, event: rr.event_title, amount: round2(rr.total),
     });
     res.json({ ok: true, status: action === 'approve' ? 'approved' : 'denied' });
+  }));
+
+  /* ---------------- Installment plans (orders module) ---------------- */
+
+  /** Schedule rows for a set of plan ids, grouped (one org-scoped query, filtered in JS). */
+  async function schedulesForPlans(orgId, planIds) {
+    if (!planIds.length) return new Map();
+    const rows = await query(
+      'SELECT * FROM organizer_installment_payments WHERE org_id = ? ORDER BY plan_id, seq',
+      [orgId]
+    );
+    const wanted = new Set(planIds);
+    const m = new Map();
+    for (const r of rows) {
+      if (!wanted.has(r.plan_id)) continue;
+      if (!m.has(r.plan_id)) m.set(r.plan_id, []);
+      m.get(r.plan_id).push(r);
+    }
+    return m;
+  }
+
+  app.get('/organizer/installments', loadSession, requireModule('orders', 'view'), wrap(async (req, res) => {
+    // Lazy settle: anything past its grace window defaults before the list renders.
+    await sweepInstallmentDefaults(req.user.orgId).catch(() => {});
+    let sql = `SELECT ip.*, oe.title AS event_title
+               FROM organizer_installment_plans ip
+               LEFT JOIN organizer_events oe ON oe.id = ip.event_id
+               WHERE ip.org_id = ?`;
+    const params = [req.user.orgId];
+    if (req.query.eventId) {
+      sql += ' AND ip.event_id = ?';
+      params.push(String(req.query.eventId));
+    }
+    if (req.query.status && INSTALLMENT_PLAN_STATUSES.has(String(req.query.status))) {
+      sql += ' AND ip.status = ?';
+      params.push(String(req.query.status));
+    }
+    sql += ' ORDER BY ip.created_at DESC LIMIT 500';
+    const rows = await query(sql, params);
+    const schedules = await schedulesForPlans(req.user.orgId, rows.map((r) => r.id));
+    res.json(rows.map((r) => mapInstallmentPlan(r, schedules.get(r.id) || [])));
+  }));
+
+  /**
+   * Record a new payment plan (box-office style — the panel has no payment
+   * processor, so the organizer logs the deposit they actually received and
+   * the spot is held back from public sale until the plan completes or dies).
+   */
+  app.post('/organizer/installments', loadSession, requireModule('orders', 'edit'), wrap(async (req, res) => {
+    const body = req.body || {};
+    const eventId = String(body.eventId || '');
+    const buyerName = String(body.buyerName || '').trim().slice(0, 255);
+    if (!buyerName) return res.status(400).json({ message: 'Buyer name is required' });
+    const [ev] = await query('SELECT * FROM organizer_events WHERE id = ? AND org_id = ?', [eventId, req.user.orgId]);
+    if (!ev) return res.status(404).json({ message: 'Event not found' });
+    const w = parseWizard(ev.wizard_json);
+    const tickets = wizardTickets(w);
+    const idx = tickets.findIndex((t, i) => String(t.id ?? i + 1) === String(body.ticketTypeId));
+    if (idx === -1) return res.status(400).json({ message: `Ticket type not found on "${ev.title}"` });
+    const t = tickets[idx];
+    const typeId = String(t.id ?? idx + 1);
+    const typeName = String(t.name || 'General').slice(0, 255);
+
+    const seats = sanitizeSeats(body.seats);
+    const qty = seats.length ? seats.length : Math.max(0, Math.floor(Number(body.qty) || 0));
+    if (!qty) return res.status(400).json({ message: `Quantity required for ${typeName}` });
+
+    // Plan knobs: explicit overrides win, then the ticket type's wizard config
+    // (seat/table plans fall back to the event-level seatInstallments block).
+    const cfg = (seats.length ? seatInstallmentConfig(w) : null)
+      || installmentConfigForType(w, typeId)
+      || { ...INSTALLMENT_DEFAULTS, enabled: true };
+    const clamp = (v, def, min, max) => {
+      const n = Math.floor(Number(v));
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+    };
+    const depositPct = clamp(body.depositPct, cfg.depositPct, 5, 95);
+    const count = clamp(body.installments, cfg.count, 1, 12);
+    const cadenceDays = clamp(body.cadenceDays, cfg.cadenceDays, 1, 90);
+    const graceDays = clamp(body.graceDays, cfg.graceDays, 0, 30);
+
+    // Availability check — identical math to PR allocations (capacity − sold − all holds).
+    const [{ byEvent }, holds, instHolds] = await Promise.all([
+      computeOrgStats(req.user.orgId),
+      prHoldsForEvent(req.user.orgId, eventId),
+      installmentHoldsForEvent(req.user.orgId, eventId),
+    ]);
+    const perType = byEvent.get(eventId)?.perType || new Map();
+    const nameKey = typeName.toLowerCase();
+    const capacity = Math.max(0, Math.floor(Number(t.capacity) || 0));
+    const sold = perType.get(typeId) || perType.get(nameKey) || 0;
+    const held = (holds.get(typeId) || holds.get(nameKey) || 0)
+      + (instHolds.get(typeId) || instHolds.get(nameKey) || 0);
+    const available = Math.max(0, capacity - sold - held);
+    if (qty > available) {
+      return res.status(400).json({
+        message: `Only ${available} of "${typeName}" left on "${ev.title}" (capacity ${capacity}, sold ${sold}, already reserved ${held}).`,
+      });
+    }
+
+    const unitTotal = Number(body.totalOverride) > 0 ? Number(body.totalOverride) : (Number(t.price) || 0) * qty;
+    const totalCents = Math.max(0, Math.round(unitTotal * 100));
+    if (!totalCents) return res.status(400).json({ message: 'Plan total must be greater than zero' });
+    const depositCents = Math.round((totalCents * depositPct) / 100);
+    const chunk = Math.floor((totalCents - depositCents) / count);
+
+    const planId = `IP${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
+    const firstDue = body.firstDueAt && !Number.isNaN(new Date(body.firstDueAt).getTime())
+      ? new Date(body.firstDueAt)
+      : new Date(Date.now() + cadenceDays * 86400000);
+
+    await query(
+      `INSERT INTO organizer_installment_plans
+         (id, org_id, event_id, order_id, buyer_name, buyer_email, buyer_phone, ticket_type_id, ticket_type_name,
+          qty, seats_json, currency, total_cents, deposit_cents, paid_cents, installments_total, installments_paid,
+          cadence_days, grace_days, next_due_at, status, note, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'active', ?, ?)`,
+      [
+        planId, req.user.orgId, eventId, body.orderId ? String(body.orderId).slice(0, 40) : null,
+        buyerName,
+        body.buyerEmail ? String(body.buyerEmail).trim().slice(0, 255) : null,
+        body.buyerPhone ? String(body.buyerPhone).trim().slice(0, 50) : null,
+        typeId, typeName, qty,
+        seats.length ? JSON.stringify(seats) : null,
+        'USD', totalCents, depositCents, depositCents, count,
+        cadenceDays, graceDays, firstDue,
+        body.note ? String(body.note).slice(0, 500) : null,
+        req.user.id,
+      ]
+    );
+
+    // Full schedule up front: seq 0 = deposit (paid now — it secured the spot),
+    // then equal chunks every cadence; the last chunk absorbs the rounding.
+    const payRows = [[0, depositCents, null, new Date()]];
+    for (let i = 1; i <= count; i++) {
+      const amount = i === count ? totalCents - depositCents - chunk * (count - 1) : chunk;
+      payRows.push([i, amount, new Date(firstDue.getTime() + (i - 1) * cadenceDays * 86400000), null]);
+    }
+    for (const [seq, amountCents, dueAt, paidAt] of payRows) {
+      await query(
+        `INSERT INTO organizer_installment_payments (id, org_id, plan_id, seq, amount_cents, due_at, paid_at, method, recorded_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          `IPP${crypto.randomBytes(5).toString('hex').toUpperCase()}`, req.user.orgId, planId, seq, amountCents,
+          dueAt, paidAt, paidAt ? String(body.method || 'cash').slice(0, 24) : null, paidAt ? req.user.id : null,
+        ]
+      );
+    }
+
+    await audit(req.user.orgId, req.user.id, 'installment_plan_create', {
+      id: planId, buyer: buyerName, event: ev.title, type: typeName, qty,
+      total: round2(totalCents / 100), deposit: round2(depositCents / 100), installments: count,
+    });
+    await resyncIfLive(eventId, req.user.orgId);
+    const [row] = await query(
+      `SELECT ip.*, oe.title AS event_title FROM organizer_installment_plans ip
+       LEFT JOIN organizer_events oe ON oe.id = ip.event_id WHERE ip.id = ?`,
+      [planId]
+    );
+    const schedules = await schedulesForPlans(req.user.orgId, [planId]);
+    res.status(201).json(mapInstallmentPlan(row, schedules.get(planId) || []));
+  }));
+
+  /** Shared loader + refreshed response for the per-plan mutations below. */
+  async function loadPlan(req, res) {
+    const [row] = await query(
+      `SELECT ip.*, oe.title AS event_title FROM organizer_installment_plans ip
+       LEFT JOIN organizer_events oe ON oe.id = ip.event_id
+       WHERE ip.id = ? AND ip.org_id = ?`,
+      [req.params.id, req.user.orgId]
+    );
+    if (!row) res.status(404).json({ message: 'Installment plan not found' });
+    return row || null;
+  }
+  async function respondWithPlan(req, res, status = 200) {
+    const [row] = await query(
+      `SELECT ip.*, oe.title AS event_title FROM organizer_installment_plans ip
+       LEFT JOIN organizer_events oe ON oe.id = ip.event_id
+       WHERE ip.id = ? AND ip.org_id = ?`,
+      [req.params.id, req.user.orgId]
+    );
+    const schedules = await schedulesForPlans(req.user.orgId, [row.id]);
+    res.status(status).json(mapInstallmentPlan(row, schedules.get(row.id) || []));
+  }
+
+  // Record the next chunk as received. Completing the last chunk completes the plan.
+  app.post('/organizer/installments/:id/payments', loadSession, requireModule('orders', 'edit'), wrap(async (req, res) => {
+    const plan = await loadPlan(req, res);
+    if (!plan) return;
+    if (plan.status !== 'active') return res.status(409).json({ message: `Plan is ${plan.status} — no payments can be recorded` });
+    const [next] = await query(
+      'SELECT * FROM organizer_installment_payments WHERE org_id = ? AND plan_id = ? AND paid_at IS NULL ORDER BY seq ASC LIMIT 1',
+      [req.user.orgId, plan.id]
+    );
+    if (!next) return res.status(409).json({ message: 'Nothing left to pay on this plan' });
+    const amountCents = Number(req.body?.amount) > 0 ? Math.round(Number(req.body.amount) * 100) : Number(next.amount_cents);
+    const method = String(req.body?.method || 'cash').slice(0, 24);
+    await query(
+      'UPDATE organizer_installment_payments SET paid_at = NOW(), amount_cents = ?, method = ?, note = ?, recorded_by = ? WHERE id = ?',
+      [amountCents, method, req.body?.note ? String(req.body.note).slice(0, 255) : null, req.user.id, next.id]
+    );
+    const [agg] = await query(
+      `SELECT COALESCE(SUM(CASE WHEN paid_at IS NOT NULL THEN amount_cents ELSE 0 END), 0) AS paid_cents,
+              SUM(CASE WHEN paid_at IS NOT NULL AND seq > 0 THEN 1 ELSE 0 END) AS paid_chunks,
+              MIN(CASE WHEN paid_at IS NULL THEN due_at END) AS next_due
+       FROM organizer_installment_payments WHERE org_id = ? AND plan_id = ?`,
+      [req.user.orgId, plan.id]
+    );
+    const done = agg.next_due == null;
+    await query(
+      `UPDATE organizer_installment_plans
+       SET paid_cents = ?, installments_paid = ?, next_due_at = ?, status = ?
+       WHERE id = ? AND org_id = ?`,
+      [Number(agg.paid_cents) || 0, Number(agg.paid_chunks) || 0, done ? null : agg.next_due, done ? 'completed' : 'active', plan.id, req.user.orgId]
+    );
+    await audit(req.user.orgId, req.user.id, 'installment_payment_record', {
+      id: plan.id, buyer: plan.buyer_name, event: plan.event_title, seq: next.seq,
+      amount: round2(amountCents / 100), method, completed: done,
+    });
+    await respondWithPlan(req, res);
+  }));
+
+  // Push the remaining due dates back — the organizer's mercy lever.
+  app.post('/organizer/installments/:id/extend', loadSession, requireModule('orders', 'edit'), wrap(async (req, res) => {
+    const plan = await loadPlan(req, res);
+    if (!plan) return;
+    if (plan.status !== 'active') return res.status(409).json({ message: `Plan is ${plan.status} — nothing to extend` });
+    const days = Math.floor(Number(req.body?.days));
+    if (!Number.isFinite(days) || days < 1 || days > 60) {
+      return res.status(400).json({ message: 'Extension must be between 1 and 60 days' });
+    }
+    await query(
+      'UPDATE organizer_installment_payments SET due_at = DATE_ADD(due_at, INTERVAL ? DAY) WHERE org_id = ? AND plan_id = ? AND paid_at IS NULL AND due_at IS NOT NULL',
+      [days, req.user.orgId, plan.id]
+    );
+    await query(
+      'UPDATE organizer_installment_plans SET next_due_at = DATE_ADD(next_due_at, INTERVAL ? DAY) WHERE id = ? AND org_id = ? AND next_due_at IS NOT NULL',
+      [days, plan.id, req.user.orgId]
+    );
+    await audit(req.user.orgId, req.user.id, 'installment_due_extend', {
+      id: plan.id, buyer: plan.buyer_name, event: plan.event_title, days,
+    });
+    await respondWithPlan(req, res);
+  }));
+
+  // Cancel an active plan — the held spot returns to public sale immediately.
+  app.post('/organizer/installments/:id/cancel', loadSession, requireModule('orders', 'edit'), wrap(async (req, res) => {
+    const plan = await loadPlan(req, res);
+    if (!plan) return;
+    if (plan.status !== 'active') return res.status(409).json({ message: `Plan is already ${plan.status}` });
+    await query(
+      `UPDATE organizer_installment_plans SET status = 'cancelled', released_qty = qty, next_due_at = NULL WHERE id = ? AND org_id = ?`,
+      [plan.id, req.user.orgId]
+    );
+    await audit(req.user.orgId, req.user.id, 'installment_plan_cancel', {
+      id: plan.id, buyer: plan.buyer_name, event: plan.event_title, type: plan.ticket_type_name, qty: plan.qty,
+      paid: round2(Number(plan.paid_cents) / 100), reason: req.body?.reason ? String(req.body.reason).slice(0, 255) : undefined,
+    });
+    await resyncIfLive(plan.event_id, req.user.orgId);
+    await respondWithPlan(req, res);
+  }));
+
+  // Mark defaulted now instead of waiting out the grace window.
+  app.post('/organizer/installments/:id/default', loadSession, requireModule('orders', 'edit'), wrap(async (req, res) => {
+    const plan = await loadPlan(req, res);
+    if (!plan) return;
+    if (plan.status !== 'active') return res.status(409).json({ message: `Plan is already ${plan.status}` });
+    await query(
+      `UPDATE organizer_installment_plans SET status = 'defaulted', defaulted_at = NOW(), released_qty = qty WHERE id = ? AND org_id = ?`,
+      [plan.id, req.user.orgId]
+    );
+    await audit(req.user.orgId, req.user.id, 'installment_plan_default', {
+      id: plan.id, buyer: plan.buyer_name, event: plan.event_title, type: plan.ticket_type_name, qty: plan.qty,
+      paid: round2(Number(plan.paid_cents) / 100), total: round2(Number(plan.total_cents) / 100), auto: false,
+    });
+    await resyncIfLive(plan.event_id, req.user.orgId);
+    await respondWithPlan(req, res);
+  }));
+
+  // Track what happened to released spots: how many were resold, at what new price.
+  app.post('/organizer/installments/:id/resale', loadSession, requireModule('orders', 'edit'), wrap(async (req, res) => {
+    const plan = await loadPlan(req, res);
+    if (!plan) return;
+    if (plan.status !== 'defaulted' && plan.status !== 'cancelled') {
+      return res.status(409).json({ message: 'Only released (defaulted/cancelled) plans can record resales' });
+    }
+    const qty = Math.floor(Number(req.body?.qty));
+    if (!Number.isFinite(qty) || qty < 0 || qty > Number(plan.qty)) {
+      return res.status(400).json({ message: `Resold count must be between 0 and ${plan.qty}` });
+    }
+    const price = Number(req.body?.price);
+    const priceCents = Number.isFinite(price) && price > 0 ? Math.round(price * 100) : plan.resale_price_cents;
+    await query(
+      'UPDATE organizer_installment_plans SET resold = ?, resale_price_cents = ? WHERE id = ? AND org_id = ?',
+      [qty, priceCents ?? null, plan.id, req.user.orgId]
+    );
+    await audit(req.user.orgId, req.user.id, 'installment_resale_record', {
+      id: plan.id, event: plan.event_title, type: plan.ticket_type_name, resold: qty,
+      price: priceCents != null ? round2(Number(priceCents) / 100) : undefined,
+    });
+    await respondWithPlan(req, res);
   }));
 
   /* ---------------- Attendees & check-in ---------------- */
@@ -1332,6 +2235,7 @@ export function registerOrganizerRoutes(app) {
     }
     await audit(orgId, userId, 'checkin', {
       orderId: order.id, eventId: order.eventId, buyer: order.buyerName, event: order.eventTitle, qty: order.quantity, source,
+      scannerId: scannerId || null,
     });
     return { duplicate: false };
   }
@@ -1372,6 +2276,19 @@ export function registerOrganizerRoutes(app) {
         orderId: order.id, buyer: order.buyerName, event: order.eventTitle, reason: order.status,
       });
       return res.status(409).json({ message: `Order is ${order.status} — entry denied`, order });
+    }
+    // An order on a payment plan only gets in once the plan is fully paid.
+    const [plan] = await query(
+      `SELECT id, status, total_cents, paid_cents FROM organizer_installment_plans
+       WHERE org_id = ? AND order_id = ? AND status IN ('active','defaulted','cancelled') LIMIT 1`,
+      [req.user.orgId, order.id]
+    );
+    if (plan) {
+      const owed = round2(Math.max(0, Number(plan.total_cents) - Number(plan.paid_cents)) / 100);
+      await audit(req.user.orgId, req.user.id, 'checkin_denied', {
+        orderId: order.id, buyer: order.buyerName, event: order.eventTitle, reason: 'not fully paid',
+      });
+      return res.status(409).json({ message: `Payment plan is not settled ($${owed} still owed) — entry denied`, order });
     }
     const { duplicate } = await checkInOrder(req.user.orgId, order, { source: 'scanner', scannerId, userId: req.user.id });
     if (duplicate) {
@@ -1732,14 +2649,16 @@ export function registerOrganizerRoutes(app) {
       const qty = seats.length ? seats.length : Math.max(0, Math.floor(Number(item?.qty) || 0));
       if (!qty) return res.status(400).json({ message: `Quantity required for ${typeName} on "${ev.title}"` });
 
-      const [{ byEvent }, holds] = await Promise.all([
+      const [{ byEvent }, holds, instHolds] = await Promise.all([
         computeOrgStats(req.user.orgId),
         prHoldsForEvent(req.user.orgId, eventId),
+        installmentHoldsForEvent(req.user.orgId, eventId),
       ]);
       const perType = byEvent.get(eventId)?.perType || new Map();
       const capacity = Math.max(0, Math.floor(Number(t.capacity) || 0));
       const sold = perType.get(typeId) || perType.get(typeName.toLowerCase()) || 0;
-      const held = holds.get(typeId) || holds.get(typeName.toLowerCase()) || 0;
+      const held = (holds.get(typeId) || holds.get(typeName.toLowerCase()) || 0)
+        + (instHolds.get(typeId) || instHolds.get(typeName.toLowerCase()) || 0);
       const pendKey = `${eventId}:${typeId}`;
       const pending = pendingByKey.get(pendKey) || 0;
       const available = Math.max(0, capacity - sold - held - pending);
@@ -1841,14 +2760,18 @@ export function registerOrganizerRoutes(app) {
           const idx = tickets.findIndex((t, i) => String(t.id ?? i + 1) === String(row.ticket_type_id));
           if (idx !== -1) {
             const t = tickets[idx];
-            const [{ byEvent }, holds] = await Promise.all([
+            const [{ byEvent }, holds, instHolds] = await Promise.all([
               computeOrgStats(req.user.orgId),
               prHoldsForEvent(req.user.orgId, row.event_id),
+              installmentHoldsForEvent(req.user.orgId, row.event_id),
             ]);
             const perType = byEvent.get(row.event_id)?.perType || new Map();
             const capacity = Math.max(0, Math.floor(Number(t.capacity) || 0));
-            const soldPub = perType.get(String(row.ticket_type_id)) || perType.get(String(row.ticket_type_name || '').toLowerCase()) || 0;
-            const held = holds.get(String(row.ticket_type_id)) || holds.get(String(row.ticket_type_name || '').toLowerCase()) || 0;
+            const idKey = String(row.ticket_type_id);
+            const nameKey = String(row.ticket_type_name || '').toLowerCase();
+            const soldPub = perType.get(idKey) || perType.get(nameKey) || 0;
+            const held = (holds.get(idKey) || holds.get(nameKey) || 0)
+              + (instHolds.get(idKey) || instHolds.get(nameKey) || 0);
             const available = Math.max(0, capacity - soldPub - held);
             if (reHold > available) {
               return res.status(400).json({
@@ -2061,6 +2984,12 @@ export function registerOrganizerRoutes(app) {
     if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: 'Amount must be a positive number' });
     const destination = String(req.body?.destination || '').trim();
     if (!destination) return res.status(400).json({ message: 'Payout destination is required' });
+    // When a saved destination is referenced, make sure it actually belongs to this org —
+    // never persist a dangling/foreign destination_id.
+    if (req.body?.destinationId) {
+      const [dest] = await query('SELECT id FROM organizer_payout_destinations WHERE id = ? AND org_id = ?', [req.body.destinationId, req.user.orgId]);
+      if (!dest) return res.status(400).json({ message: 'Payout destination not found' });
+    }
     const { balanceCents } = await computeFinance(req.user.orgId);
     const amountCents = Math.round(amount * 100);
     if (amountCents > balanceCents) {
@@ -2278,7 +3207,7 @@ export function registerOrganizerRoutes(app) {
       'SELECT name, phone, website, description, city, address, socials_json, notify_json, logo_url, public_organizer_id, created_at FROM organizer_orgs WHERE id = ?',
       [req.user.orgId]
     );
-    const [user] = await query('SELECT email, display_name, two_factor_enabled, password_changed_at FROM organizer_users WHERE id = ?', [req.user.id]);
+    const [user] = await query('SELECT email, display_name, two_factor_enabled, two_factor_method, two_factor_email, two_factor_backup_codes, password_changed_at FROM organizer_users WHERE id = ?', [req.user.id]);
     res.json({
       organizationName: org?.name || '',
       displayName: user?.display_name || req.user.displayName || '',
@@ -2293,10 +3222,7 @@ export function registerOrganizerRoutes(app) {
       publicProfileUrl: publicProfileUrl(org?.public_organizer_id),
       memberSince: org?.created_at ? new Date(org.created_at).toISOString() : null,
       notifications: parseNotify(org?.notify_json),
-      security: {
-        twoFactorEnabled: Number(user?.two_factor_enabled) === 1,
-        passwordChangedAt: user?.password_changed_at ? new Date(user.password_changed_at).toISOString() : null,
-      },
+      security: twoFactorState(user),
     });
   }));
 
@@ -2378,15 +3304,155 @@ export function registerOrganizerRoutes(app) {
     if (!match) return res.status(401).json({ message: 'Current password is incorrect' });
     const hash = await bcrypt.hash(String(newPassword), 10);
     await query('UPDATE organizer_users SET password_hash = ?, password_changed_at = NOW() WHERE id = ?', [hash, req.user.id]);
-    await audit(req.user.orgId, req.user.id, 'password_change', {});
+    // Security: a password change invalidates every OTHER session (keep the one that made the
+    // change) — a stolen/old session can't outlive the credential it was created with.
+    const revoke = await query('DELETE FROM organizer_sessions WHERE organizer_user_id = ? AND token <> ?', [req.user.id, req.sessionToken]);
+    await audit(req.user.orgId, req.user.id, 'password_change', { sessionsRevoked: revoke?.affectedRows ?? 0 });
     res.json({ ok: true });
   }));
 
+  /* ---------------- Two-factor enrollment ----------------
+   * Enabling 2FA is a verified two-step flow — you can't flip it on without
+   * proving you hold the second factor:
+   *   1. POST /organizer/2fa/enroll/start  → pick a method, get a secret/code
+   *   2. POST /organizer/2fa/enroll/verify → submit a code; only then is it on
+   * Disabling needs no code (the session already proves identity). */
+
+  app.post('/organizer/2fa/enroll/start', loadSession, wrap(async (req, res) => {
+    await sweep2faChallenges();
+    const method = req.body?.method === 'email' ? 'email' : 'totp';
+    // One pending enrollment at a time — restarting replaces any prior attempt.
+    await query("DELETE FROM organizer_2fa_challenges WHERE organizer_user_id = ? AND purpose = 'enroll'", [req.user.id]);
+    const challengeId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + TWO_FA_ENROLL_TTL_MIN * 60_000);
+
+    if (method === 'totp') {
+      const secret = generateBase32Secret();
+      await query(
+        'INSERT INTO organizer_2fa_challenges (id, organizer_user_id, purpose, method, secret, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [challengeId, req.user.id, 'enroll', 'totp', secret, expiresAt]
+      );
+      return res.json({
+        challengeId,
+        method: 'totp',
+        secret,
+        otpauthUri: otpauthUri({ secret, label: req.user.email || 'organizer', issuer: TWO_FA_ISSUER }),
+        expiresInSeconds: TWO_FA_ENROLL_TTL_MIN * 60,
+      });
+    }
+
+    const dest = String(req.body?.email || req.user.email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(dest)) return res.status(400).json({ message: 'Enter a valid email address.' });
+    const code = generateOtpCode();
+    const codeHash = await bcrypt.hash(code, 10);
+    await query(
+      'INSERT INTO organizer_2fa_challenges (id, organizer_user_id, purpose, method, email, code_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [challengeId, req.user.id, 'enroll', 'email', dest, codeHash, expiresAt]
+    );
+    const { delivered } = await deliverOtpEmail(dest, code, TWO_FA_ENROLL_TTL_MIN);
+    res.json({
+      challengeId,
+      method: 'email',
+      email: dest,
+      emailHint: maskEmail(dest),
+      delivered,
+      devCode: delivered ? undefined : code,
+      expiresInSeconds: TWO_FA_ENROLL_TTL_MIN * 60,
+    });
+  }));
+
+  app.post('/organizer/2fa/enroll/resend', loadSession, wrap(async (req, res) => {
+    const [ch] = await query(
+      "SELECT * FROM organizer_2fa_challenges WHERE id = ? AND organizer_user_id = ? AND purpose = 'enroll' AND method = 'email'",
+      [String(req.body?.challengeId || ''), req.user.id]
+    );
+    if (!ch) return res.status(400).json({ message: 'Start setup again — this request expired.' });
+    const code = generateOtpCode();
+    const codeHash = await bcrypt.hash(code, 10);
+    const expiresAt = new Date(Date.now() + TWO_FA_ENROLL_TTL_MIN * 60_000);
+    await query('UPDATE organizer_2fa_challenges SET code_hash = ?, attempts = 0, expires_at = ? WHERE id = ?', [codeHash, expiresAt, ch.id]);
+    const { delivered } = await deliverOtpEmail(ch.email, code, TWO_FA_ENROLL_TTL_MIN);
+    res.json({ ok: true, delivered, devCode: delivered ? undefined : code });
+  }));
+
+  app.post('/organizer/2fa/enroll/verify', loadSession, wrap(async (req, res) => {
+    const tok = String(req.body?.code ?? '').trim();
+    const [ch] = await query(
+      "SELECT * FROM organizer_2fa_challenges WHERE id = ? AND organizer_user_id = ? AND purpose = 'enroll'",
+      [String(req.body?.challengeId || ''), req.user.id]
+    );
+    if (!ch) return res.status(400).json({ message: 'Start setup again — this request expired.' });
+    if (new Date(ch.expires_at).getTime() < Date.now()) {
+      await query('DELETE FROM organizer_2fa_challenges WHERE id = ?', [ch.id]);
+      return res.status(400).json({ message: 'This code expired. Start setup again.' });
+    }
+    if (ch.attempts >= TWO_FA_MAX_ATTEMPTS) {
+      await query('DELETE FROM organizer_2fa_challenges WHERE id = ?', [ch.id]);
+      return res.status(429).json({ message: 'Too many attempts. Start setup again.' });
+    }
+    const ok =
+      ch.method === 'totp'
+        ? verifyTotp(ch.secret, tok)
+        : /^\d{6}$/.test(tok) && (await bcrypt.compare(tok, ch.code_hash || ''));
+    if (!ok) {
+      await query('UPDATE organizer_2fa_challenges SET attempts = attempts + 1 WHERE id = ?', [ch.id]);
+      return res.status(400).json({ message: 'That code is not right. Try again.' });
+    }
+    if (ch.method === 'totp') {
+      await query(
+        'UPDATE organizer_users SET two_factor_enabled = 1, two_factor_method = ?, two_factor_secret = ?, two_factor_email = NULL WHERE id = ?',
+        ['totp', ch.secret, req.user.id]
+      );
+    } else {
+      await query(
+        'UPDATE organizer_users SET two_factor_enabled = 1, two_factor_method = ?, two_factor_secret = NULL, two_factor_email = ? WHERE id = ?',
+        ['email', ch.email, req.user.id]
+      );
+    }
+    await query('DELETE FROM organizer_2fa_challenges WHERE id = ?', [ch.id]);
+    // Issue a fresh set of one-time recovery codes — shown to the user exactly once here.
+    const backupCodes = generateBackupCodes();
+    await query('UPDATE organizer_users SET two_factor_backup_codes = ? WHERE id = ?', [
+      JSON.stringify(await hashBackupCodes(backupCodes)), req.user.id,
+    ]);
+    await audit(req.user.orgId, req.user.id, '2fa_enabled', {
+      method: ch.method, email: ch.method === 'email' ? ch.email : undefined, backupCodesIssued: backupCodes.length,
+    });
+    res.json({
+      ok: true,
+      twoFactorEnabled: true,
+      twoFactorMethod: ch.method,
+      twoFactorEmail: ch.method === 'email' ? maskEmail(ch.email) : null,
+      backupCodes,
+      backupCodesRemaining: backupCodes.length,
+    });
+  }));
+
+  // Disable 2FA — the session already proves identity, so no code is required.
+  // Kept at the legacy path so any older client calling it still works.
   app.post('/organizer/settings/2fa', loadSession, wrap(async (req, res) => {
-    const enabled = Boolean(req.body?.enabled);
-    await query('UPDATE organizer_users SET two_factor_enabled = ? WHERE id = ?', [enabled ? 1 : 0, req.user.id]);
-    await audit(req.user.orgId, req.user.id, enabled ? '2fa_enabled' : '2fa_disabled', {});
-    res.json({ ok: true, twoFactorEnabled: enabled });
+    if (req.body?.enabled) return res.status(400).json({ message: 'Two-factor must be turned on through setup.' });
+    await query(
+      'UPDATE organizer_users SET two_factor_enabled = 0, two_factor_method = NULL, two_factor_secret = NULL, two_factor_email = NULL, two_factor_backup_codes = NULL WHERE id = ?',
+      [req.user.id]
+    );
+    await query("DELETE FROM organizer_2fa_challenges WHERE organizer_user_id = ?", [req.user.id]);
+    await audit(req.user.orgId, req.user.id, '2fa_disabled', {});
+    res.json({ ok: true, twoFactorEnabled: false });
+  }));
+
+  /** Regenerate recovery codes — invalidates the old set and returns a fresh one (shown once). */
+  app.post('/organizer/2fa/backup-codes/regenerate', loadSession, wrap(async (req, res) => {
+    const [user] = await query('SELECT two_factor_enabled FROM organizer_users WHERE id = ?', [req.user.id]);
+    if (Number(user?.two_factor_enabled) !== 1) {
+      return res.status(400).json({ message: 'Turn on two-factor authentication first.' });
+    }
+    const codes = generateBackupCodes();
+    await query('UPDATE organizer_users SET two_factor_backup_codes = ? WHERE id = ?', [
+      JSON.stringify(await hashBackupCodes(codes)), req.user.id,
+    ]);
+    await audit(req.user.orgId, req.user.id, 'backup_codes_regenerate', { count: codes.length });
+    res.json({ ok: true, codes, backupCodesRemaining: codes.length });
   }));
 
   /* ---------------- Account (personal) ----------------
@@ -2397,7 +3463,7 @@ export function registerOrganizerRoutes(app) {
 
   app.get('/organizer/account', loadSession, wrap(async (req, res) => {
     const [org] = await query('SELECT name, logo_url, public_organizer_id, created_at FROM organizer_orgs WHERE id = ?', [req.user.orgId]);
-    const [user] = await query('SELECT email, display_name, role, two_factor_enabled, password_changed_at FROM organizer_users WHERE id = ?', [req.user.id]);
+    const [user] = await query('SELECT email, display_name, role, two_factor_enabled, two_factor_method, two_factor_email, two_factor_backup_codes, password_changed_at FROM organizer_users WHERE id = ?', [req.user.id]);
     res.json({
       displayName: user?.display_name || req.user.displayName || '',
       email: user?.email || req.user.email,
@@ -2407,10 +3473,7 @@ export function registerOrganizerRoutes(app) {
       logoUrl: org?.logo_url ? absolutizeImage(org.logo_url) : null,
       publicProfileUrl: publicProfileUrl(org?.public_organizer_id),
       memberSince: org?.created_at ? new Date(org.created_at).toISOString() : null,
-      security: {
-        twoFactorEnabled: Number(user?.two_factor_enabled) === 1,
-        passwordChangedAt: user?.password_changed_at ? new Date(user.password_changed_at).toISOString() : null,
-      },
+      security: twoFactorState(user),
     });
   }));
 
@@ -2463,7 +3526,18 @@ export function registerOrganizerRoutes(app) {
       if (taken) return res.status(409).json({ message: 'That email is already in use' });
     }
     await query('UPDATE organizer_users SET email = ? WHERE id = ?', [email, req.user.id]);
-    await audit(req.user.orgId, req.user.id, 'email_change', { from: user.email, to: email });
+    // Keep the email-2FA destination in sync, but only when it mirrored the old account email —
+    // a deliberately different 2FA address (set during enrollment) is left untouched so codes
+    // never silently start going to the wrong inbox.
+    let twoFactorRebound = false;
+    if (user.email && email !== user.email) {
+      const r = await query(
+        "UPDATE organizer_users SET two_factor_email = ? WHERE id = ? AND two_factor_method = 'email' AND two_factor_email = ?",
+        [email, req.user.id, user.email]
+      );
+      twoFactorRebound = (r?.affectedRows ?? 0) > 0;
+    }
+    await audit(req.user.orgId, req.user.id, 'email_change', { from: user.email, to: email, twoFactorRebound });
     res.json({ ok: true, email });
   }));
 
@@ -2499,17 +3573,29 @@ export function registerOrganizerRoutes(app) {
 
   app.get('/organizer/account/export', loadSession, wrap(async (req, res) => {
     const exportedAt = new Date().toISOString();
+    // Exporting the full org/personal dataset is a sensitive action — record who pulled it.
+    await audit(req.user.orgId, req.user.id, 'account_export', { scope: req.user.isRoot ? 'organization' : 'user' });
     if (req.user.isRoot) {
       const [org] = await query(
-        'SELECT id, name, phone, website, description, city, address, socials_json, logo_url, public_organizer_id, created_at FROM organizer_orgs WHERE id = ?',
+        'SELECT id, name, phone, website, description, city, address, socials_json, notify_json, logo_url, public_organizer_id, created_at FROM organizer_orgs WHERE id = ?',
         [req.user.orgId]
       );
       const team = await query(
         'SELECT id, email, display_name, role, is_root, last_login_at, created_at FROM organizer_users WHERE org_id = ?',
         [req.user.orgId]
       );
+      const venues = await query(
+        'SELECT id, name, address, city, lat, lng FROM organizer_venues WHERE org_id = ? ORDER BY name ASC',
+        [req.user.orgId]
+      );
       const eventRows = await query('SELECT * FROM organizer_events WHERE org_id = ?', [req.user.orgId]);
       const orders = await getOrgOrders(req.user.orgId, null);
+      const installmentRows = await query(
+        `SELECT ip.*, oe.title AS event_title FROM organizer_installment_plans ip
+         LEFT JOIN organizer_events oe ON oe.id = ip.event_id
+         WHERE ip.org_id = ? ORDER BY ip.created_at DESC LIMIT 500`,
+        [req.user.orgId]
+      );
       const auditRows = await query(
         'SELECT id, user_id, action, detail, created_at FROM organizer_audit WHERE org_id = ? ORDER BY id DESC LIMIT 500',
         [req.user.orgId]
@@ -2531,9 +3617,12 @@ export function registerOrganizerRoutes(app) {
               memberSince: org.created_at ? new Date(org.created_at).toISOString() : null,
             }
           : null,
+        notifications: parseNotify(org?.notify_json),
         team,
+        venues,
         events: eventRows.map((r) => mapEventRow(r)),
         orders: orders.map(({ createdAt, ...o }) => o),
+        installmentPlans: installmentRows.map((r) => mapInstallmentPlan(r)),
         audit: auditRows,
       });
     } else {
@@ -2541,36 +3630,37 @@ export function registerOrganizerRoutes(app) {
         'SELECT id, email, display_name, role, last_login_at, created_at FROM organizer_users WHERE id = ?',
         [req.user.id]
       );
+      const [org] = await query('SELECT notify_json FROM organizer_orgs WHERE id = ?', [req.user.orgId]);
+      const venues = await query(
+        'SELECT id, name, address, city, lat, lng FROM organizer_venues WHERE org_id = ? ORDER BY name ASC',
+        [req.user.orgId]
+      );
       const auditRows = await query(
         'SELECT id, action, detail, created_at FROM organizer_audit WHERE org_id = ? AND user_id = ? ORDER BY id DESC LIMIT 500',
         [req.user.orgId, req.user.id]
       );
-      res.json({ exportedAt, profile: user || null, audit: auditRows });
+      res.json({ exportedAt, profile: user || null, notifications: parseNotify(org?.notify_json), venues, audit: auditRows });
     }
   }));
 
   app.delete('/organizer/account', loadSession, wrap(async (req, res) => {
+    // Permanent deletion is root-only. No team member can delete the account, and no
+    // permission level grants it — only the owner (is_root) passes this gate.
+    if (!req.user.isRoot) {
+      return res.status(403).json({ code: 'ROOT_ONLY', message: 'Only the organization owner can permanently delete the account.' });
+    }
     const confirm = String(req.body?.confirmName || '').trim();
-    if (req.user.isRoot) {
-      const [org] = await query('SELECT id, name, public_organizer_id FROM organizer_orgs WHERE id = ?', [req.user.orgId]);
-      if (!org) return res.status(404).json({ message: 'Organization not found' });
-      if (confirm.toLowerCase() !== String(org.name).trim().toLowerCase()) {
-        return res.status(400).json({ message: 'Type the organization name exactly to confirm.' });
-      }
-      // Audit before the rows disappear (organizer_audit has no FK, so the trail survives).
-      await audit(req.user.orgId, req.user.id, 'account_delete', { scope: 'organization', org: org.name });
-      await query('DELETE e FROM events e JOIN organizer_events oe ON oe.id = e.id WHERE oe.org_id = ?', [req.user.orgId]);
-      if (org.public_organizer_id) await query('DELETE FROM organizers WHERE id = ?', [org.public_organizer_id]);
-      await query('DELETE FROM organizer_users WHERE org_id = ?', [req.user.orgId]); // cascades sessions + permissions
-      await query('DELETE FROM organizer_orgs WHERE id = ?', [req.user.orgId]); // cascades panel-owned tables
-      return res.json({ ok: true, scope: 'organization' });
+    const [org] = await query('SELECT id, name, public_organizer_id FROM organizer_orgs WHERE id = ?', [req.user.orgId]);
+    if (!org) return res.status(404).json({ message: 'Organization not found' });
+    if (confirm.toLowerCase() !== String(org.name).trim().toLowerCase()) {
+      return res.status(400).json({ message: 'Type the organization name exactly to confirm.' });
     }
-    const [user] = await query('SELECT id, email FROM organizer_users WHERE id = ?', [req.user.id]);
-    if (confirm.toLowerCase() !== String(user.email).trim().toLowerCase()) {
-      return res.status(400).json({ message: 'Type your email exactly to confirm.' });
-    }
-    await audit(req.user.orgId, req.user.id, 'account_delete', { scope: 'user', email: user.email });
-    await query('DELETE FROM organizer_users WHERE id = ?', [req.user.id]); // cascades sessions + permissions
-    res.json({ ok: true, scope: 'user' });
+    // Audit before the rows disappear (organizer_audit has no FK, so the trail survives).
+    await audit(req.user.orgId, req.user.id, 'account_delete', { scope: 'organization', org: org.name });
+    await query('DELETE e FROM events e JOIN organizer_events oe ON oe.id = e.id WHERE oe.org_id = ?', [req.user.orgId]);
+    if (org.public_organizer_id) await query('DELETE FROM organizers WHERE id = ?', [org.public_organizer_id]);
+    await query('DELETE FROM organizer_users WHERE org_id = ?', [req.user.orgId]); // cascades sessions + permissions
+    await query('DELETE FROM organizer_orgs WHERE id = ?', [req.user.orgId]); // cascades panel-owned tables
+    return res.json({ ok: true, scope: 'organization' });
   }));
 }

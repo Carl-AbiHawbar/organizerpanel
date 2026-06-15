@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { shouldUseDemoBackend, isOrganizerDemoSessionActive } from '@/config/organizerDemo';
 import { getOrganizerToken, ORGANIZER_SESSION_STARTED_EVENT } from '@/services/api';
@@ -20,6 +20,9 @@ export function OrganizerProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<OrganizerMeResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Discard out-of-order /me responses: mount + ORGANIZER_SESSION_STARTED can overlap, and
+  // without this the slower (stale) response could win and clobber the newer session.
+  const seq = useRef(0);
 
   const refresh = useCallback(async () => {
     const token = getOrganizerToken();
@@ -28,18 +31,21 @@ export function OrganizerProvider({ children }: { children: ReactNode }) {
       setLoading(false);
       return;
     }
+    const id = ++seq.current;
     setLoading(true);
     setError(null);
     try {
       const data = await fetchOrganizerMe();
+      if (id !== seq.current) return;
       setMe(data);
       if (data.user?.displayName) localStorage.setItem('organizerName', data.user.displayName);
       if (data.user?.email) localStorage.setItem('organizerEmail', data.user.email);
     } catch (e) {
+      if (id !== seq.current) return;
       setMe(null);
       setError(e instanceof Error ? e.message : 'Failed to load account');
     } finally {
-      setLoading(false);
+      if (id === seq.current) setLoading(false);
     }
   }, []);
 
@@ -75,6 +81,7 @@ export function useOrganizer() {
 
 export function moduleForVendorPath(pathname: string): string | null {
   if (pathname.startsWith('/vendor/dashboard') || pathname === '/vendor' || pathname === '/vendor/') return 'dashboard';
+  if (pathname.startsWith('/vendor/seat-maps')) return 'events';
   if (pathname.startsWith('/vendor/events')) return 'events';
   if (pathname.startsWith('/vendor/orders')) return 'orders';
   if (pathname.startsWith('/vendor/refunds')) return 'orders';

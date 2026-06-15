@@ -9,7 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { corsMiddleware, helmetMiddleware } from './security-middleware.js';
 import { ensureOrganizerSchema } from './organizerSchema.js';
-import { registerOrganizerRoutes } from './organizerRoutes.js';
+import { registerOrganizerRoutes, sweepInstallmentDefaults } from './organizerRoutes.js';
 import { query } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,10 +57,21 @@ async function purgeExpiredSessions() {
   }
 }
 
+/** Reads also sweep lazily; this hourly pass catches orgs nobody is looking at. */
+async function sweepInstallments() {
+  try {
+    await sweepInstallmentDefaults();
+  } catch (e) {
+    console.error('installment sweep failed', e);
+  }
+}
+
 async function startServer() {
   await ensureOrganizerSchema();
   await purgeExpiredSessions();
+  await sweepInstallments();
   setInterval(purgeExpiredSessions, 60 * 60 * 1000).unref();
+  setInterval(sweepInstallments, 60 * 60 * 1000).unref();
   app.listen(PORT, () => {
     console.log(`Org Panel API running at http://localhost:${PORT}`);
   });

@@ -6,10 +6,8 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Plus, Shield, Edit, Trash2, MoreHorizontal, Users as UsersIcon } from "lucide-react";
+import { Plus, Shield, Edit, Trash2, Users as UsersIcon, Check, X } from "lucide-react";
+import { RowActionsButton, LongPressMenu, groupActions } from "@/components/vendor/RowActions";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganizer } from "@/contexts/OrganizerContext";
 import { useOrganizerData } from "@/hooks/useOrganizerData";
@@ -33,6 +31,8 @@ import {
   type PermissionLevel,
   type TeamMember,
 } from "@/services/organizerApi";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Canonical lower-case module keys (what the backend + access gate use) with display labels.
 const MODULES: [string, string][] = [
@@ -116,7 +116,7 @@ function PermissionEditor({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-secondary/50 border border-[#E8E8C4]/[0.06]">
+      <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
         <span className="text-xs font-medium text-[#C9C9A4]">Set all modules</span>
         <div className="flex gap-1.5">
           {(["none", "view", "edit"] as PermissionLevel[]).map((lvl) => (
@@ -125,8 +125,9 @@ function PermissionEditor({
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 px-2.5 text-xs capitalize border-[#E8E8C4]/25"
-              onClick={() => onChange(fillPerms(lvl))}
+              className="h-11 sm:h-8 px-2.5 text-xs capitalize border-[#E8E8C4]/25"
+              // Spread over the current value so keys outside MODULES (if any) are preserved.
+              onClick={() => onChange({ ...value, ...fillPerms(lvl) })}
             >
               {lvl === "none" ? "None" : lvl === "view" ? "View" : "Edit"}
             </Button>
@@ -136,13 +137,13 @@ function PermissionEditor({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
         {MODULES.map(([key, label]) => (
-          <div key={key} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-secondary/50">
+          <div key={key} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-black/20 border border-[#F6F6D6]/10">
             <span className="text-xs font-medium">{label}</span>
             <Select
               value={value[key] || "none"}
               onValueChange={(v) => onChange({ ...value, [key]: v as PermissionLevel })}
             >
-              <SelectTrigger className="h-8 w-24 text-xs">
+              <SelectTrigger className="h-11 sm:h-8 w-24 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -189,6 +190,48 @@ export default function VendorUsers() {
   const [removeTarget, setRemoveTarget] = useState<TeamMember | null>(null);
   const [removing, setRemoving] = useState(false);
 
+  // Inline (per-card) permission edits — change levels straight on the boxes,
+  // then hit the check button on the user to save, no modal needed.
+  const [drafts, setDrafts] = useState<Record<string, Record<string, PermissionLevel>>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  const savedPermsOf = (user: TeamMember) => ({ ...fillPerms("none"), ...user.permissions });
+
+  const setDraftLevel = (user: TeamMember, key: string, level: PermissionLevel) => {
+    setDrafts((prev) => {
+      const base = prev[user.id] ?? savedPermsOf(user);
+      return { ...prev, [user.id]: { ...base, [key]: level } };
+    });
+  };
+
+  const hasInlineChanges = (user: TeamMember) => {
+    const draft = drafts[user.id];
+    return Boolean(draft) && !permsMatch(draft, savedPermsOf(user));
+  };
+
+  const discardInline = (user: TeamMember) =>
+    setDrafts((prev) => {
+      const next = { ...prev };
+      delete next[user.id];
+      return next;
+    });
+
+  const handleInlineSave = async (user: TeamMember) => {
+    const draft = drafts[user.id];
+    if (!draft) return;
+    setSavingId(user.id);
+    try {
+      await patchOrganizerTeamMember(user.id, draft);
+      discardInline(user);
+      toast({ title: "Permissions updated", description: user.displayName || user.email });
+      void refresh();
+    } catch (e) {
+      toast({ title: "Could not update permissions", description: e instanceof Error ? e.message : undefined, variant: "destructive" });
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return users;
@@ -198,8 +241,13 @@ export default function VendorUsers() {
   }, [users, search]);
 
   const handleAdd = async () => {
-    if (!addForm.email || !addForm.password) {
+    const email = addForm.email.trim();
+    if (!email || !addForm.password) {
       toast({ title: "Email and password are required", variant: "destructive" });
+      return;
+    }
+    if (!EMAIL_RE.test(email)) {
+      toast({ title: "Enter a valid email address", variant: "destructive" });
       return;
     }
     if (addForm.password.length < 6) {
@@ -209,9 +257,9 @@ export default function VendorUsers() {
     setAddBusy(true);
     try {
       await createOrganizerTeamMember({
-        email: addForm.email,
+        email,
         password: addForm.password,
-        displayName: addForm.displayName || undefined,
+        displayName: addForm.displayName.trim() || undefined,
         permissions: addPerms,
       });
       setAddOpen(false);
@@ -256,18 +304,50 @@ export default function VendorUsers() {
     }
   };
 
-  const permItems = (user: TeamMember) =>
-    MODULES.map(([key, label]) => {
-      const lvl: PermissionLevel = user.isRoot ? "edit" : user.permissions[key] || "none";
+  const permItems = (user: TeamMember) => {
+    // Only the owner can edit, and the owner's own row stays fixed at full access.
+    const editable = isRoot && !user.isRoot;
+    const draft = drafts[user.id];
+    const busy = savingId === user.id;
+    return MODULES.map(([key, label]) => {
+      const saved: PermissionLevel = user.permissions[key] || "none";
+      const lvl: PermissionLevel = user.isRoot ? "edit" : draft?.[key] ?? saved;
+      const changed = editable && lvl !== saved;
       return (
-        <div key={key} className="flex items-center justify-between gap-1 p-2 rounded-lg bg-secondary/50 min-w-0">
+        <div
+          key={key}
+          className={cn(
+            "flex items-center justify-between gap-1 p-2 rounded-lg bg-black/20 border min-w-0 transition-colors",
+            changed ? "border-primary/50 bg-primary/5" : "border-[#F6F6D6]/10"
+          )}
+        >
           <span className="text-xs font-medium truncate">{label}</span>
-          <Badge variant="secondary" className={`text-[10px] shrink-0 ${accessColors[lvl]}`}>
-            {lvl}
-          </Badge>
+          {editable ? (
+            <Select value={lvl} disabled={busy} onValueChange={(v) => setDraftLevel(user, key, v as PermissionLevel)}>
+              <SelectTrigger
+                aria-label={`${label} access for ${user.displayName || user.email}`}
+                className={cn(
+                  "h-auto w-auto shrink-0 gap-1 rounded-full border-transparent px-2 py-0.5 text-[10px] font-semibold capitalize focus:ring-1 focus:ring-ring/50 [&>svg]:h-3 [&>svg]:w-3 [&>svg]:opacity-60",
+                  accessColors[lvl]
+                )}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">None</SelectItem>
+                <SelectItem value="view">View</SelectItem>
+                <SelectItem value="edit">Edit</SelectItem>
+              </SelectContent>
+            </Select>
+          ) : (
+            <Badge variant="secondary" className={`text-[10px] shrink-0 ${accessColors[lvl]}`}>
+              {lvl}
+            </Badge>
+          )}
         </div>
       );
     });
+  };
 
   const accessSummary = (user: TeamMember) => {
     if (user.isRoot) return "Full access";
@@ -278,6 +358,29 @@ export default function VendorUsers() {
       .filter(Boolean)
       .join(" · ");
   };
+
+  const userActions = (user: TeamMember) => groupActions([
+    [
+      {
+        key: "edit",
+        label: "Edit permissions",
+        icon: Edit,
+        onSelect: () => {
+          setEditUser(user);
+          setEditPerms({ ...fillPerms("none"), ...user.permissions });
+        },
+      },
+    ],
+    [
+      {
+        key: "remove",
+        label: "Remove from team",
+        icon: Trash2,
+        destructive: true,
+        onSelect: () => setRemoveTarget(user),
+      },
+    ],
+  ]);
 
   return (
     <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
@@ -372,7 +475,12 @@ export default function VendorUsers() {
       ) : (
         <div className={cn("space-y-4 transition-opacity", refreshing && "opacity-60")}>
           {filtered.map((user) => (
-            <div key={user.id} className="glass-card rounded-xl p-5 space-y-4">
+            <LongPressMenu
+              key={user.id}
+              items={userActions(user)}
+              enabled={isRoot && !user.isRoot && !hasInlineChanges(user)}
+            >
+            <div className="glass-card rounded-xl p-5 space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary font-semibold shrink-0">
@@ -402,27 +510,36 @@ export default function VendorUsers() {
                   </div>
                 </div>
                 {isRoot && !user.isRoot && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-11 w-11 sm:h-9 sm:w-9 shrink-0" aria-label={`Actions for ${user.displayName}`}>
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
-                      <DropdownMenuItem
-                        onClick={() => {
-                          setEditUser(user);
-                          setEditPerms({ ...fillPerms("none"), ...user.permissions });
-                        }}
-                      >
-                        <Edit className="h-4 w-4 mr-2" /> Edit permissions
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setRemoveTarget(user)}>
-                        <Trash2 className="h-4 w-4 mr-2" /> Remove from team
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {hasInlineChanges(user) && (
+                      <>
+                        <Button
+                          size="icon"
+                          className="h-11 w-11 sm:h-9 sm:w-9 bg-success text-success-foreground hover:bg-success/90"
+                          disabled={savingId === user.id}
+                          onClick={() => void handleInlineSave(user)}
+                          aria-label={`Save permission changes for ${user.displayName}`}
+                        >
+                          <Check className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-11 w-11 sm:h-9 sm:w-9"
+                          disabled={savingId === user.id}
+                          onClick={() => discardInline(user)}
+                          aria-label={`Discard permission changes for ${user.displayName}`}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </>
+                    )}
+                    <RowActionsButton
+                      items={userActions(user)}
+                      busy={savingId === user.id}
+                      label={`Actions for ${user.displayName}`}
+                    />
+                  </div>
                 )}
               </div>
 
@@ -432,15 +549,22 @@ export default function VendorUsers() {
                 <CollapsibleSection
                   title="Access details"
                   badge={
-                    <Badge variant="secondary" className="text-[10px] bg-[#F6F6D6]/10 text-[#9C9C78]">
-                      {accessSummary(user)}
-                    </Badge>
+                    hasInlineChanges(user) ? (
+                      <Badge variant="secondary" className="text-[10px] border border-primary/40 bg-primary/10 text-primary">
+                        Unsaved changes
+                      </Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-[10px] bg-[#F6F6D6]/10 text-[#9C9C78]">
+                        {accessSummary(user)}
+                      </Badge>
+                    )
                   }
                 >
                   <div className="grid grid-cols-2 gap-2">{permItems(user)}</div>
                 </CollapsibleSection>
               </div>
             </div>
+            </LongPressMenu>
           ))}
         </div>
       )}
@@ -471,7 +595,7 @@ export default function VendorUsers() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label htmlFor="add-email">Email *</Label>
-              <Input id="add-email" type="email" value={addForm.email} onChange={(e) => setAddForm({ ...addForm, email: e.target.value })} />
+              <Input id="add-email" type="email" inputMode="email" value={addForm.email} onChange={(e) => setAddForm({ ...addForm, email: e.target.value })} />
             </div>
             <div>
               <Label htmlFor="add-name">Display name</Label>

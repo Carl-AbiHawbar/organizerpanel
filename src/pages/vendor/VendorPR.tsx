@@ -20,6 +20,9 @@ import {
   Ticket, ChevronRight, ChevronLeft, PackageOpen, BadgeDollarSign, Armchair, UserPlus,
   Users, Loader2, Wallet, TrendingUp,
 } from "lucide-react";
+import {
+  LongPressMenu, RowActionsButton, groupActions, type RowAction,
+} from "@/components/vendor/RowActions";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganizer } from "@/contexts/OrganizerContext";
 import { TagInput, TagChips } from "@/components/vendor/TagInput";
@@ -30,7 +33,7 @@ import {
 } from "@/components/vendor/VendorKit";
 import { useOrganizerData, useSoftData } from "@/hooks/useOrganizerData";
 import { fmtMoney, fmtNumber, fmtDate, fmtTimeAgo } from "@/lib/format";
-import { downloadCsv } from "@/lib/csv";
+import { downloadXlsx } from "@/lib/xlsx";
 import { cn } from "@/lib/utils";
 import {
   fetchPrAccounts,
@@ -617,7 +620,7 @@ export default function VendorPR() {
         a.commission, a.commissionOwed, a.soldValue, a.status, fmtDate(a.createdAt), a.linkCode || "", a.seats.join(" "),
       ]),
     ];
-    downloadCsv(`pr-allocations-${new Date().toISOString().slice(0, 10)}`, rows);
+    downloadXlsx(`pr-allocations-${new Date().toISOString().slice(0, 10)}`, rows, "PR allocations");
     toast({ title: `Exported ${allocFiltered.length} allocation${allocFiltered.length === 1 ? "" : "s"}` });
   };
 
@@ -642,11 +645,10 @@ export default function VendorPR() {
   };
 
   const toggleWizEvent = (id: string) => {
-    setWizEventIds((prev) => {
-      if (prev.includes(id)) return prev.filter((e) => e !== id);
-      ensureEventTypes(id);
-      return [...prev, id];
-    });
+    setWizEventIds((prev) => (prev.includes(id) ? prev.filter((e) => e !== id) : [...prev, id]));
+    // Kept outside the updater: updaters must stay pure (StrictMode runs them twice,
+    // which double-fetched). ensureEventTypes is cache-guarded, so deselects are no-ops.
+    ensureEventTypes(id);
   };
 
   const setDraftLine = (eventId: string, typeId: string, patch: Partial<DraftLine>) => {
@@ -663,10 +665,13 @@ export default function VendorPR() {
       const lines = wizDraft[eventId] || {};
       const types = eventTypes[eventId]?.types || [];
       for (const [typeId, line] of Object.entries(lines)) {
+        const t = types.find((x) => String(x.id) === typeId);
+        // Never allocate beyond what's actually available for the ticket type.
+        const available = t ? Math.max(0, t.capacity - t.sold - t.holds) : 0;
         // Dedupe case-insensitively, mirroring the backend's sanitizeSeats,
         // so the review numbers match what actually gets allocated.
         const seen = new Set<string>();
-        const seats = line.seats
+        let seats = line.seats
           .split(/[\n,]/)
           .map((s) => s.trim())
           .filter((s) => {
@@ -674,9 +679,11 @@ export default function VendorPR() {
             seen.add(s.toLowerCase());
             return true;
           });
-        const qty = seats.length || line.qty;
+        // The qty input is clamped to `available`, but a pasted seat list isn't — cap it
+        // here so seat allocations can't exceed inventory either.
+        if (seats.length > available) seats = seats.slice(0, available);
+        const qty = Math.min(seats.length || line.qty, available);
         if (qty > 0) {
-          const t = types.find((x) => String(x.id) === typeId);
           items.push({
             eventId,
             ticketTypeId: typeId,
@@ -705,7 +712,7 @@ export default function VendorPR() {
       const res = await createPrAllocations({
         prAccountId: wizAccountId !== "new" ? wizAccountId : undefined,
         newAccountName: wizAccountId === "new" ? wizNewName.trim() : undefined,
-        commission: Number(wizCommission) || 0,
+        commission: Math.max(0, Math.min(100, Number(wizCommission) || 0)),
         expiry: wizExpiry || undefined,
         createLinks: wizCreateLinks,
         items: draftItems.map((i) => ({
@@ -732,48 +739,68 @@ export default function VendorPR() {
 
   /* ── Shared row bits ───────────────────────────────────────────────── */
 
-  const allocMenu = (a: PrAllocation, mobile = false) =>
+  const allocActions = (a: PrAllocation): RowAction[] =>
+    groupActions([
+      [
+        { key: "sold", label: "Record sales…", icon: BadgeDollarSign, onSelect: () => openSoldDialog(a) },
+        a.linkCode && {
+          key: "copy",
+          label: `Copy code ${a.linkCode}`,
+          icon: Copy,
+          onSelect: () => copyText(a.linkCode!, "Code"),
+        },
+        a.status === "active"
+          ? { key: "close", label: "Close — release unsold", icon: Power, onSelect: () => setCloseAllocTarget(a) }
+          : { key: "reopen", label: "Reopen — hold again", icon: Power, onSelect: () => void handleReopenAlloc(a) },
+      ],
+      // Server only allows deleting before any sales are recorded (409 otherwise) —
+      // once sold > 0 the close action above is the supported path.
+      a.sold === 0
+        ? [{ key: "delete", label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleteAllocTarget(a) }]
+        : [],
+    ]);
+
+  const allocMenu = (a: PrAllocation) =>
     canEdit && (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className={mobile ? "h-11 w-11" : "h-8 w-8"}
-            disabled={allocBusyId === a.id}
-            aria-label={`Actions for allocation ${a.id}`}
-          >
-            {allocBusyId === a.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onClick={() => openSoldDialog(a)}>
-            <BadgeDollarSign className="h-4 w-4 mr-2" /> Record sales…
-          </DropdownMenuItem>
-          {a.linkCode && (
-            <DropdownMenuItem onClick={() => copyText(a.linkCode!, "Code")}>
-              <Copy className="h-4 w-4 mr-2" /> Copy code {a.linkCode}
-            </DropdownMenuItem>
-          )}
-          {a.status === "active" ? (
-            <DropdownMenuItem onClick={() => setCloseAllocTarget(a)}>
-              <Power className="h-4 w-4 mr-2" /> Close — release unsold
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuItem onClick={() => void handleReopenAlloc(a)}>
-              <Power className="h-4 w-4 mr-2" /> Reopen — hold again
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="text-destructive focus:text-destructive"
-            onClick={() => setDeleteAllocTarget(a)}
-          >
-            <Trash2 className="h-4 w-4 mr-2" /> Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <RowActionsButton
+        items={allocActions(a)}
+        busy={allocBusyId === a.id}
+        label={`Actions for allocation ${a.id}`}
+      />
     );
+
+  const accountActions = (p: PrAccount): RowAction[] =>
+    groupActions([
+      [
+        {
+          key: "toggle",
+          label: p.status === "active" ? "Deactivate" : "Activate",
+          icon: Power,
+          onSelect: () => void handleToggleStatus(p),
+        },
+      ],
+      [{ key: "delete", label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleteTarget(p) }],
+    ]);
+
+  const linkActions = (l: PrLink): RowAction[] =>
+    groupActions([
+      [
+        l.url && { key: "copyUrl", label: "Copy URL", icon: Copy, onSelect: () => copyText(l.url!) },
+        { key: "copyCode", label: "Copy code", icon: Copy, onSelect: () => copyText(l.code, "Code") },
+        { key: "whatsapp", label: "Share on WhatsApp", icon: MessageCircle, onSelect: () => whatsappShare(l) },
+      ],
+      canEdit
+        ? [
+            {
+              key: "toggle",
+              label: l.active ? "Deactivate" : "Activate",
+              icon: Power,
+              onSelect: () => void handleToggleLink(l),
+            },
+            { key: "delete", label: "Delete", icon: Trash2, destructive: true, onSelect: () => setDeleteLinkTarget(l) },
+          ]
+        : [],
+    ]);
 
   /* ════════════════════════════ Render ═══════════════════════════════ */
 
@@ -808,7 +835,10 @@ export default function VendorPR() {
         }
       />
 
-      {/* KPI strip — real numbers from allocations */}
+      {/* KPI strip — real numbers from allocations. Hidden when allocations never
+          loaded (e.g. demo mode, where PR endpoints throw) so we don't show zeros
+          above the tab's ErrorState. */}
+      {!allocationsState.error && (
       <StatStrip>
         <StatCard
           label="Tickets allocated"
@@ -833,27 +863,28 @@ export default function VendorPR() {
         <StatCard
           label="Commission owed"
           value={fmtMoney(totals.owed)}
-          hint="Across all open allocations"
+          hint="Across all allocations"
           icon={Wallet}
           loading={allocationsState.loading}
         />
       </StatStrip>
+      )}
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
         <TabsList className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex h-11 sm:h-10 bg-[#F6F6D6]/5 border border-[#F6F6D6]/8">
-          <TabsTrigger value="allocations" className="data-[state=active]:bg-[#F6F6D6]/10 data-[state=active]:text-[#F6F6D6] text-zinc-500">
+          <TabsTrigger value="allocations" className="whitespace-nowrap data-[state=active]:bg-[#F6F6D6]/10 data-[state=active]:text-[#F6F6D6] text-zinc-500">
             Allocations
             {!allocationsState.loading && (
               <span className="ml-1.5 text-[10px] tabular-nums opacity-70">{allocations.length}</span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="people" className="data-[state=active]:bg-[#F6F6D6]/10 data-[state=active]:text-[#F6F6D6] text-zinc-500">
+          <TabsTrigger value="people" className="whitespace-nowrap data-[state=active]:bg-[#F6F6D6]/10 data-[state=active]:text-[#F6F6D6] text-zinc-500">
             PR people
             {!accountsState.loading && (
               <span className="ml-1.5 text-[10px] tabular-nums opacity-70">{accounts.length}</span>
             )}
           </TabsTrigger>
-          <TabsTrigger value="links" className="data-[state=active]:bg-[#F6F6D6]/10 data-[state=active]:text-[#F6F6D6] text-zinc-500">
+          <TabsTrigger value="links" className="whitespace-nowrap data-[state=active]:bg-[#F6F6D6]/10 data-[state=active]:text-[#F6F6D6] text-zinc-500">
             Links
             {!linksState.loading && (
               <span className="ml-1.5 text-[10px] tabular-nums opacity-70">{links.length}</span>
@@ -893,8 +924,9 @@ export default function VendorPR() {
                       className="h-11 sm:h-10 flex-1 sm:flex-none"
                       onClick={exportAllocations}
                       disabled={allocFiltered.length === 0}
+                      aria-label={`Export ${allocFiltered.length} allocations`}
                     >
-                      <Download className="h-4 w-4 mr-1.5" /> Export ({allocFiltered.length})
+                      <Download className="h-4 w-4 sm:mr-1.5" /> <span className="hidden sm:inline">Export ({allocFiltered.length})</span>
                     </Button>
                   </div>
                 </div>
@@ -1054,40 +1086,42 @@ export default function VendorPR() {
                         {/* Mobile cards */}
                         <div className="md:hidden divide-y divide-border/60 -mx-1">
                           {g.rows.map((a) => (
-                            <div key={a.id} className="py-3 px-1 space-y-2">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                  <p className="font-medium text-sm">{a.accountName}</p>
-                                  <p className="text-sm">
-                                    {a.ticketTypeName}{" "}
-                                    <span className="text-xs text-muted-foreground">
-                                      @{fmtMoney(a.unitPrice)} · {a.commission}% comm.
-                                    </span>
-                                  </p>
+                            <LongPressMenu key={a.id} items={allocActions(a)} enabled={canEdit}>
+                              <div className="py-3 px-1 space-y-2">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="font-medium text-sm">{a.accountName}</p>
+                                    <p className="text-sm">
+                                      {a.ticketTypeName}{" "}
+                                      <span className="text-xs text-muted-foreground">
+                                        @{fmtMoney(a.unitPrice)} · {a.commission}% comm.
+                                      </span>
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <StatusBadge status={a.status} />
+                                    {allocMenu(a)}
+                                  </div>
                                 </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <StatusBadge status={a.status} />
-                                  {allocMenu(a, true)}
-                                </div>
-                              </div>
-                              {a.seats.length > 0 && (
-                                <p className="text-[11px] text-muted-foreground">Seats: {a.seats.join(", ")}</p>
-                              )}
-                              <div className="flex items-center gap-2">
-                                <Bar value={a.sold} max={a.qty} className="flex-1" />
-                                <span className="text-xs tabular-nums text-muted-foreground">{a.sold}/{a.qty} sold</span>
-                              </div>
-                              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                <span>
-                                  Owed: <span className="text-foreground font-medium">{fmtMoney(a.commissionOwed)}</span>
-                                </span>
-                                {canEdit && a.status === "active" && (
-                                  <Button size="sm" variant="outline" className="h-11" onClick={() => openSoldDialog(a)}>
-                                    <BadgeDollarSign className="h-3.5 w-3.5 mr-1" /> Record sales
-                                  </Button>
+                                {a.seats.length > 0 && (
+                                  <p className="text-[11px] text-muted-foreground">Seats: {a.seats.join(", ")}</p>
                                 )}
+                                <div className="flex items-center gap-2">
+                                  <Bar value={a.sold} max={a.qty} className="flex-1" />
+                                  <span className="text-xs tabular-nums text-muted-foreground">{a.sold}/{a.qty} sold</span>
+                                </div>
+                                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                  <span>
+                                    Owed: <span className="text-foreground font-medium">{fmtMoney(a.commissionOwed)}</span>
+                                  </span>
+                                  {canEdit && a.status === "active" && (
+                                    <Button size="sm" variant="outline" className="h-11" onClick={() => openSoldDialog(a)}>
+                                      <BadgeDollarSign className="h-3.5 w-3.5 mr-1" /> Record sales
+                                    </Button>
+                                  )}
+                                </div>
                               </div>
-                            </div>
+                            </LongPressMenu>
                           ))}
                         </div>
                       </CollapsibleSection>
@@ -1209,31 +1243,11 @@ export default function VendorPR() {
                             <TableCell><StatusBadge status={p.status} /></TableCell>
                             {canEdit && (
                               <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-8 w-8"
-                                      disabled={togglingId === p.id}
-                                      aria-label={`Actions for ${p.name}`}
-                                    >
-                                      {togglingId === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end" className="w-44">
-                                    <DropdownMenuItem onClick={() => void handleToggleStatus(p)}>
-                                      <Power className="h-4 w-4 mr-2" /> {p.status === "active" ? "Deactivate" : "Activate"}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem
-                                      className="text-destructive focus:text-destructive"
-                                      onClick={() => setDeleteTarget(p)}
-                                    >
-                                      <Trash2 className="h-4 w-4 mr-2" /> Delete
-                                    </DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
+                                <RowActionsButton
+                                  items={accountActions(p)}
+                                  busy={togglingId === p.id}
+                                  label={`Actions for ${p.name}`}
+                                />
                               </TableCell>
                             )}
                           </TableRow>
@@ -1245,26 +1259,27 @@ export default function VendorPR() {
                   {/* Mobile cards — tappable, actions live in the detail sheet */}
                   <div className="md:hidden space-y-2">
                     {peopleFiltered.map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => openAccountSheet(p)}
-                        className="w-full flex items-center gap-3 text-left rounded-xl bg-black/20 border border-[#E8E8C4]/8 p-3.5 transition-colors hover:border-[#DCDCB0]/30 active:bg-[#F6F6D6]/5"
-                      >
-                        <div className="flex-1 min-w-0 space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="font-medium text-sm truncate">{p.name}</p>
-                            <StatusBadge status={p.status} className="shrink-0" />
+                      <LongPressMenu key={p.id} items={accountActions(p)} enabled={canEdit}>
+                        <button
+                          type="button"
+                          onClick={() => openAccountSheet(p)}
+                          className="w-full flex items-center gap-3 text-left rounded-xl bg-[#F6F6D6]/5 border border-[#F6F6D6]/10 p-3.5 transition-colors hover:border-[#DCDCB0]/30 active:bg-[#F6F6D6]/5"
+                        >
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-medium text-sm truncate">{p.name}</p>
+                              <StatusBadge status={p.status} className="shrink-0" />
+                            </div>
+                            <p className="text-xs text-muted-foreground truncate">{p.email || "—"}</p>
+                            <TagChips tags={p.tags} />
+                            <p className="text-xs text-muted-foreground">
+                              {p.ticketsSold}/{p.ticketsAllocated} sold · owed{" "}
+                              <span className="text-foreground font-medium">{fmtMoney(p.commissionOwed)}</span>
+                            </p>
                           </div>
-                          <p className="text-xs text-muted-foreground truncate">{p.email || "—"}</p>
-                          <TagChips tags={p.tags} />
-                          <p className="text-xs text-muted-foreground">
-                            {p.ticketsSold}/{p.ticketsAllocated} sold · owed{" "}
-                            <span className="text-foreground font-medium">{fmtMoney(p.commissionOwed)}</span>
-                          </p>
-                        </div>
-                        <ChevronRight className="h-4 w-4 text-[#6E6E54] shrink-0" />
-                      </button>
+                          <ChevronRight className="h-4 w-4 text-[#6E6E54] shrink-0" />
+                        </button>
+                      </LongPressMenu>
                     ))}
                   </div>
                 </div>
@@ -1393,46 +1408,11 @@ export default function VendorPR() {
                             <TableCell className="text-sm text-muted-foreground">{fmtDate(l.expiry)}</TableCell>
                             <TableCell><StatusBadge status={l.active ? "active" : "inactive"} /></TableCell>
                             <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-8 w-8"
-                                    disabled={linkTogglingId === l.id}
-                                    aria-label={`Actions for ${l.code}`}
-                                  >
-                                    {linkTogglingId === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-52">
-                                  {l.url && (
-                                    <DropdownMenuItem onClick={() => copyText(l.url!)}>
-                                      <Copy className="h-4 w-4 mr-2" /> Copy URL
-                                    </DropdownMenuItem>
-                                  )}
-                                  <DropdownMenuItem onClick={() => copyText(l.code, "Code")}>
-                                    <Copy className="h-4 w-4 mr-2" /> Copy code
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => whatsappShare(l)}>
-                                    <MessageCircle className="h-4 w-4 mr-2" /> Share on WhatsApp
-                                  </DropdownMenuItem>
-                                  {canEdit && (
-                                    <>
-                                      <DropdownMenuItem onClick={() => void handleToggleLink(l)}>
-                                        <Power className="h-4 w-4 mr-2" /> {l.active ? "Deactivate" : "Activate"}
-                                      </DropdownMenuItem>
-                                      <DropdownMenuSeparator />
-                                      <DropdownMenuItem
-                                        className="text-destructive focus:text-destructive"
-                                        onClick={() => setDeleteLinkTarget(l)}
-                                      >
-                                        <Trash2 className="h-4 w-4 mr-2" /> Delete
-                                      </DropdownMenuItem>
-                                    </>
-                                  )}
-                                </DropdownMenuContent>
-                              </DropdownMenu>
+                              <RowActionsButton
+                                items={linkActions(l)}
+                                busy={linkTogglingId === l.id}
+                                label={`Actions for ${l.code}`}
+                              />
                             </TableCell>
                           </TableRow>
                         ))}
@@ -1447,7 +1427,7 @@ export default function VendorPR() {
                         key={l.id}
                         type="button"
                         onClick={() => openLinkSheet(l)}
-                        className="w-full flex items-center gap-3 text-left rounded-xl bg-black/20 border border-[#E8E8C4]/8 p-3.5 transition-colors hover:border-[#DCDCB0]/30 active:bg-[#F6F6D6]/5"
+                        className="w-full flex items-center gap-3 text-left rounded-xl bg-[#F6F6D6]/5 border border-[#F6F6D6]/10 p-3.5 transition-colors hover:border-[#DCDCB0]/30 active:bg-[#F6F6D6]/5"
                       >
                         <div className="flex-1 min-w-0 space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
@@ -1576,7 +1556,7 @@ export default function VendorPR() {
                 <p className="text-xs text-[#6E6E54]">No allocations for this PR yet.</p>
               ) : (
                 sheetAccountAllocs.map((a) => (
-                  <div key={a.id} className="rounded-lg border border-[#E8E8C4]/8 bg-black/20 p-3 space-y-1.5">
+                  <div key={a.id} className="rounded-lg border border-[#F6F6D6]/10 bg-black/20 p-3 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-sm">
                       <span className="min-w-0 truncate text-[#E8E8C4]">
                         {a.eventTitle} · {a.ticketTypeName}
@@ -1603,7 +1583,7 @@ export default function VendorPR() {
                 <p className="text-xs text-[#6E6E54]">No tracking links for this PR yet.</p>
               ) : (
                 sheetAccountLinks.map((l) => (
-                  <div key={l.id} className="rounded-lg border border-[#E8E8C4]/8 bg-black/20 p-3 flex items-center justify-between gap-2">
+                  <div key={l.id} className="rounded-lg border border-[#F6F6D6]/10 bg-black/20 p-3 flex items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-sm text-[#E8E8C4] truncate">{l.name}</p>
                       <p className="text-xs text-[#9C9C78] font-mono">{l.code}</p>
@@ -1814,7 +1794,7 @@ export default function VendorPR() {
                 const selected = wizEventIds.includes(e.id);
                 const et = eventTypes[e.id];
                 return (
-                  <div key={e.id} className={`rounded-xl border ${selected ? "border-[#DCDCB0]/40 bg-[#F6F6D6]/[0.04]" : "border-border bg-black/20"}`}>
+                  <div key={e.id} className={`rounded-xl border ${selected ? "border-[#F6F6D6]/10 bg-[#F6F6D6]/5" : "border-[#F6F6D6]/10 bg-black/20"}`}>
                     <button
                       type="button"
                       className="w-full flex items-center gap-3 p-3 min-h-[2.75rem] text-left"
@@ -1824,7 +1804,7 @@ export default function VendorPR() {
                       <span className="flex-1 min-w-0">
                         <span className="block text-sm font-medium truncate">{e.title}</span>
                         <span className="text-xs text-muted-foreground capitalize">
-                          {e.status}{e.ticketingMode === "seat-map" ? " · seat map" : ""}
+                          {e.status}{e.ticketingMode === "seat-map" ? " · seat map" : e.ticketingMode === "both" ? " · tickets + seat map" : ""}
                         </span>
                       </span>
                     </button>
@@ -1839,7 +1819,7 @@ export default function VendorPR() {
                           const line = wizDraft[e.id]?.[String(t.id)] || { qty: 0, seats: "" };
                           const isSeatMap = e.ticketingMode === "seat-map";
                           return (
-                            <div key={t.id} className="rounded-lg bg-black/30 border border-border/60 p-2.5">
+                            <div key={t.id} className="rounded-lg bg-black/20 border border-[#F6F6D6]/10 p-2.5">
                               <div className="flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                   <p className="text-sm font-medium truncate">{t.name}</p>
@@ -1919,7 +1899,7 @@ export default function VendorPR() {
             </div>
             <button
               type="button"
-              className="w-full flex items-center gap-3 rounded-xl border border-border bg-black/20 p-3 min-h-[2.75rem] text-left"
+              className="w-full flex items-center gap-3 rounded-xl border border-[#F6F6D6]/10 bg-black/20 p-3 min-h-[2.75rem] text-left"
               onClick={() => setWizCreateLinks(!wizCreateLinks)}
             >
               <Checkbox checked={wizCreateLinks} className="pointer-events-none" />
@@ -1928,7 +1908,7 @@ export default function VendorPR() {
                 <span className="block text-xs text-muted-foreground">Shareable promo code the PR can send around</span>
               </span>
             </button>
-            <div className="rounded-xl border border-[#DCDCB0]/25 bg-[#F6F6D6]/[0.05] p-3 space-y-1.5">
+            <div className="rounded-xl border border-[#F6F6D6]/10 bg-black/20 p-3 space-y-1.5">
               <p className="text-xs uppercase tracking-wider text-muted-foreground">Review</p>
               {draftItems.map((i) => (
                 <div key={`${i.eventId}-${i.ticketTypeId}`} className="flex items-center justify-between text-sm gap-2">
@@ -2090,11 +2070,11 @@ export default function VendorPR() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="link-commission">Commission %</Label>
-              <Input id="link-commission" type="number" min="0" placeholder="e.g. 10" value={linkCommission} onChange={(e) => setLinkCommission(e.target.value)} />
+              <Input id="link-commission" type="number" inputMode="numeric" min="0" placeholder="e.g. 10" value={linkCommission} onChange={(e) => setLinkCommission(e.target.value)} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="link-quota">Quota</Label>
-              <Input id="link-quota" type="number" min="0" placeholder="0 = unlimited" value={linkQuota} onChange={(e) => setLinkQuota(e.target.value)} />
+              <Input id="link-quota" type="number" inputMode="numeric" min="0" placeholder="0 = unlimited" value={linkQuota} onChange={(e) => setLinkQuota(e.target.value)} />
             </div>
           </div>
           <div className="space-y-2">

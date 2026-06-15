@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 import {
   Plus, ScanLine, Smartphone, Globe, Wifi, WifiOff, Trash2, CheckCircle, AlertTriangle,
-  Camera, X, XCircle, Undo2, DoorOpen,
+  Camera, XCircle, Undo2, DoorOpen,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useOrganizer } from "@/contexts/OrganizerContext";
@@ -31,6 +31,7 @@ import {
   Bar,
 } from "@/components/vendor/VendorKit";
 import { ResponsiveModal, ResponsiveConfirm } from "@/components/vendor/ResponsiveModal";
+import QrScannerOverlay, { cameraScanSupported, type ScanFeedback } from "@/components/vendor/QrScannerOverlay";
 import { fmtNumber, fmtTime, fmtTimeAgo, clampPct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -48,26 +49,6 @@ import {
   type RecentCheckin,
   type ScannerAccount,
 } from "@/services/organizerApi";
-
-/* ── BarcodeDetector has no lib.dom types yet — minimal local shape, feature-detected. ── */
-interface DetectedBarcode {
-  rawValue: string;
-}
-interface BarcodeDetectorInstance {
-  detect(source: CanvasImageSource): Promise<DetectedBarcode[]>;
-}
-type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorInstance;
-
-function getBarcodeDetectorCtor(): BarcodeDetectorCtor | null {
-  if (typeof window === "undefined" || !("BarcodeDetector" in window)) return null;
-  return (window as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector;
-}
-
-const cameraScanSupported =
-  typeof window !== "undefined" &&
-  "BarcodeDetector" in window &&
-  typeof navigator !== "undefined" &&
-  Boolean(navigator.mediaDevices?.getUserMedia);
 
 type ScanOutcome =
   | { kind: "success"; result: CheckinResult }
@@ -129,7 +110,7 @@ function AttendeeFinder({
       ) : (
         <div className="space-y-2">
           {matches.map((a) => (
-            <div key={a.id} className="flex items-center gap-3 rounded-xl border border-[#E8E8C4]/8 bg-black/20 p-3">
+            <div key={a.id} className="flex items-center gap-3 rounded-xl border border-[#F6F6D6]/10 bg-black/20 p-3">
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{a.name}</p>
                 <p className="text-xs text-muted-foreground truncate">
@@ -168,11 +149,28 @@ export default function VendorCheckin() {
   const canUndo = can("attendees", "edit");
   const canFindAttendees = can("attendees", "view");
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Event scope: drives the progress card, recent feed filter, attendee finder and
-  // the wrong-event note on scan results. Deep-linkable via ?eventId= from Events.
-  const [eventScope, setEventScope] = useState<string>(() => searchParams.get("eventId") || "all");
+  // the wrong-event note on scan results. Two-way synced with ?eventId= so Events-page
+  // deep links preselect it and browser back/forward stay in step (mirrors Orders/Attendees).
+  const urlEventId = searchParams.get("eventId") || "all";
+  const [eventScope, setEventScope] = useState<string>(urlEventId);
+  useEffect(() => {
+    setEventScope(urlEventId);
+  }, [urlEventId]);
+  const changeEventScope = (value: string) => {
+    setEventScope(value);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === "all") next.delete("eventId");
+        else next.set("eventId", value);
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   // Data (instant-feedback lifecycle: skeleton first load, dim + keep data after)
   const eventsState = useSoftData<OrganizerEventRow[]>(fetchOrganizerEvents, []);
@@ -191,11 +189,8 @@ export default function VendorCheckin() {
   const [finderBump, setFinderBump] = useState(0);
   const scanInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Camera scanning
+  // Camera scanning — the overlay owns the stream + scan loop; this just opens it.
   const [scanOpen, setScanOpen] = useState(false);
-  const [cameraState, setCameraState] = useState<"starting" | "scanning" | "error">("starting");
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const scanPausedRef = useRef(false);
 
   // Scanner list controls
   const [search, setSearch] = useState("");
@@ -214,12 +209,15 @@ export default function VendorCheckin() {
   const [deleting, setDeleting] = useState(false);
 
   const recentRefresh = recentState.refresh;
+  const eventsRefresh = eventsState.refresh;
 
-  /* ── One check-in flow for typed codes, camera scans and attendee-search taps. ── */
+  /* ── One check-in flow for typed codes, camera scans and attendee-search taps.
+   *    Returns the outcome so the camera overlay can play its own scan-lock animation;
+   *    camera scans skip the toast/refocus since the overlay surfaces the result itself. ── */
   const submitCode = useCallback(
-    async (raw: string, opts?: { fromCamera?: boolean }) => {
+    async (raw: string, opts?: { fromCamera?: boolean }): Promise<ScanFeedback | null> => {
       const trimmed = raw.trim();
-      if (!trimmed || checkingRef.current) return;
+      if (!trimmed || checkingRef.current) return null;
       checkingRef.current = true;
       setChecking(true);
       try {
@@ -228,10 +226,26 @@ export default function VendorCheckin() {
         if (!result.duplicate) setCode("");
         setFinderBump((n) => n + 1);
         void recentRefresh();
+        // Door progress (checked in / sold) comes from the events payload — keep it moving.
+        if (!result.duplicate) void eventsRefresh();
+        const o = result.order;
+        const ticket = {
+          id: o.id,
+          buyerName: o.buyerName,
+          eventTitle: o.eventTitle,
+          ticketType: o.ticketType,
+          quantity: o.quantity,
+          status: o.status,
+          duplicate: result.duplicate,
+        };
+        return result.duplicate
+          ? { status: "duplicate", title: "Already checked in", ticket }
+          : { status: "success", title: "Checked in", ticket };
       } catch (e) {
         const message = errMsg(e);
         setOutcome({ kind: "error", message, code: trimmed });
-        toast({ variant: "destructive", title: "Check-in failed", description: message });
+        if (!opts?.fromCamera) toast({ variant: "destructive", title: "Check-in failed", description: message });
+        return { status: "error", title: "Check-in failed", detail: message };
       } finally {
         checkingRef.current = false;
         setChecking(false);
@@ -239,7 +253,7 @@ export default function VendorCheckin() {
         if (!opts?.fromCamera) window.setTimeout(() => scanInputRef.current?.focus(), 50);
       }
     },
-    [recentRefresh, toast]
+    [recentRefresh, eventsRefresh, toast]
   );
 
   const handleUndo = useCallback(async () => {
@@ -251,89 +265,38 @@ export default function VendorCheckin() {
       setOutcome({ kind: "undone", buyerName: order.buyerName });
       setFinderBump((n) => n + 1);
       void recentRefresh();
+      void eventsRefresh();
       toast({ title: "Check-in undone", description: `${order.buyerName} is marked as not checked in.` });
     } catch (e) {
       toast({ variant: "destructive", title: "Could not undo check-in", description: errMsg(e) });
     } finally {
       setUndoing(false);
     }
-  }, [outcome, undoing, recentRefresh, toast]);
+  }, [outcome, undoing, recentRefresh, eventsRefresh, toast]);
 
-  /* ── Camera loop: rear camera + BarcodeDetector(qr_code); tracks stopped on close/unmount. ── */
-  useEffect(() => {
-    if (!scanOpen) return;
-    let cancelled = false;
-    let stream: MediaStream | null = null;
-    let timer: number | undefined;
-    const video = videoRef.current;
-    setCameraState("starting");
-    scanPausedRef.current = false;
+  /* ── Camera scans run through the same check-in flow, flagged so toast/refocus are skipped. ── */
+  const handleCameraScan = useCallback(
+    (raw: string) => submitCode(raw, { fromCamera: true }),
+    [submitCode]
+  );
 
-    const start = async () => {
-      const Ctor = getBarcodeDetectorCtor();
-      if (!Ctor || !navigator.mediaDevices?.getUserMedia) {
-        setCameraState("error");
-        return;
-      }
+  /* ── Undo a check-in straight from the camera details panel. ── */
+  const handleScanUndo = useCallback(
+    async (orderId: string) => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
-          audio: false,
-        });
-      } catch {
-        if (!cancelled) setCameraState("error");
-        return;
+        await setAttendeeCheckin(orderId, false);
+        setOutcome(null);
+        setFinderBump((n) => n + 1);
+        void recentRefresh();
+        void eventsRefresh();
+        toast({ title: "Check-in undone", description: "Attendee is back to not checked in." });
+      } catch (e) {
+        toast({ variant: "destructive", title: "Could not undo check-in", description: errMsg(e) });
+        throw e;
       }
-      if (cancelled) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      if (video) {
-        video.srcObject = stream;
-        await video.play().catch(() => undefined);
-      }
-      if (cancelled) return;
-      setCameraState("scanning");
-      let detector: BarcodeDetectorInstance;
-      try {
-        detector = new Ctor({ formats: ["qr_code"] });
-      } catch {
-        if (!cancelled) setCameraState("error");
-        return;
-      }
-      const tick = async () => {
-        if (cancelled) return;
-        if (!scanPausedRef.current && video && video.readyState >= 2) {
-          try {
-            const found = await detector.detect(video);
-            const raw = found[0]?.rawValue?.trim();
-            if (raw && !cancelled && !scanPausedRef.current) {
-              scanPausedRef.current = true;
-              navigator.vibrate?.(50);
-              void submitCode(raw, { fromCamera: true });
-              // Auto-resume scanning shortly after — staff keeps the camera up.
-              window.setTimeout(() => {
-                scanPausedRef.current = false;
-              }, 1500);
-            }
-          } catch {
-            /* a single failed frame shouldn't kill the loop */
-          }
-        }
-        if (!cancelled) timer = window.setTimeout(() => void tick(), 250);
-      };
-      void tick();
-    };
-    void start();
-
-    return () => {
-      cancelled = true;
-      if (timer) window.clearTimeout(timer);
-      scanPausedRef.current = false;
-      stream?.getTracks().forEach((t) => t.stop());
-      if (video) video.srcObject = null;
-    };
-  }, [scanOpen, submitCode]);
+    },
+    [recentRefresh, eventsRefresh, toast]
+  );
 
   /* ── Passive polling: recent feed every 15s while the tab is visible (no countdowns). ── */
   useEffect(() => {
@@ -399,10 +362,15 @@ export default function VendorCheckin() {
   );
 
   const wrongEvent =
+    eventScope !== "all" &&
     Boolean(scopedEventTitle) &&
     outcome != null &&
     (outcome.kind === "success" || outcome.kind === "duplicate") &&
-    outcome.result.order.eventTitle !== scopedEventTitle;
+    // Prefer an id comparison (robust to duplicate titles); fall back to title when the
+    // scan result carries no eventId (older API responses).
+    (outcome.result.order.eventId != null
+      ? outcome.result.order.eventId !== eventScope
+      : outcome.result.order.eventTitle !== scopedEventTitle);
 
   const wrongEventNote = wrongEvent && (outcome.kind === "success" || outcome.kind === "duplicate") ? (
     <p className="flex items-center gap-1.5 text-xs text-amber-400">
@@ -448,7 +416,7 @@ export default function VendorCheckin() {
       {wrongEventNote}
     </div>
   ) : outcome.kind === "undone" ? (
-    <div className="rounded-xl border border-[#E8E8C4]/15 bg-black/25 p-4 space-y-1">
+    <div className="rounded-xl border border-[#F6F6D6]/10 bg-black/20 p-4 space-y-1">
       <p className="flex items-center gap-2 font-semibold text-[#C9C9A4] text-base">
         <Undo2 className="h-5 w-5 shrink-0" /> Check-in undone
       </p>
@@ -472,7 +440,7 @@ export default function VendorCheckin() {
   }, [recentState.data, eventScope]);
 
   /* ── Derived: scanner list (search + status filter + sort). ── */
-  const q = search.toLowerCase();
+  const q = search.trim().toLowerCase();
   const statusCounts = useMemo(() => {
     let online = 0;
     let offline = 0;
@@ -553,7 +521,7 @@ export default function VendorCheckin() {
                 </p>
               </div>
             </div>
-            <Select value={eventScope} onValueChange={setEventScope}>
+            <Select value={eventScope} onValueChange={changeEventScope}>
               <SelectTrigger className="w-full sm:w-72 h-11 sm:h-10" aria-label="Filter by event">
                 <SelectValue placeholder="All events" />
               </SelectTrigger>
@@ -615,17 +583,23 @@ export default function VendorCheckin() {
               </Button>
             </div>
             {cameraScanSupported ? (
-              <Button
-                variant="outline"
-                className="h-11 w-full sm:w-auto"
+              <button
+                type="button"
                 onClick={() => setScanOpen(true)}
                 disabled={checking}
+                className="group relative flex h-11 w-full items-center justify-center gap-2.5 overflow-hidden rounded-xl border border-[#F6F6D6]/15 bg-gradient-to-b from-[#F6F6D6]/[0.08] to-[#F6F6D6]/[0.02] text-sm font-medium text-[#F6F6D6] transition-all hover:border-[#F6F6D6]/30 hover:from-[#F6F6D6]/[0.14] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:px-6"
               >
-                <Camera className="h-4 w-4 mr-2" /> Scan with camera
-              </Button>
+                <span
+                  aria-hidden
+                  className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-[#F6F6D6]/15 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full"
+                />
+                <Camera className="h-4 w-4" /> Scan with camera
+              </button>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Camera scanning isn’t supported in this browser — type or paste the code above.
+                {typeof window !== "undefined" && window.isSecureContext === false
+                  ? "Camera scanning needs a secure (HTTPS) connection — open this page over HTTPS, or type/paste the code above."
+                  : "Camera scanning isn’t available in this browser — type or paste the code above."}
               </p>
             )}
             {outcomeBanner}
@@ -868,56 +842,14 @@ export default function VendorCheckin() {
         </div>
       </CollapsibleSection>
 
-      {/* ── Camera scan overlay (progressive: only reachable when BarcodeDetector exists) ── */}
-      {scanOpen && (
-        <div className="fixed inset-0 z-[100] bg-black/95 flex flex-col" role="dialog" aria-label="Camera scanner">
-          <div className="flex items-center justify-between p-4 pt-[max(1rem,env(safe-area-inset-top))]">
-            <p className="text-sm font-medium text-[#E8E8C4] flex items-center gap-2">
-              <Camera className="h-4 w-4" /> Scan QR code
-              {scopedEventTitle ? <span className="text-xs text-[#9C9C78] font-normal truncate">· {scopedEventTitle}</span> : null}
-            </p>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Close camera"
-              className="h-11 w-11 text-[#E8E8C4] hover:text-[#F6F6D6]"
-              onClick={() => setScanOpen(false)}
-            >
-              <X className="h-5 w-5" />
-            </Button>
-          </div>
-          <div className="relative flex-1 overflow-hidden">
-            <video
-              ref={videoRef}
-              className="absolute inset-0 h-full w-full object-cover"
-              playsInline
-              muted
-              autoPlay
-            />
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="w-56 h-56 rounded-2xl border-2 border-[#F6F6D6]/70" aria-hidden />
-            </div>
-            {cameraState === "starting" && (
-              <p className="absolute inset-x-0 bottom-4 text-center text-sm text-[#C9C9A4]">Starting camera…</p>
-            )}
-            {cameraState === "error" && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center bg-black/80">
-                <AlertTriangle className="h-8 w-8 text-amber-400" />
-                <p className="text-sm text-[#C9C9A4] max-w-xs">
-                  Camera unavailable — allow camera access, or close this and type the code instead.
-                </p>
-                <Button variant="outline" className="h-11" onClick={() => setScanOpen(false)}>Close</Button>
-              </div>
-            )}
-          </div>
-          <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-2">
-            {outcomeBanner}
-            <p className="text-xs text-center text-[#9C9C78]">
-              Point the camera at the ticket QR — scanning resumes automatically.
-            </p>
-          </div>
-        </div>
-      )}
+      {/* ── Slick camera scanner — optional, progressive (only offered when BarcodeDetector exists) ── */}
+      <QrScannerOverlay
+        open={scanOpen}
+        onClose={() => setScanOpen(false)}
+        onScan={handleCameraScan}
+        onUndo={canUndo ? handleScanUndo : undefined}
+        eventLabel={scopedEventTitle}
+      />
 
       {/* Create Scanner — responsive (bottom sheet on phones) */}
       <ResponsiveModal

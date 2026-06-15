@@ -1,0 +1,27 @@
+# free, code-only graph: skip images + docs (they would need an LLM key)
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.ico
+*.svg
+*.avif
+*.bmp
+*.md
+*.mdx
+*.pdf
+*.txt
+*.csv
+*.html
+*.htm
+*.yaml
+*.yml
+*.rst
+*.qmd
+memory/
+node_modules/
+dist/
+dist-ssr/
+build/
+uploads/

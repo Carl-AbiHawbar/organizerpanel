@@ -33,3 +33,8 @@ uploads/
 *.sln
 *.sw?
 .cursor/
+# project memory (local)
+memory/
+
+# project memory (local)
+graphify-out/
