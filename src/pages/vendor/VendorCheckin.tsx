@@ -567,6 +567,7 @@ export default function VendorCheckin() {
                 onChange={(e) => setCode(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") void submitCode(code); }}
                 disabled={checking}
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- scanner input: focus-on-mount is the intended check-in flow
                 autoFocus
                 autoComplete="off"
                 autoCapitalize="characters"

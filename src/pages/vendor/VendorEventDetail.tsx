@@ -142,7 +142,7 @@ export default function VendorEventDetail() {
     setOrderDetail(null);
   }, [id]);
 
-  const orders = ordersQ.data ?? [];
+  const orders = useMemo(() => ordersQ.data ?? [], [ordersQ.data]);
   const scanners = useMemo(
     () => (scannersQ.data ?? []).filter((sc) => !sc.eventId || sc.eventId === id),
     [scannersQ.data, id]
@@ -211,7 +211,10 @@ export default function VendorEventDetail() {
   /* ───────────── derived ───────────── */
   const wizard = (ev?.wizard || {}) as Record<string, unknown>;
   const basics = (wizard.basics || {}) as { description?: string; coverImage?: string };
-  const guestlist = (Array.isArray(wizard.guestlist) ? wizard.guestlist : []) as GuestEntry[];
+  const guestlist = useMemo<GuestEntry[]>(() => {
+    const w = (ev?.wizard || {}) as Record<string, unknown>;
+    return Array.isArray(w.guestlist) ? (w.guestlist as GuestEntry[]) : [];
+  }, [ev?.wizard]);
 
   // Guestlist table: type facets, search + type filter, then client-side pagination.
   const guestTypeSummary = useMemo(() => summarizeGuestTypes(guestlist), [guestlist]);
@@ -1101,7 +1104,6 @@ export default function VendorEventDetail() {
               icon={ClipboardList}
               title="No guests yet"
               hint="Add names manually, or use Smart import to drop an Excel/CSV file or paste a rough list — names are sorted into types automatically (anyone without a type becomes Normal)."
-              action={canEdit ? <Button className="h-11 sm:h-10" onClick={() => setGuestOpen(true)}><Plus className="h-4 w-4 mr-1.5" /> Add a guest</Button> : undefined}
             />
           ) : (
             <div className={cn("space-y-3", eventQ.refreshing && "opacity-60 transition-opacity")}>
@@ -1266,7 +1268,6 @@ export default function VendorEventDetail() {
               icon={Megaphone}
               title="No PR links yet"
               hint="Create trackable promo links for your promoters — sales and commission are tracked per link."
-              action={canPr ? <Button className="h-11 sm:h-10" onClick={() => setPrOpen(true)}><Plus className="h-4 w-4 mr-1.5" /> Create link</Button> : undefined}
             />
           ) : (
             <div className={cn(prLinksQ.refreshing && "opacity-60 transition-opacity")}>
@@ -1662,8 +1663,17 @@ export default function VendorEventDetail() {
           <h3 className="font-semibold">Media</h3>
           <p className="text-xs text-muted-foreground">The cover image is what buyers see on the public Tazaker site.</p>
           <div
+            role="button"
+            tabIndex={canEdit ? 0 : -1}
+            aria-label="Upload or replace the event cover image"
             className="border-2 border-dashed border-border rounded-xl p-6 text-center cursor-pointer hover:border-primary/40 transition-colors"
             onClick={() => canEdit && coverFileRef.current?.click()}
+            onKeyDown={(e) => {
+              if (canEdit && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                coverFileRef.current?.click();
+              }
+            }}
           >
             {basics.coverImage ? (
               <div className="space-y-2">
@@ -1818,7 +1828,7 @@ export default function VendorEventDetail() {
               onChange={(e) => setGuestForm({ ...guestForm, type: e.target.value })}
             />
             <datalist id="guest-detail-type-options">
-              {GUEST_TYPE_SUGGESTIONS.map((t) => <option key={t} value={t} />)}
+              {GUEST_TYPE_SUGGESTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
             </datalist>
           </div>
         </div>

@@ -22,6 +22,7 @@ import {
   defaultCategory,
   exportSeatMapJson,
   saveSeatMap,
+  uid,
   worldAABB,
   type PriceCategory,
   type SeatMap,
@@ -239,6 +240,17 @@ export function SeatMapEditor({ initialMap, onBack, autoChat }: { initialMap: Se
     }
   }, [pushUndo]);
 
+  // A drag ended without actually moving anything. Drop the pre-drag snapshot (so it can't be
+  // pushed onto the undo stack by a later edit) and revert any stray sub-threshold change.
+  const onCancelDrag = useCallback(() => {
+    if (liveUndo.current) {
+      const snapshot = liveUndo.current;
+      liveUndo.current = null;
+      setMap(snapshot);
+      force();
+    }
+  }, []);
+
   const onCreate = useCallback(
     (type: Exclude<ToolId, "select" | "pan" | "aisle">, x: number, y: number) => {
       const el = createElement(type, x, y);
@@ -379,9 +391,13 @@ export function SeatMapEditor({ initialMap, onBack, autoChat }: { initialMap: Se
   const deleteSelected = useCallback(() => {
     const ids = new Set(selRef.current);
     if (ids.size === 0) return;
+    const lockedKept = mapRef.current.elements.filter((e) => ids.has(e.id) && e.locked).length;
     commit((m) => ({ ...m, elements: m.elements.filter((e) => !ids.has(e.id) || e.locked) }));
     setSelectedIds([]);
-  }, [commit]);
+    if (lockedKept > 0) {
+      toast({ title: `${lockedKept} locked item${lockedKept > 1 ? "s" : ""} kept`, description: "Unlock first to delete." });
+    }
+  }, [commit, toast]);
 
   const duplicateSelected = useCallback(() => {
     const ids = new Set(selRef.current);
@@ -390,7 +406,7 @@ export function SeatMapEditor({ initialMap, onBack, autoChat }: { initialMap: Se
     const copies: SeatMapElement[] = [];
     for (const el of mapRef.current.elements) {
       if (!ids.has(el.id)) continue;
-      copies.push({ ...clone(el), id: `${el.type}_${Math.random().toString(36).slice(2, 9)}`, x: el.x + offset, y: el.y + offset } as SeatMapElement);
+      copies.push({ ...clone(el), id: uid(el.type), x: el.x + offset, y: el.y + offset } as SeatMapElement);
     }
     if (copies.length === 0) return;
     commit((m) => ({ ...m, elements: [...m.elements, ...copies] }));
@@ -603,7 +619,9 @@ export function SeatMapEditor({ initialMap, onBack, autoChat }: { initialMap: Se
       }
       if (meta && e.key.toLowerCase() === "a") {
         e.preventDefault();
-        setSelectedIds(mapRef.current.elements.map((el) => el.id));
+        // Skip locked elements — they can't be moved/deleted, so selecting them would make
+        // a follow-up Delete/nudge silently no-op on part of the selection.
+        setSelectedIds(mapRef.current.elements.filter((el) => !el.locked).map((el) => el.id));
         return;
       }
       if (meta) return;
@@ -844,6 +862,7 @@ export function SeatMapEditor({ initialMap, onBack, autoChat }: { initialMap: Se
             onSelectionChange={handleSelectionChange}
             onElementsChange={onElementsChange}
             onCommit={onCommit}
+            onCancelDrag={onCancelDrag}
             onCreate={onCreate}
             onToggleSeat={onToggleSeat}
             onHoverElement={onHoverElement}

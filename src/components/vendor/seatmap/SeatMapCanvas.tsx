@@ -76,6 +76,8 @@ interface SeatMapCanvasProps {
   onSelectionChange: (ids: string[]) => void;
   onElementsChange: (els: SeatMapElement[]) => void;
   onCommit: () => void;
+  /** A move/resize/rotate gesture ended without actually moving — discard the captured pre-drag snapshot. */
+  onCancelDrag: () => void;
   onCreate: (type: Exclude<ToolId, "select" | "pan" | "aisle">, x: number, y: number) => void;
   onToggleSeat: (elementId: string, key: string) => void;
   /** Mouse hover entered/left an element (desktop) — drives the on-canvas quick-edit pen. */
@@ -364,7 +366,7 @@ function SelectionHandles({
 type DragState =
   | { mode: "pan"; sx: number; sy: number; tx: number; ty: number }
   | { mode: "move"; wx: number; wy: number; origin: Record<string, { x: number; y: number }>; moved: boolean }
-  | { mode: "marquee"; wx: number; wy: number; additive: boolean }
+  | { mode: "marquee"; wx: number; wy: number; additive: boolean; initial: string[] }
   | { mode: "resize"; handle: ResizeHandle; start: SeatMapElement; moved: boolean }
   | { mode: "rotate"; start: SeatMapElement; startAngle: number; startRot: number; moved: boolean }
   | null;
@@ -372,7 +374,7 @@ type DragState =
 /* ─────────────────────────── Canvas ─────────────────────────── */
 
 export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>(function SeatMapCanvas(
-  { map, view, tool, selectedIds, snap: snapOn, showGrid, spaceHeld, canEdit, onViewChange, onSelectionChange, onElementsChange, onCommit, onCreate, onToggleSeat, onHoverElement },
+  { map, view, tool, selectedIds, snap: snapOn, showGrid, spaceHeld, canEdit, onViewChange, onSelectionChange, onElementsChange, onCommit, onCancelDrag, onCreate, onToggleSeat, onHoverElement },
   ref
 ) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -383,6 +385,9 @@ export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>
   viewRef.current = view;
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [guides, setGuides] = useState<{ vx: number | null; hy: number | null } | null>(null);
+  // Mirror pinchRef into state so the selection handles re-render (hide on pinch start, return on
+  // pinch end). A bare ref check wouldn't trigger a render, leaving handles stale on touch.
+  const [pinchActive, setPinchActive] = useState(false);
   const uidPrefix = useId().replace(/:/g, "");
   const gridId = `smgrid-${uidPrefix}`;
 
@@ -394,7 +399,7 @@ export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>
   const showSeatLabels = view.scale >= 0.85;
 
   const singleSel = selectedIds.length === 1 ? map.elements.find((e) => e.id === selectedIds[0]) : undefined;
-  const showHandles = canEdit && tool === "select" && !!singleSel && !singleSel.locked && isResizable(singleSel) && !pinchRef.current;
+  const showHandles = canEdit && tool === "select" && !!singleSel && !singleSel.locked && isResizable(singleSel) && !pinchActive;
 
   /* size tracking */
   useEffect(() => {
@@ -497,11 +502,16 @@ export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>
   const finishDrag = (d: DragState, rect: Rect | null) => {
     if (!d) return;
     if (d.mode === "move" || d.mode === "resize" || d.mode === "rotate") {
+      // Commit a real change to history; otherwise discard the captured snapshot so a click that
+      // didn't move can't orphan a pre-drag snapshot and corrupt a later undo step.
       if (d.moved) onCommit();
+      else onCancelDrag();
     } else if (d.mode === "marquee") {
       if (rect && (rect.w > 2 || rect.h > 2)) {
         const hits = map.elements.filter((el) => rectsIntersect(rect, worldAABB(el))).map((el) => el.id);
-        onSelectionChange(d.additive ? Array.from(new Set([...selectedIds, ...hits])) : hits);
+        // Add to the selection that existed when the marquee began (captured in d.initial),
+        // not a possibly-changed live one.
+        onSelectionChange(d.additive ? Array.from(new Set([...d.initial, ...hits])) : hits);
       }
     }
   };
@@ -520,6 +530,7 @@ export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>
         midWorld: { x: (midPx.px - v.tx) / v.scale, y: (midPx.py - v.ty) / v.scale },
         scale: v.scale,
       };
+      setPinchActive(true);
       const prevDrag = dragRef.current;
       const prevMarquee = marquee;
       dragRef.current = null;
@@ -543,7 +554,7 @@ export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>
     // select / aisle on empty space → marquee (clears selection unless adding to it)
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
     if (!additive) onSelectionChange([]);
-    dragRef.current = { mode: "marquee", wx: w.x, wy: w.y, additive };
+    dragRef.current = { mode: "marquee", wx: w.x, wy: w.y, additive, initial: additive ? selectedIds : [] };
     setMarquee({ x: w.x, y: w.y, w: 0, h: 0 });
     svgRef.current?.setPointerCapture(e.pointerId);
   };
@@ -644,6 +655,7 @@ export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>
 
     if (d.mode === "resize") {
       const s = d.start;
+      if (!map.elements.some((el) => el.id === s.id)) return; // element deleted mid-gesture — nothing to resize
       const r = (s.rotation || 0) * DEG;
       const cos = Math.cos(r);
       const sin = Math.sin(r);
@@ -658,6 +670,7 @@ export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>
     }
 
     if (d.mode === "rotate") {
+      if (!map.elements.some((el) => el.id === d.start.id)) return; // element deleted mid-gesture
       const a = Math.atan2(w.y - d.start.y, w.x - d.start.x);
       let deg = d.startRot + (a - d.startAngle) / DEG;
       deg = ((deg % 360) + 360) % 360;
@@ -705,7 +718,10 @@ export const SeatMapCanvas = forwardRef<SeatMapCanvasHandle, SeatMapCanvasProps>
 
   const endInteraction = (e: ReactPointerEvent) => {
     pointersRef.current.delete(e.pointerId);
-    if (pointersRef.current.size < 2) pinchRef.current = null;
+    if (pointersRef.current.size < 2) {
+      pinchRef.current = null;
+      setPinchActive(false);
+    }
     const d = dragRef.current;
     dragRef.current = null;
     setGuides(null);

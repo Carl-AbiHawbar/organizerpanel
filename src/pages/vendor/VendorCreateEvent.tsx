@@ -479,6 +479,7 @@ export default function VendorCreateEvent() {
   // run unconditionally) but wizardJson may be UNCHANGED (empty stored wizard) — keying on
   // [wizardJson] would consume the flag on a later, user-edited render and mark unsaved
   // input as saved.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally dep-less: runs on every render but is gated by the one-shot baselinePendingRef flag (see comment above).
   useEffect(() => {
     if (baselinePendingRef.current) {
       baselinePendingRef.current = false;
@@ -1136,7 +1137,7 @@ export default function VendorCreateEvent() {
                   }}
                 />
                 <datalist id="venue-options">
-                  {venues.map(v => <option key={v.id} value={v.name} />)}
+                  {venues.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
                 </datalist>
                 <FieldErr msg={fieldError("dateVenue", "venue")} />
                 <p className="text-xs text-muted-foreground mt-1">New names are saved to your venue list automatically.</p>
@@ -1496,7 +1497,7 @@ export default function VendorCreateEvent() {
                     <Label className="text-xs">Type</Label>
                     <Input list="guest-type-options" placeholder="normal" value={guestType} onChange={(e) => setGuestType(e.target.value)} />
                     <datalist id="guest-type-options">
-                      {GUEST_TYPE_SUGGESTIONS.map((t) => <option key={t} value={t} />)}
+                      {GUEST_TYPE_SUGGESTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
                     </datalist>
                   </div>
                 </div>

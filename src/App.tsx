@@ -7,7 +7,6 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigationType 
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { OrganizerSessionSync } from "@/components/OrganizerSessionSync";
 import { RequireOrganizerAuth } from "@/components/RequireOrganizerAuth";
-import OrganizerAuth from "@/pages/OrganizerAuth";
 import { AppErrorBoundary } from "@/components/AppErrorBoundary";
 
 // Organizer dashboard portal — the only thing this app serves.
@@ -80,11 +79,8 @@ const App = () => (
                 neutral (no organizer chrome/copy) since it also covers <Navigate>. */}
             <Suspense fallback={<div className="min-h-screen vendor-organizer-console" />}>
               <Routes>
-                {/* Public sign-in page (gates everything below). */}
-                <Route path="/organizer/auth" element={<OrganizerAuth />} />
-                <Route path="/vendor/auth" element={<Navigate to="/organizer/auth" replace />} />
-
-                {/* Authenticated landing → control room. */}
+                {/* No session anywhere below → the guard redirects to the external
+                    sign-in page (see RequireOrganizerAuth). */}
                 <Route path="/" element={<Navigate to="/vendor/dashboard" replace />} />
 
                 <Route

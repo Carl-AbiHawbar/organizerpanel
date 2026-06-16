@@ -1,27 +1,32 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Navigate, useLocation } from "react-router-dom";
 import {
   getOrganizerToken,
   ORGANIZER_SESSION_STARTED_EVENT,
   ORGANIZER_SESSION_EXPIRED_EVENT,
 } from "@/services/api";
-import { ORGANIZER_AUTH_PATH } from "@/config/organizerDemo";
+import {
+  buildOrganizerAuthUrl,
+  consumeSessionFromUrl,
+  redirectToOrganizerAuth,
+} from "@/lib/organizerAuth";
 
 /**
- * Gate for the whole organizer panel. Renders its children only while a session
- * token is present; otherwise it redirects to the sign-in page and remembers the
- * intended destination so the login can bounce the user back afterwards.
+ * Gate for the whole organizer panel. When there is no session it sends the
+ * browser to the EXTERNAL sign-in page (a separate origin); after signing in,
+ * that page redirects back with the session token in the URL, which we adopt.
  *
- * It re-reads the token on the session start/expire events and on cross-tab
- * `storage` changes, so sign-in and sign-out take effect without a manual reload.
+ * A redirect guard (in `lib/organizerAuth`) keeps a misconfigured handoff from
+ * trapping the user in an endless loop — if we can't establish a session we fall
+ * back to a manual "Go to sign in" link instead of bouncing forever.
  */
 export function RequireOrganizerAuth({ children }: { children: ReactNode }) {
-  const location = useLocation();
   const [authed, setAuthed] = useState(() => Boolean(getOrganizerToken()));
+  // Optimistic: the no-session path almost always ends in a redirect. The effect
+  // flips this to false only if the loop guard blocks the redirect.
+  const [redirecting, setRedirecting] = useState(true);
 
   useEffect(() => {
     const sync = () => setAuthed(Boolean(getOrganizerToken()));
-    sync();
     window.addEventListener(ORGANIZER_SESSION_STARTED_EVENT, sync);
     window.addEventListener(ORGANIZER_SESSION_EXPIRED_EVENT, sync);
     window.addEventListener("storage", sync);
@@ -32,15 +37,35 @@ export function RequireOrganizerAuth({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  if (!authed) {
-    return (
-      <Navigate
-        to={ORGANIZER_AUTH_PATH}
-        replace
-        state={{ from: `${location.pathname}${location.search}` }}
-      />
-    );
-  }
+  useEffect(() => {
+    if (authed) return;
+    // Maybe the sign-in page just handed us a token in the URL.
+    if (consumeSessionFromUrl()) {
+      setAuthed(true);
+      return;
+    }
+    // Otherwise bounce to the external sign-in page (unless the loop guard blocks).
+    setRedirecting(redirectToOrganizerAuth(window.location.href));
+  }, [authed]);
 
-  return <>{children}</>;
+  if (authed) return <>{children}</>;
+
+  return (
+    <div className="relative min-h-screen vendor-organizer-console flex items-center justify-center px-6 text-center">
+      <div className="vendor-console-glow" aria-hidden />
+      <div className="relative z-10">
+        <p className="text-sm text-[#F6F6D6]/70">
+          {redirecting ? "Redirecting to sign in…" : "Your session has ended."}
+        </p>
+        {!redirecting && (
+          <a
+            href={buildOrganizerAuthUrl(window.location.href)}
+            className="mt-3 inline-block text-sm text-[#F6F6D6] underline underline-offset-4"
+          >
+            Go to sign in
+          </a>
+        )}
+      </div>
+    </div>
+  );
 }

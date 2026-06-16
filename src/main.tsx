@@ -2,12 +2,15 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { installHideLinkStatus } from "./lib/hideLinkStatus";
+import { consumeSessionFromUrl } from "@/lib/organizerAuth";
 
 // Hide the native hover URL preview (bottom-left link status bar).
 installHideLinkStatus();
 
-// Gated panel: no auto-login here. A session is created only when the user signs
-// in at the organizer auth page; the auth guard handles redirects.
+// Gated panel: no auto-login. If the external sign-in page handed back a session
+// token in the URL, adopt it before React mounts so the auth guard sees it;
+// otherwise the guard redirects the browser to the external sign-in page.
+consumeSessionFromUrl();
 
 /** Stop the browser from restoring scroll after refresh/back-forward cache. */
 if ("scrollRestoration" in history) {

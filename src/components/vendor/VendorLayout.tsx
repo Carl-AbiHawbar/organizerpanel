@@ -19,7 +19,8 @@ import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import { prefetchByModule } from "@/routes/vendorLazyRoutes";
 import { ORG_DISPLAY, ORG_EMBLEM } from "@/lib/organizerBrand";
-import { isOrganizerDemoMode, ORGANIZER_AUTH_PATH } from "@/config/organizerDemo";
+import { isOrganizerDemoMode } from "@/config/organizerDemo";
+import { buildOrganizerAuthUrl, clearRedirectGuard } from "@/lib/organizerAuth";
 import AssistantWidget from "@/components/vendor/AssistantWidget";
 import {
   LayoutDashboard,
@@ -494,8 +495,9 @@ function VendorLayoutInner() {
     }
     clearOrganizerSession();
     localStorage.removeItem("organizerLogo");
-    // Hard navigation wipes in-memory state; the auth guard then shows the login page.
-    window.location.assign(ORGANIZER_AUTH_PATH);
+    // Hard navigation wipes in-memory state; send the user to the external sign-in page.
+    clearRedirectGuard();
+    window.location.assign(buildOrganizerAuthUrl());
   };
 
   const sidebarContent = () => (

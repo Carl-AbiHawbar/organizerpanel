@@ -289,9 +289,10 @@ export function buildMapFromSpec(spec: MapSpec, baseName?: string): SeatMap {
   let cursorY = 60;
   const els: SeatMapElement[] = [];
 
+  // cursorY is the running "place the next auto-flowed element below here" line. Every element
+  // (auto OR explicitly positioned) advances it past its own footprint, so a tall element with an
+  // explicit y can't be overlapped by a later auto-flowed one.
   for (const s of spec.elements) {
-    const autoX = s.x == null;
-    const autoY = s.y == null;
     if (s.kind === "seats") {
       const el = createElement("seatRows", 0, 0) as SeatRowsElement;
       el.rows = s.rows;
@@ -307,7 +308,7 @@ export function buildMapFromSpec(spec: MapSpec, baseName?: string): SeatMap {
       el.x = s.x ?? Math.round(centerX - w / 2);
       el.y = s.y ?? cursorY;
       els.push(el);
-      if (autoY) cursorY = el.y + s.rows * ROW_SP + 60;
+      cursorY = Math.max(cursorY, el.y + s.rows * ROW_SP + 60);
     } else if (s.kind === "tables") {
       const total = s.count ?? (s.gridRows ?? 1) * (s.gridCols ?? 1);
       const cols = s.gridCols ?? Math.ceil(Math.sqrt(total));
@@ -328,7 +329,7 @@ export function buildMapFromSpec(spec: MapSpec, baseName?: string): SeatMap {
           els.push(t);
         }
       }
-      if (autoY) cursorY = startY + (rows - 1) * TABLE_GAP_Y + 130;
+      cursorY = Math.max(cursorY, startY + (rows - 1) * TABLE_GAP_Y + 130);
     } else if (s.kind === "zone") {
       const el = createElement("zone", 0, 0) as ZoneElement;
       el.width = s.width ?? 360;
@@ -340,7 +341,7 @@ export function buildMapFromSpec(spec: MapSpec, baseName?: string): SeatMap {
       el.x = s.x ?? Math.round(centerX - el.width / 2);
       el.y = s.y ?? cursorY;
       els.push(el);
-      if (autoY) cursorY = el.y + el.height + 60;
+      cursorY = Math.max(cursorY, el.y + el.height + 60);
     } else if (s.kind === "object") {
       const el = createElement("object", 0, 0) as ObjectElement;
       el.kind = s.object;
@@ -351,7 +352,7 @@ export function buildMapFromSpec(spec: MapSpec, baseName?: string): SeatMap {
       el.x = s.x ?? Math.round(centerX - el.width / 2);
       el.y = s.y ?? cursorY;
       els.push(el);
-      if (autoY) cursorY = el.y + el.height + 60;
+      cursorY = Math.max(cursorY, el.y + el.height + 60);
     } else if (s.kind === "text") {
       const el = createElement("label", s.x ?? Math.round(centerX - 40), s.y ?? cursorY);
       if (el.type === "label") {
@@ -359,9 +360,8 @@ export function buildMapFromSpec(spec: MapSpec, baseName?: string): SeatMap {
         el.fontSize = s.fontSize ?? 28;
       }
       els.push(el);
-      if (autoY) cursorY = (s.y ?? cursorY) + (s.fontSize ?? 28) + 40;
+      cursorY = Math.max(cursorY, (s.y ?? cursorY) + (s.fontSize ?? 28) + 40);
     }
-    void autoX;
   }
 
   map.elements = els;

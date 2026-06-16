@@ -445,7 +445,7 @@ export default function VendorAnalytics() {
   );
 
   const data = analytics.data;
-  const events = eventsState.data ?? [];
+  const events = useMemo(() => eventsState.data ?? [], [eventsState.data]);
   const ordersData = ordersState.data;
   const attendeesData = attendeesState.data;
   const reports = reportsState.data ?? [];
@@ -1090,7 +1090,7 @@ export default function VendorAnalytics() {
 
   /* ── Repeat attendees (insights tab) ── */
 
-  const repeatRows = data?.repeatAttendees ?? [];
+  const repeatRows = useMemo(() => data?.repeatAttendees ?? [], [data]);
   const filteredRepeat = useMemo(() => {
     const q = attendeeQuery.trim().toLowerCase();
     if (!q) return repeatRows;
@@ -1787,17 +1787,6 @@ export default function VendorAnalytics() {
                 icon={FileText}
                 title="No scheduled reports yet"
                 hint="Create one to get periodic summaries by email once delivery is configured."
-                action={
-                  canEdit ? (
-                    <Button
-                      variant="outline"
-                      className="h-11 sm:h-10 bg-[#F6F6D6]/5 border-[#F6F6D6]/10 text-zinc-300 hover:bg-[#F6F6D6]/10"
-                      onClick={() => setCreateOpen(true)}
-                    >
-                      <Plus className="h-4 w-4 mr-1" /> Create Report
-                    </Button>
-                  ) : undefined
-                }
               />
             </div>
           ) : (

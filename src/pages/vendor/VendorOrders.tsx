@@ -529,6 +529,7 @@ export default function VendorOrders() {
                   key={item.name}
                   type="button"
                   aria-pressed={active}
+                  aria-label={item.name}
                   onClick={() => {
                     if (filterType === "tier") {
                       setSelectedTier(selectedTier === item.name ? "all" : item.name);

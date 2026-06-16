@@ -219,9 +219,9 @@ function ElementEditor({
         <div className="grid grid-cols-2 gap-2">
           <NumField label="Rows" value={el.rows} min={1} max={100} onChange={(v) => onPatch(el.id, { rows: Math.max(1, Math.round(v)) }, ck("rows"))} disabled={!canEdit} />
           <NumField label="Seats / row" value={el.cols} min={1} max={120} onChange={(v) => onPatch(el.id, { cols: Math.max(1, Math.round(v)) }, ck("cols"))} disabled={!canEdit} />
-          <NumField label="Seat gap" value={el.seatSpacing} min={12} max={80} onChange={(v) => onPatch(el.id, { seatSpacing: v }, ck("ss"))} disabled={!canEdit} />
-          <NumField label="Row gap" value={el.rowSpacing} min={14} max={120} onChange={(v) => onPatch(el.id, { rowSpacing: v }, ck("rs"))} disabled={!canEdit} />
-          <NumField label="Seat size" value={el.seatRadius} min={4} max={24} onChange={(v) => onPatch(el.id, { seatRadius: v }, ck("sr"))} disabled={!canEdit} />
+          <NumField label="Seat gap" value={el.seatSpacing} min={12} max={80} onChange={(v) => onPatch(el.id, { seatSpacing: Math.max(1, v) }, ck("ss"))} disabled={!canEdit} />
+          <NumField label="Row gap" value={el.rowSpacing} min={14} max={120} onChange={(v) => onPatch(el.id, { rowSpacing: Math.max(1, v) }, ck("rs"))} disabled={!canEdit} />
+          <NumField label="Seat size" value={el.seatRadius} min={4} max={24} onChange={(v) => onPatch(el.id, { seatRadius: Math.max(1, v) }, ck("sr"))} disabled={!canEdit} />
           <NumField label="Curve" value={el.curve} min={-200} max={200} step={5} onChange={(v) => onPatch(el.id, { curve: v }, ck("curve"))} disabled={!canEdit} />
         </div>
         <div className="flex items-center justify-between gap-2">
@@ -289,9 +289,9 @@ function ElementEditor({
         </div>
         <div className="grid grid-cols-2 gap-2">
           <NumField label="Seats" value={el.seats} min={1} max={40} onChange={(v) => onPatch(el.id, { seats: Math.max(1, Math.round(v)) }, ck("seats"))} disabled={!canEdit} />
-          <NumField label={el.shape === "round" ? "Diameter" : "Width"} value={el.width} min={40} max={400} onChange={(v) => onPatch(el.id, { width: v }, ck("w"))} disabled={!canEdit} />
+          <NumField label={el.shape === "round" ? "Diameter" : "Width"} value={el.width} min={40} max={400} onChange={(v) => onPatch(el.id, { width: Math.max(1, v) }, ck("w"))} disabled={!canEdit} />
           {el.shape === "rect" && (
-            <NumField label="Depth" value={el.height} min={30} max={300} onChange={(v) => onPatch(el.id, { height: v }, ck("h"))} disabled={!canEdit} />
+            <NumField label="Depth" value={el.height} min={30} max={300} onChange={(v) => onPatch(el.id, { height: Math.max(1, v) }, ck("h"))} disabled={!canEdit} />
           )}
         </div>
       </div>
@@ -312,8 +312,8 @@ function ElementEditor({
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <NumField label="Width" value={el.width} min={40} onChange={(v) => onPatch(el.id, { width: v }, ck("w"))} disabled={!canEdit} />
-          <NumField label="Height" value={el.height} min={40} onChange={(v) => onPatch(el.id, { height: v }, ck("h"))} disabled={!canEdit} />
+          <NumField label="Width" value={el.width} min={40} onChange={(v) => onPatch(el.id, { width: Math.max(1, v) }, ck("w"))} disabled={!canEdit} />
+          <NumField label="Height" value={el.height} min={40} onChange={(v) => onPatch(el.id, { height: Math.max(1, v) }, ck("h"))} disabled={!canEdit} />
         </div>
         <NumField label="Standing capacity" value={el.capacity} min={0} onChange={(v) => onPatch(el.id, { capacity: Math.max(0, Math.round(v)) }, ck("cap"))} disabled={!canEdit} />
       </div>
@@ -349,8 +349,8 @@ function ElementEditor({
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <NumField label="Width" value={el.width} min={20} onChange={(v) => onPatch(el.id, { width: v }, ck("w"))} disabled={!canEdit} />
-          <NumField label="Height" value={el.height} min={20} onChange={(v) => onPatch(el.id, { height: v }, ck("h"))} disabled={!canEdit} />
+          <NumField label="Width" value={el.width} min={20} onChange={(v) => onPatch(el.id, { width: Math.max(1, v) }, ck("w"))} disabled={!canEdit} />
+          <NumField label="Height" value={el.height} min={20} onChange={(v) => onPatch(el.id, { height: Math.max(1, v) }, ck("h"))} disabled={!canEdit} />
         </div>
       </div>
     );
@@ -362,7 +362,7 @@ function ElementEditor({
         <Label className="text-xs">Text</Label>
         <Input value={el.text} disabled={!canEdit} onChange={(e) => onPatch(el.id, { text: e.target.value }, ck("text"))} className="h-9" />
       </div>
-      <NumField label="Font size" value={el.fontSize} min={8} max={120} onChange={(v) => onPatch(el.id, { fontSize: v }, ck("fs"))} disabled={!canEdit} />
+      <NumField label="Font size" value={el.fontSize} min={8} max={120} onChange={(v) => onPatch(el.id, { fontSize: Math.max(1, v) }, ck("fs"))} disabled={!canEdit} />
     </div>
   );
 }
@@ -449,7 +449,7 @@ export function SeatMapInspector(props: SeatMapInspectorProps) {
 
         <Section title="Transform">
           <div className="flex items-center gap-2">
-            <NumField label="Rotation°" value={Math.round(el.rotation || 0)} onChange={(v) => props.onPatchElement(el.id, { rotation: v }, `${el.id}:rot`)} disabled={!canEdit} />
+            <NumField label="Rotation°" value={Math.round(el.rotation || 0)} onChange={(v) => props.onPatchElement(el.id, { rotation: ((Math.round(v) % 360) + 360) % 360 }, `${el.id}:rot`)} disabled={!canEdit} />
             <div className="flex items-end gap-1 pb-px">
               <Button variant="outline" size="sm" className="h-9 px-2" onClick={() => props.onRotateSelected(-15)} disabled={!canEdit}>-15°</Button>
               <Button variant="outline" size="sm" className="h-9 px-2" onClick={() => props.onRotateSelected(15)} disabled={!canEdit}>+15°</Button>

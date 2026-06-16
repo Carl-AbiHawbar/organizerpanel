@@ -267,7 +267,7 @@ export default function VendorFinance() {
 
   const availableBalance = wallet.data?.balance ?? 0;
   const destList = destinations.data ?? [];
-  const allWithdrawals = withdrawals.data ?? [];
+  const allWithdrawals = useMemo(() => withdrawals.data ?? [], [withdrawals.data]);
 
   const anyRefreshing = wallet.refreshing || withdrawals.refreshing || destinations.refreshing;
   const lastUpdated = useMemo(() => {
@@ -739,13 +739,6 @@ export default function VendorFinance() {
             icon={CreditCard}
             title="No payout destinations yet"
             hint="Add a bank account or wallet so withdrawals know where to go."
-            action={
-              canEdit ? (
-                <Button variant="outline" className="h-11 sm:h-10" onClick={() => setAddOpen(true)}>
-                  <Plus className="h-4 w-4 mr-1.5" /> Add Destination
-                </Button>
-              ) : undefined
-            }
           />
         ) : (
           <div className={cn("space-y-2 transition-opacity", destinations.refreshing && "opacity-60")}>
