@@ -5,6 +5,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InstallmentsPanel } from "@/components/vendor/InstallmentsPanel";
 import {
@@ -40,10 +42,16 @@ import {
   organizerPublishFlow,
   organizerEventsBulk,
   deleteOrganizerEvent,
+  fetchEventPresale,
+  updateEventPresale,
+  fetchEventPresaleSignups,
   type OrganizerOrder,
   type OrganizerAttendee,
   type PrLink,
   type EventTicketTypeStat,
+  type EventShowtimeStat,
+  type PresaleField,
+  type EventPresaleSignup,
 } from "@/services/organizerApi";
 import { useOrganizer } from "@/contexts/OrganizerContext";
 import { useOrganizerData, useSoftData } from "@/hooks/useOrganizerData";
@@ -69,11 +77,17 @@ import {
 } from "@/lib/guestList";
 import { readGuestFile } from "@/lib/xlsxReader";
 import { cn } from "@/lib/utils";
+import { buildOrganizerShareUrl } from "@/lib/prUrl";
 import { useSwipe } from "@/hooks/useSwipe";
 import { useActiveTabScrollIntoView } from "@/hooks/useActiveTabScrollIntoView";
 
 type EventData = Awaited<ReturnType<typeof fetchOrganizerEvent>>;
 const GUEST_PAGE_SIZE = 25;
+// IN20 presale tab — sensible starting fields for an organizer who hasn't configured one yet.
+const DEFAULT_PRESALE_FIELDS: PresaleField[] = [
+  { key: "name", label: "Full name", type: "text", required: true },
+  { key: "email", label: "Email", type: "email", required: true },
+];
 
 const statusActions: Record<string, { label: string; available: boolean }> = {
   live: { label: "Unpublish", available: true },
@@ -104,7 +118,7 @@ export default function VendorEventDetail() {
   // Controlled tabs so a left/right swipe can move between sections and the active
   // trigger auto-scrolls into view. tabKeys mirrors the rendered TabsTriggers.
   const [tab, setTab] = useState("overview");
-  const tabKeys = ["overview", "tickets", ...(can("orders", "view") ? ["installments"] : []), "guestlist", "pr", "orders", "attendees", "checkin", "media", "publish"];
+  const tabKeys = ["overview", "tickets", ...(can("orders", "view") ? ["installments"] : []), "guestlist", "pr", "presale", "orders", "attendees", "checkin", "media", "publish"];
   const goTab = (dir: 1 | -1) => {
     const next = tabKeys[tabKeys.indexOf(tab) + dir];
     if (next) setTab(next);
@@ -123,6 +137,8 @@ export default function VendorEventDetail() {
   const scannersQ = useSoftData(() => fetchScanners(), [id]);
   const analyticsQ = useSoftData(() => fetchAnalytics("last-30", id), [id]);
   const prAccountsQ = useSoftData(() => fetchPrAccounts(), []);
+  const presaleQ = useSoftData(() => (id ? fetchEventPresale(id) : Promise.resolve(null)), [id]);
+  const presaleSignupsQ = useSoftData(() => (id ? fetchEventPresaleSignups(id) : Promise.resolve([])), [id]);
 
   // Local copies that allow optimistic updates (check-in toggle, tags, PR active…).
   const [ev, setEv] = useState<EventData | null>(null);
@@ -132,6 +148,23 @@ export default function VendorEventDetail() {
   const [prLinks, setPrLinks] = useState<PrLink[]>([]);
   useEffect(() => { if (prLinksQ.data) setPrLinks(prLinksQ.data); }, [prLinksQ.data]);
 
+  // Presale tab (IN20) — editable copy of the event's single presale config, synced
+  // whenever a fresh fetch lands (mirrors the prLinks pattern above).
+  const [presaleEnabled, setPresaleEnabled] = useState(false);
+  const [presaleHeadline, setPresaleHeadline] = useState("");
+  const [presaleDescription, setPresaleDescription] = useState("");
+  const [presaleFields, setPresaleFields] = useState<PresaleField[]>(DEFAULT_PRESALE_FIELDS);
+  const [presaleUrl, setPresaleUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!presaleQ.data) return;
+    const p = presaleQ.data.presale;
+    setPresaleEnabled(p ? p.enabled : false);
+    setPresaleHeadline(p ? p.headline : "");
+    setPresaleDescription(p ? p.description : "");
+    setPresaleFields(p && p.fields.length ? p.fields : DEFAULT_PRESALE_FIELDS);
+    setPresaleUrl(p ? p.publicUrl : null);
+  }, [presaleQ.data]);
+
   // Switching events keeps the data hooks' previous payload (stale-while-revalidate), so
   // clear the local optimistic copies immediately on id change. Otherwise the header/stats
   // and mutation targets would show the PREVIOUS event until the new fetch lands.
@@ -140,6 +173,7 @@ export default function VendorEventDetail() {
     setAttendees([]);
     setPrLinks([]);
     setOrderDetail(null);
+    setPresaleUrl(null);
   }, [id]);
 
   const orders = useMemo(() => ordersQ.data ?? [], [ordersQ.data]);
@@ -261,6 +295,10 @@ export default function VendorEventDetail() {
     ((Array.isArray(wizard.tickets) ? wizard.tickets : []) as { id: string; name: string; price: number; capacity: number; visibility?: string; installments?: { enabled?: boolean } }[]).map(
       (t) => ({ id: t.id, name: t.name, price: Number(t.price) || 0, capacity: Number(t.capacity) || 0, visibility: t.visibility || "public", sold: 0, holds: 0, installmentsEnabled: Boolean(t.installments?.enabled) })
     );
+
+  // IN23: per-showtime sold/revenue for a recurring event (e.g. an 8pm/10pm same-day comedy show)
+  // — each occurrence gets its own line since ticket types are shared across an event's showtimes.
+  const showtimes: EventShowtimeStat[] = ev?.showtimes ?? [];
 
   const currency = orders[0]?.currency;
 
@@ -451,7 +489,10 @@ export default function VendorEventDetail() {
 
   const handleShare = async () => {
     if (ev?.publicUrl) {
-      await navigator.clipboard.writeText(ev.publicUrl).catch(() => {});
+      // Roadmap SEO Q467: tag the organizer's own share link with UTM params so promoting it
+      // on their own socials is trackable, separate from the commission-based PR link system.
+      const shareUrl = buildOrganizerShareUrl(ev.publicUrl, ev.id);
+      await navigator.clipboard.writeText(shareUrl).catch(() => {});
       toast({ title: "Public link copied", description: ev.publicUrl });
     } else {
       toast({ title: "Event is not live yet", description: "Publish it first to get a public link.", variant: "destructive" });
@@ -626,6 +667,43 @@ export default function VendorEventDetail() {
     }
   };
 
+  /* Presale tab (IN20) — one field-list editor + a single save that persists
+     enabled/headline/description/fields together (token stays stable server-side). */
+  const [presaleBusy, setPresaleBusy] = useState(false);
+  const addPresaleField = () => {
+    setPresaleFields((prev) => [...prev, { key: "", label: "", type: "text", required: false }]);
+  };
+  const updatePresaleField = (index: number, patch: Partial<PresaleField>) => {
+    setPresaleFields((prev) => prev.map((f, i) => (i === index ? { ...f, ...patch } : f)));
+  };
+  const removePresaleField = (index: number) => {
+    setPresaleFields((prev) => prev.filter((_, i) => i !== index));
+  };
+  const handleSavePresale = async () => {
+    if (!id) return;
+    if (presaleFields.length === 0) {
+      toast({ title: "Add at least one field", variant: "destructive" });
+      return;
+    }
+    setPresaleBusy(true);
+    try {
+      const res = await updateEventPresale(id, {
+        enabled: presaleEnabled,
+        headline: presaleHeadline,
+        description: presaleDescription,
+        fields: presaleFields,
+      });
+      setPresaleUrl(res.publicUrl);
+      toast({ title: "Presale page saved" });
+      await presaleQ.refresh();
+      await presaleSignupsQ.refresh();
+    } catch (e) {
+      toast({ title: e instanceof Error ? e.message : "Could not save presale page", variant: "destructive" });
+    } finally {
+      setPresaleBusy(false);
+    }
+  };
+
   const handleCoverUpload = async (file: File) => {
     if (!file.type.startsWith("image/")) {
       toast({ title: "Not an image", description: "Use png, jpg, webp or gif.", variant: "destructive" });
@@ -696,6 +774,10 @@ export default function VendorEventDetail() {
   const action = statusActions[ev.status] || { label: "—", available: false };
   const canEdit = can("events", "edit");
   const canPr = can("pr", "edit"); // PR endpoints are gated by the "pr" module, not "events"
+  const presaleSignups: EventPresaleSignup[] = presaleSignupsQ.data ?? [];
+  // Columns come from the SAVED config (not the in-progress edit buffer) so the signups
+  // table always matches what visitors actually saw when they submitted.
+  const presaleSignupColumns = presaleQ.data?.presale?.fields ?? [];
   const orderFiltersActive = Boolean(orderSearch.trim()) || orderStatus !== "all";
   const attFiltersActive = Boolean(attSearch.trim()) || attFilter !== "all";
 
@@ -952,6 +1034,66 @@ export default function VendorEventDetail() {
 
         {/* Tickets */}
         <TabsContent value="tickets" className="glass-card rounded-xl overflow-hidden">
+          {/* IN23: same event, multiple showtimes (e.g. an 8pm/10pm same-day comedy show) — each
+              showtime has its own capacity, sold count and revenue since ticket types are shared
+              across all of an event's showtimes. */}
+          {showtimes.length > 0 ? (
+            <div className="border-b border-border p-4 space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold">Showtimes</h3>
+                <p className="text-xs text-muted-foreground">Each showtime has its own sell-through and revenue — ticket types are shared across all of them.</p>
+              </div>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-border">
+                      <TableHead>Showtime</TableHead><TableHead className="w-[220px]">Sell-through</TableHead>
+                      <TableHead className="text-right">Revenue</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {showtimes.map((s) => {
+                      const label = new Date(s.date).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+                      const cap = s.capacity ?? 0;
+                      return (
+                        <TableRow key={s.id} className="border-border">
+                          <TableCell className="font-medium">{label}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2.5">
+                              <Bar value={s.sold} max={cap} className="w-28" />
+                              <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                                {fmtNumber(s.sold)} / {cap > 0 ? fmtNumber(cap) : "∞"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell className="font-medium text-right tabular-nums">{fmtMoney(s.revenue, currency)}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className="md:hidden divide-y divide-border">
+                {showtimes.map((s) => {
+                  const label = new Date(s.date).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+                  const cap = s.capacity ?? 0;
+                  return (
+                    <div key={s.id} className="py-2 space-y-2">
+                      <p className="font-medium text-sm">{label}</p>
+                      <div className="flex items-center gap-2.5">
+                        <Bar value={s.sold} max={cap} className="flex-1" />
+                        <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">{fmtNumber(s.sold)} / {cap > 0 ? fmtNumber(cap) : "∞"}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                        <span>Revenue</span>
+                        <span className="text-sm font-medium text-foreground">{fmtMoney(s.revenue, currency)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
           {ticketTypes.length === 0 ? (
             <EmptyState
               icon={Ticket}
@@ -1381,6 +1523,173 @@ export default function VendorEventDetail() {
               </div>
             </div>
           )}
+        </TabsContent>
+
+        {/* Presale signup page (IN20) — mint a public link + form BEFORE tickets go on sale. */}
+        <TabsContent value="presale" className="glass-card rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-border flex items-center justify-between gap-3 flex-wrap">
+            <h3 className="font-semibold">Presale Signup Page</h3>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="presale-enabled" className="text-xs text-muted-foreground">
+                {presaleEnabled ? "Enabled" : "Disabled"}
+              </Label>
+              <Switch
+                id="presale-enabled"
+                checked={presaleEnabled}
+                onCheckedChange={setPresaleEnabled}
+                disabled={!canEdit || presaleBusy}
+                aria-label="Enable presale signup page"
+              />
+            </div>
+          </div>
+          <div className={cn("p-4 space-y-5", presaleQ.refreshing && "opacity-60 transition-opacity")}>
+            <p className="text-xs text-muted-foreground">
+              Collect signups for this event before tickets go on sale — share the public link below and
+              visitors fill out the form you configure here.
+            </p>
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="presale-headline">Headline</Label>
+                <Input
+                  id="presale-headline"
+                  value={presaleHeadline}
+                  onChange={(e) => setPresaleHeadline(e.target.value)}
+                  placeholder="Tickets go on sale soon — get notified first"
+                  maxLength={255}
+                  disabled={!canEdit}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="presale-description">Description</Label>
+                <Textarea
+                  id="presale-description"
+                  value={presaleDescription}
+                  onChange={(e) => setPresaleDescription(e.target.value)}
+                  placeholder="Tell people what to expect and when tickets open."
+                  rows={3}
+                  disabled={!canEdit}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Form fields</Label>
+                {canEdit && (
+                  <Button variant="outline" size="sm" className="h-8" onClick={addPresaleField}>
+                    <Plus className="h-3 w-3 mr-1" /> Add field
+                  </Button>
+                )}
+              </div>
+              <div className="space-y-2">
+                {presaleFields.map((f, i) => (
+                  <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-2.5">
+                    <Input
+                      value={f.key}
+                      onChange={(e) => updatePresaleField(i, { key: e.target.value })}
+                      placeholder="key"
+                      disabled={!canEdit}
+                      className="w-24 h-9 text-xs font-mono"
+                      aria-label={`Field ${i + 1} key`}
+                    />
+                    <Input
+                      value={f.label}
+                      onChange={(e) => updatePresaleField(i, { label: e.target.value })}
+                      placeholder="Label shown to visitors"
+                      disabled={!canEdit}
+                      className="flex-1 min-w-[140px] h-9 text-sm"
+                      aria-label={`Field ${i + 1} label`}
+                    />
+                    <Select
+                      value={f.type}
+                      onValueChange={(v) => updatePresaleField(i, { type: v as PresaleField["type"] })}
+                      disabled={!canEdit}
+                    >
+                      <SelectTrigger className="w-28 h-9 text-xs"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="text">Text</SelectItem>
+                        <SelectItem value="email">Email</SelectItem>
+                        <SelectItem value="phone">Phone</SelectItem>
+                        <SelectItem value="textarea">Long text</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap">
+                      <Checkbox
+                        checked={f.required}
+                        onCheckedChange={(checked) => updatePresaleField(i, { required: Boolean(checked) })}
+                        disabled={!canEdit}
+                      />
+                      Required
+                    </label>
+                    {canEdit && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-[#9C9C78] hover:text-destructive"
+                        aria-label={`Remove field ${f.label || f.key || i + 1}`}
+                        onClick={() => removePresaleField(i)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                {presaleFields.length === 0 && (
+                  <p className="text-xs text-muted-foreground">No fields yet — add at least one so visitors can sign up.</p>
+                )}
+              </div>
+            </div>
+
+            {canEdit && (
+              <Button size="sm" className="h-9" disabled={presaleBusy} onClick={() => void handleSavePresale()}>
+                {presaleBusy ? "Saving…" : "Save presale page"}
+              </Button>
+            )}
+
+            {presaleUrl && (
+              <div className="flex items-center gap-2 rounded-lg border border-border p-3">
+                <Link2 className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span className="text-xs font-mono truncate flex-1">{presaleUrl}</span>
+                <CopyButton text={presaleUrl} label="Copy presale link" toastTitle="Presale link copied" />
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-border">
+            <div className="p-4 flex items-center justify-between gap-2 flex-wrap">
+              <h3 className="font-semibold">
+                Signups {presaleSignups.length > 0 && <span className="text-sm text-muted-foreground font-normal">({presaleSignups.length})</span>}
+              </h3>
+            </div>
+            {presaleSignups.length === 0 ? (
+              <EmptyState
+                icon={Share2}
+                title="No signups yet"
+                hint="Signups appear here as soon as visitors fill out the presale form."
+              />
+            ) : (
+              <div className={cn("overflow-x-auto", presaleSignupsQ.refreshing && "opacity-60 transition-opacity")}>
+                <Table>
+                  <TableHeader>
+                    <TableRow className="border-border">
+                      {presaleSignupColumns.map((f) => <TableHead key={f.key}>{f.label || f.key}</TableHead>)}
+                      <TableHead>Submitted</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {presaleSignups.map((s) => (
+                      <TableRow key={s.id} className="border-border">
+                        {presaleSignupColumns.map((f) => (
+                          <TableCell key={f.key} className="text-sm">{s.data[f.key] ?? "—"}</TableCell>
+                        ))}
+                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">{fmtDateTime(s.createdAt)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </div>
         </TabsContent>
 
         {/* Orders */}

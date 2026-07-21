@@ -68,6 +68,7 @@ import { useOrganizerData } from "@/hooks/useOrganizerData";
 import { downloadXlsx } from "@/lib/xlsx";
 import { fmtDate, fmtMoney, fmtNumber, fmtTimeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { buildOrganizerShareUrl } from "@/lib/prUrl";
 
 type EventRow = OrganizerEventRow;
 
@@ -433,7 +434,9 @@ export default function VendorEvents() {
   const copyPublicLink = async (event: EventRow) => {
     if (!event.publicUrl) return;
     try {
-      await navigator.clipboard.writeText(event.publicUrl);
+      // Roadmap SEO Q467: tag the organizer's own share link with UTM params so promoting it
+      // on their own socials is trackable, separate from the commission-based PR link system.
+      await navigator.clipboard.writeText(buildOrganizerShareUrl(event.publicUrl, event.id));
       toast({ title: "Public link copied", description: event.title });
     } catch {
       toast({ title: "Could not copy link", variant: "destructive" });

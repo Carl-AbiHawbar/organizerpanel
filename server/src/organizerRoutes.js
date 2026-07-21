@@ -3,12 +3,18 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
+import sharp from 'sharp';
 import { query } from './db.js';
 import { authCredentialsLimiter, uploadsLimiter, autoLoginLimiter, assistantBurstLimiter, assistantUserLimiter } from './security-middleware.js';
 import { generateBase32Secret, verifyTotp, otpauthUri, generateOtpCode } from './totp.js';
 import { buildSystemPrompt, REFUSAL_REPLY, NOT_CONFIGURED_REPLY, EMPTY_REPLY } from './assistant/knowledge.js';
 import { classifyMessage } from './assistant/gate.js';
 import { callAssistant, isAssistantConfigured, AssistantError } from './assistant/provider.js';
+import { sendMail, sendWhatsApp } from './mailer.js';
+import { warmInstallmentBounds, getInstallmentBounds } from './installmentMath.js';
+import { getSettingNumber } from './settingsClient.js';
+import { verifyAndReencodeImage, SHARP_FORMAT_BY_EXT } from './imageValidation.js';
+import { extractRecurrence } from './recurrence.js';
 
 export const ORG_MODULES = [
   'dashboard',
@@ -26,7 +32,11 @@ export const ORG_MODULES = [
 
 const LEVEL = { none: 0, view: 1, edit: 2 };
 
-const SESSION_MINUTES = Number(process.env.ORG_SESSION_MINUTES) || 60 * 24 * 30; // 30 days — no-login panel
+// Phase 3 settings console: auth.organizer_session_minutes is the live source; ORG_SESSION_MINUTES
+// env var is now a fallback-of-fallback only (kept so an unset settings row still behaves exactly
+// as before this change — 30 days). Also fixes drift with Tazaker-Elio's own hardcoded session
+// length during the cross-origin organizer-login handoff — both now read this same settings key.
+const SESSION_MINUTES_ENV_DEFAULT = Number(process.env.ORG_SESSION_MINUTES) || 60 * 24 * 30; // 30 days — no-login panel
 const AUTO_LOGIN = process.env.AUTO_LOGIN !== '0';
 const DEFAULT_ORG_NAME = process.env.DEFAULT_ORG_NAME || 'Tazaker Organizer';
 const DEFAULT_ORG_EMAIL = (process.env.DEFAULT_ORG_EMAIL || 'organizer@tazaker.co').trim().toLowerCase();
@@ -42,6 +52,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const UPLOAD_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
+// Reverse of SHARP_FORMAT_BY_EXT — the extension a re-encoded upload is actually saved under.
+const EXT_BY_FORMAT = { jpeg: '.jpg', png: '.png', webp: '.webp', gif: '.gif' };
+// SEO fix batch 2026-07-21 (Q401): width variants written alongside the full-size upload so a
+// phone never has to download a desktop-resolution card image — `<name>-800w.webp` / `-400w.webp`
+// next to `<name>.webp`. Naming convention only (no DB column), so Tazaker-Elio's read side can
+// derive srcset URLs from the one path it already stores. Skipped for gif (animated; same
+// "left alone" call as the webp re-encode above).
+const RESPONSIVE_WIDTHS = [800, 400];
 
 /* ---------------- Two-factor auth ---------------- */
 const TWO_FA_ISSUER = process.env.TWO_FA_ISSUER || DEFAULT_ORG_NAME;
@@ -167,7 +185,8 @@ const SOLD_STATUSES = new Set(['confirmed', 'refund_requested']);
 
 function createSessionToken() {
   const token = `org_${crypto.randomBytes(24).toString('hex')}`;
-  const expiresAt = new Date(Date.now() + SESSION_MINUTES * 60 * 1000);
+  const sessionMinutes = getSettingNumber('auth.organizer_session_minutes', SESSION_MINUTES_ENV_DEFAULT);
+  const expiresAt = new Date(Date.now() + sessionMinutes * 60 * 1000);
   return { token, expiresAt };
 }
 
@@ -276,6 +295,14 @@ function hasSellableInventory(wizard) {
   return wizardTickets(wizard).some((t) => Number(t.capacity) > 0);
 }
 
+// Q394: organizers must write a real description before an event can be submitted/published.
+// Kept simple per owner's note — one plain length floor, no separate approval step.
+const MIN_EVENT_DESCRIPTION_LENGTH = 200;
+
+function hasMinDescriptionLength(wizard) {
+  return String(wizard?.basics?.description ?? '').trim().length >= MIN_EVENT_DESCRIPTION_LENGTH;
+}
+
 function parseItems(itemsJson) {
   try {
     const a = typeof itemsJson === 'string' ? JSON.parse(itemsJson) : itemsJson;
@@ -331,9 +358,15 @@ async function getOrgOrders(orgId, eventId = null) {
       amount: round2(o.total),
       subtotal: round2(o.subtotal),
       fees: round2(o.fees),
+      discount: round2(o.discount),
+      paymentMode: o.payment_mode || 'full',
       currency: o.currency || 'USD',
       status: o.status || 'confirmed',
       ticketCode: o.ticket_code || undefined,
+      // IN23: one order books exactly one occurrence/showtime (Tazaker-Elio buyer-account.js "Design
+      // C" — one order = one occurrence). Surfaced so computeOrgStats can total sold/revenue PER
+      // SHOWTIME, not just per ticket type (ticket types are shared across an event's showtimes).
+      occurrenceId: o.occurrence_id || null,
       quantity: orderQty(items),
       ticketType: orderTicketType(items),
       zone: orderZone(items),
@@ -354,13 +387,48 @@ async function getOrgCheckins(orgId) {
   return query('SELECT id, event_id, order_id, ticket_code, qty, source, scanner_id, created_at FROM organizer_checkins WHERE org_id = ?', [orgId]);
 }
 
+// Q76 (2026-07-20): net ticket principal actually COLLECTED for one order, in integer cents —
+// the only valid basis for an organizer's payable balance/net revenue. A full-payment order
+// collects subtotal-discount immediately; a still-active (not fully paid) installment plan has
+// only collected paid_cents so far — its seat is "reserved", not "sold", so the rest isn't
+// organizer money yet (forfeits to the platform on default, per Q71/Q72). MUST stay byte-identical
+// in what it returns to tazaker-admin's own orderNetCollectedCents (adminRoutes.js) — contract §4,
+// [[Cross-Project Gotchas]] #13. (Restores logic lost when org-panel's tree got git-reset — #38/#39.)
+function orderNetCollectedCents(o, installmentPaidByOrder) {
+  const grossCents = Math.round(Number(o.subtotal || 0) * 100);
+  const discountCents = Math.round(Number(o.discount || 0) * 100);
+  const entitlementCents = Math.max(0, grossCents - discountCents);
+  if (String(o.paymentMode || '') === 'installments') {
+    const paidCents = Math.max(0, Math.round(Number((installmentPaidByOrder && installmentPaidByOrder.get(o.id)) || 0)));
+    return Math.min(entitlementCents, paidCents);
+  }
+  return entitlementCents;
+}
+
+/** order_id -> Σ organizer_installment_plans.paid_cents, scoped to this org. */
+async function loadInstallmentPaidByOrder(orgId, orderIds) {
+  const ids = [...new Set((orderIds || []).filter(Boolean))];
+  const map = new Map();
+  if (!ids.length) return map;
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = await query(
+    `SELECT order_id, COALESCE(SUM(paid_cents), 0) AS paid_cents
+     FROM organizer_installment_plans WHERE org_id = ? AND order_id IN (${placeholders}) GROUP BY order_id`,
+    [orgId, ...ids],
+  ).catch(() => []);
+  for (const r of rows) map.set(r.order_id, Number(r.paid_cents) || 0);
+  return map;
+}
+
 /** Per-event + total stats computed from real orders and check-ins. */
 async function computeOrgStats(orgId) {
   const [orders, checkins] = await Promise.all([getOrgOrders(orgId), getOrgCheckins(orgId)]);
+  const soldOrders = orders.filter((o) => SOLD_STATUSES.has(o.status));
+  const installmentPaidByOrder = await loadInstallmentPaidByOrder(orgId, soldOrders.map((o) => o.id));
   const byEvent = new Map();
   const ensure = (eventId) => {
     if (!byEvent.has(eventId)) {
-      byEvent.set(eventId, { sold: 0, gross: 0, net: 0, checkins: 0, perType: new Map() });
+      byEvent.set(eventId, { sold: 0, gross: 0, net: 0, checkins: 0, perType: new Map(), perOccurrence: new Map() });
     }
     return byEvent.get(eventId);
   };
@@ -369,10 +437,18 @@ async function computeOrgStats(orgId) {
     const s = ensure(o.eventId);
     s.sold += o.quantity;
     s.gross = round2(s.gross + o.amount);
-    s.net = round2(s.net + o.subtotal);
+    s.net = round2(s.net + orderNetCollectedCents(o, installmentPaidByOrder) / 100);
     for (const it of o.items) {
       const keys = [it.id, it.name && it.name.toLowerCase()].filter(Boolean);
       for (const k of keys) s.perType.set(k, (s.perType.get(k) || 0) + (it.quantity || 0));
+    }
+    // IN23: one order = one showtime, so bucket the SAME order-level sold/gross by occurrenceId —
+    // gives "each showtime its own financial calculations" without re-deriving per-ticket-type math.
+    if (o.occurrenceId) {
+      const occ = s.perOccurrence.get(o.occurrenceId) || { sold: 0, gross: 0 };
+      occ.sold += o.quantity;
+      occ.gross = round2(occ.gross + o.amount);
+      s.perOccurrence.set(o.occurrenceId, occ);
     }
   }
   for (const c of checkins) {
@@ -386,6 +462,22 @@ async function computeOrgStats(orgId) {
     totals.net = round2(totals.net + s.net);
     totals.checkins += s.checkins;
   }
+  // Owner decision Q69 (2026-07-19): grace-hour installment late fees are extra platform-fee
+  // revenue — fold into gross only (never net, which is the organizer's own payout basis) so
+  // gross-minus-net, the fee total the Finance page shows the organizer, grows by exactly this.
+  let lateFees = 0;
+  try {
+    const [row] = await query(
+      `SELECT COALESCE(SUM(p.late_fee_cents), 0) AS late_fee_cents
+       FROM organizer_installment_payments p WHERE p.org_id = ? AND p.paid_at IS NOT NULL`,
+      [orgId]
+    );
+    lateFees = round2(Number(row?.late_fee_cents || 0) / 100);
+    if (lateFees) totals.gross = round2(totals.gross + lateFees);
+  } catch (e) {
+    console.error('installment late fees sum failed', e);
+  }
+  totals.lateFees = lateFees;
   return { orders, checkins, byEvent, totals };
 }
 
@@ -414,7 +506,7 @@ function absolutizeImage(p) {
  * upload and the organizer profile-picture upload so both enforce the exact same
  * extension whitelist and 8 MB cap. Throws an Error carrying a `.status` for the caller.
  */
-function saveUploadedImage(filename, dataBase64) {
+async function saveUploadedImage(filename, dataBase64) {
   const fail = (status, message) => {
     const e = new Error(message);
     e.status = status;
@@ -440,10 +532,30 @@ function saveUploadedImage(filename, dataBase64) {
     ext === '.gif'  ? buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38 :
     false;
   if (!_validMagic) throw fail(400, 'File content does not match the declared file type');
+  // SEO fix batch 2026-07-21 (Q400): verifyAndReencodeImage (imageValidation.js) already existed
+  // for exactly this but was never actually wired into the real upload path — event/logo uploads
+  // were writing the original PNG/JPEG bytes straight to disk unconverted. Every upload now gets
+  // re-encoded to webp (gif stays gif) before it touches disk, matching what Tazaker-Elio's own
+  // buyer-facing upload pipeline (server/src/imageValidation.js) already does.
+  const { buf: outBuf, format } = await verifyAndReencodeImage(buf, SHARP_FORMAT_BY_EXT[ext]);
+  const outExt = EXT_BY_FORMAT[format] || ext;
   const safeBase = slugify(path.basename(String(filename), ext)).slice(0, 60) || 'image';
-  const name = `${Date.now()}-${crypto.randomBytes(3).toString('hex')}-${safeBase}${ext}`;
-  fs.writeFileSync(path.join(UPLOADS_DIR, name), buf);
-  return { name, path: `/uploads/${name}`, bytes: buf.length };
+  const name = `${Date.now()}-${crypto.randomBytes(3).toString('hex')}-${safeBase}${outExt}`;
+  fs.writeFileSync(path.join(UPLOADS_DIR, name), outBuf);
+  // Q401: phone-sized siblings, best-effort — a variant failing to generate must never fail the
+  // upload itself, the full-size file above is already saved and usable on its own.
+  if (format !== 'gif') {
+    const base = name.slice(0, -outExt.length);
+    for (const w of RESPONSIVE_WIDTHS) {
+      try {
+        const small = await sharp(outBuf).resize({ width: w, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer();
+        fs.writeFileSync(path.join(UPLOADS_DIR, `${base}-${w}w.webp`), small);
+      } catch (e) {
+        console.error(`saveUploadedImage: ${w}w variant failed for ${name}`, e);
+      }
+    }
+  }
+  return { name, path: `/uploads/${name}`, bytes: outBuf.length };
 }
 
 /** Public organizer page on the ticket-selling site, or null when not yet published. */
@@ -479,6 +591,15 @@ function sessionPublicId(token) {
   return crypto.createHash('sha256').update(String(token)).digest('hex').slice(0, 16);
 }
 
+/** Q55: true when the organizer's sale/early-bird toggle is on AND salePrice is a real discount
+ *  (>0 and strictly below the base price) — a stale/invalid salePrice never silently discounts. */
+function ticketTypeOnSale(t) {
+  if (!t || !t.saleActive) return false;
+  const sale = round2(t.salePrice);
+  const base = round2(t.price);
+  return sale > 0 && sale < base;
+}
+
 /** Public ticket_types JSON per Tazaker-Elio contract: major units, available = capacity - sold - PR holds - installment-secured. */
 function publicTicketTypes(wizard, perType = new Map(), holds = new Map(), instHolds = new Map()) {
   return wizardTickets(wizard)
@@ -491,12 +612,17 @@ function publicTicketTypes(wizard, perType = new Map(), holds = new Map(), instH
       const held = holds.get(id) || holds.get(nameKey) || 0;
       const secured = instHolds.get(id) || instHolds.get(nameKey) || 0;
       const inst = sanitizeInstallmentConfig(t.installments);
+      // Q55: an active sale price IS the price charged/shown — original price + onSale flag ride
+      // along additively so Tazaker-Elio can block a promo code stacking on top of it without
+      // duplicating this computation (see buyer-account.js priceMap building).
+      const onSale = ticketTypeOnSale(t);
       return {
         id,
         name: String(t.name || 'General').slice(0, 200),
-        price: round2(t.price),
+        price: onSale ? round2(t.salePrice) : round2(t.price),
         capacity,
         available: Math.max(0, capacity - sold - held - secured),
+        ...(onSale ? { onSale: true, originalPrice: round2(t.price) } : {}),
         // Additive key: lets the public checkout offer "pay in installments" on this type.
         ...(inst ? { installments: inst } : {}),
       };
@@ -544,12 +670,23 @@ function sanitizeInstallmentConfig(raw) {
     const n = Math.floor(Number(v));
     return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
   };
+  // Phase 3 settings console: cadenceDays/graceDays clamp bounds are settings-backed (shared with
+  // installmentMath.js's own copy of this sanitizer via getInstallmentBounds() so both read the
+  // identical live values).
+  const bounds = getInstallmentBounds();
   return {
     enabled: true,
-    depositPct: num(raw.depositPct, INSTALLMENT_DEFAULTS.depositPct, 5, 95),
-    count: num(raw.count, INSTALLMENT_DEFAULTS.count, 1, 12),
-    cadenceDays: num(raw.cadenceDays, INSTALLMENT_DEFAULTS.cadenceDays, 1, 90),
-    graceDays: num(raw.graceDays, INSTALLMENT_DEFAULTS.graceDays, 0, 30),
+    // Q62/Q63/Q79 (2026-07-20 fix): depositPct + count are FIXED platform policy, never
+    // organizer-set — a raw.depositPct/raw.count from an old wizard save is ignored here, same as
+    // installmentMath.js's own sanitizeInstallmentConfig (used by Elio checkout + org-panel's
+    // box-office plan creation both already assume this everywhere else). This copy had drifted to
+    // still honor an organizer-supplied override, which could show/promise a different installment
+    // count on the storefront badge than what the real plan (Elio checkout, or this panel's own
+    // event-nears-<5-days override below) actually creates — fixed to stay byte-identical.
+    depositPct: INSTALLMENT_DEFAULTS.depositPct,
+    count: INSTALLMENT_DEFAULTS.count,
+    cadenceDays: num(raw.cadenceDays, INSTALLMENT_DEFAULTS.cadenceDays, bounds.cadenceMin, bounds.cadenceMax),
+    graceDays: num(raw.graceDays, INSTALLMENT_DEFAULTS.graceDays, bounds.graceMin, bounds.graceMax),
   };
 }
 
@@ -598,6 +735,45 @@ async function installmentHoldsForEvent(orgId, eventId) {
 }
 
 /**
+ * Q77: when a defaulted plan's spot frees up, email the FIFO waitlist (oldest first, up to
+ * `qty` people — one freed unit per person) with urgency, and drop a matching in-app
+ * notification. Scoped to this one event/ticket-type; a waitlist row with ticket_type_id=NULL
+ * means "any tier at this event" so it's eligible for any freed unit. Mirrors the buyer_orders
+ * default-notification pattern (buyer_notifications insert + sendMail) just above/below it.
+ */
+async function notifyWaitlistOnRelease(orgId, eventId, ticketTypeId, ticketTypeName, eventTitle, qty) {
+  const n = Math.max(1, Math.min(50, Math.floor(Number(qty) || 1)));
+  let waiters;
+  try {
+    waiters = await query(
+      `SELECT id, buyer_user_id, email FROM buyer_event_waitlist
+       WHERE event_id = ? AND status = 'waiting' AND (ticket_type_id IS NULL OR ticket_type_id = ?)
+       ORDER BY joined_at ASC LIMIT ${n}`,
+      [eventId, String(ticketTypeId || '')]
+    );
+  } catch (e) {
+    console.error('waitlist release lookup failed', e);
+    return;
+  }
+  const title = `A spot just opened up — ${eventTitle}`;
+  const body = `Good news — a "${ticketTypeName}" spot for "${eventTitle}" just came back on sale because another buyer's payment plan lapsed. You're next in line, but it's first-come-first-served again — hurry, it can go at any moment!`;
+  for (const w of waiters) {
+    try {
+      await query(`UPDATE buyer_event_waitlist SET status = 'notified', notified_at = NOW() WHERE id = ?`, [w.id]);
+      if (w.buyer_user_id) {
+        await query(
+          `INSERT INTO buyer_notifications (id, buyer_user_id, type, title, body, link) VALUES (?, ?, 'event', ?, ?, ?)`,
+          [crypto.randomUUID(), w.buyer_user_id, title, body, `/events/${eventId}`]
+        );
+      }
+      if (w.email) await sendMail({ to: w.email, subject: title, text: body });
+    } catch (e) {
+      console.error('waitlist release notify failed', e);
+    }
+  }
+}
+
+/**
  * Lazy default sweep: any active plan whose due date slipped past its grace
  * window defaults — the spot is released back to public sale, the buyer is
  * notified (when an order is linked) and the audit trail records it as a
@@ -605,12 +781,18 @@ async function installmentHoldsForEvent(orgId, eventId) {
  * reads pass their own orgId so lists are always settled before rendering.
  */
 export async function sweepInstallmentDefaults(orgId = null) {
-  let sql = `SELECT * FROM organizer_installment_plans
-             WHERE status = 'active' AND next_due_at IS NOT NULL
-               AND DATE_ADD(next_due_at, INTERVAL grace_days DAY) < NOW()`;
+  // A plan also defaults if its event has already started, even inside the
+  // grace window — the final installment must clear before the event (Q73).
+  let sql = `SELECT p.* FROM organizer_installment_plans p
+             LEFT JOIN organizer_events oe ON oe.id = p.event_id
+             WHERE p.status = 'active'
+               AND (
+                 (p.next_due_at IS NOT NULL AND DATE_ADD(p.next_due_at, INTERVAL p.grace_days DAY) < NOW())
+                 OR (oe.start_at IS NOT NULL AND oe.start_at < NOW())
+               )`;
   const params = [];
   if (orgId) {
-    sql += ' AND org_id = ?';
+    sql += ' AND p.org_id = ?';
     params.push(orgId);
   }
   const rows = await query(sql, params);
@@ -642,15 +824,116 @@ export async function sweepInstallmentDefaults(orgId = null) {
         console.error('installment default notification failed', e);
       }
     }
-    // Freed spots go straight back on sale on the public site.
+    // Freed spots go straight back on sale on the public site — UNLESS the ticket type is
+    // currently disabled/hidden by explicit organizer/admin action (visibility !== 'public'),
+    // in which case the freed unit must NOT return to sale or notify anyone (Q77): it just sits
+    // inert in the event's capacity pool until the organizer re-enables that type themselves.
+    // publicTicketTypes() already excludes non-public types from the resync regardless, so this
+    // check only gates the waitlist email (no point telling someone to hurry to buy something
+    // that isn't actually for sale).
     try {
       const [ev] = await query('SELECT * FROM organizer_events WHERE id = ? AND org_id = ?', [p.event_id, p.org_id]);
-      if (ev && ev.status === 'live') await syncEventToPublic(ev, p.org_id);
+      if (ev && ev.status === 'live') {
+        await syncEventToPublic(ev, p.org_id);
+        const tickets = wizardTickets(parseWizard(ev.wizard_json));
+        const t = tickets.find((tk, i) => String(tk.id ?? i + 1) === String(p.ticket_type_id))
+          || tickets.find((tk) => String(tk.name || '').toLowerCase() === String(p.ticket_type_name || '').toLowerCase());
+        const stillPublic = Boolean(t) && (t.visibility || 'public') === 'public';
+        if (stillPublic) {
+          await notifyWaitlistOnRelease(p.org_id, p.event_id, p.ticket_type_id, p.ticket_type_name, ev.title, p.qty);
+        }
+      }
     } catch (e) {
       console.error('installment default resync failed', e);
     }
   }
   return rows.length;
+}
+
+/**
+ * Payment-due reminders (Q547/Q548): a heads-up before next_due_at (a week before, then again
+ * the day before — reminder_week_sent_for / reminder_day_sent_for, added by migration 0014) plus
+ * an overdue warning fired once per due date during the grace window (reminder_sent_for, the
+ * original column added by migration 0013, repurposed as the "overdue" marker). Each marker
+ * stores the next_due_at it fired for so a plan whose date later shifts (extend/payment) fires again.
+ * Covers box-office plans (order_id IS NULL) too — those use the plan's own buyer_name/email/phone
+ * instead of a linked buyer account. Hourly timer in index.js alongside sweepInstallmentDefaults.
+ */
+export async function sweepInstallmentReminders(orgId = null) {
+  let sql = `SELECT p.*, oe.title AS event_title FROM organizer_installment_plans p
+             LEFT JOIN organizer_events oe ON oe.id = p.event_id
+             WHERE p.status = 'active' AND p.next_due_at IS NOT NULL`;
+  const params = [];
+  if (orgId) {
+    sql += ' AND p.org_id = ?';
+    params.push(orgId);
+  }
+  const rows = await query(sql, params);
+  let sent = 0;
+  for (const p of rows) {
+    const due = new Date(p.next_due_at).getTime();
+    if (!Number.isFinite(due)) continue;
+    const now = Date.now();
+    const graceEndsMs = due + (Number(p.grace_days) || 0) * 86400000;
+    const remaining = round2(Math.max(0, Number(p.total_cents) - Number(p.paid_cents)) / 100);
+
+    const alreadyWeek = p.reminder_week_sent_for && new Date(p.reminder_week_sent_for).getTime() === due;
+    const alreadyDay = p.reminder_day_sent_for && new Date(p.reminder_day_sent_for).getTime() === due;
+    const alreadyOverdue = p.reminder_sent_for && new Date(p.reminder_sent_for).getTime() === due;
+
+    let kind = null;
+    if (now >= due && now <= graceEndsMs && !alreadyOverdue) {
+      kind = 'overdue';
+    } else if (now >= due - 86400000 && now < due && !alreadyDay) {
+      kind = 'day';
+    } else if (now >= due - 7 * 86400000 && now < due - 86400000 && !alreadyWeek) {
+      kind = 'week';
+    }
+    if (!kind) continue;
+
+    const eventTitle = p.event_title || 'your event';
+    const subject =
+      kind === 'overdue'
+        ? `Payment overdue — ${eventTitle}`
+        : `Payment due soon — ${eventTitle}`;
+    const body =
+      kind === 'overdue'
+        ? `Hi ${p.buyer_name}, your installment payment of $${remaining} for "${eventTitle}" was due on ${new Date(p.next_due_at).toLocaleDateString()} and is now overdue. Please pay within the grace period to avoid losing your reserved spot.`
+        : `Hi ${p.buyer_name}, a reminder that your next installment payment for "${eventTitle}" is due on ${new Date(p.next_due_at).toLocaleDateString()}.`;
+
+    if (p.buyer_email) {
+      try {
+        await sendMail({ to: p.buyer_email, subject, text: body });
+      } catch (e) {
+        console.error('installment reminder email failed', e);
+      }
+    }
+    if (p.buyer_phone) {
+      try {
+        await sendWhatsApp({ to: p.buyer_phone, message: body });
+      } catch (e) {
+        console.error('installment reminder whatsapp failed', e);
+      }
+    }
+    if (p.order_id) {
+      try {
+        const [bo] = await query('SELECT buyer_user_id FROM buyer_orders WHERE id = ?', [p.order_id]);
+        if (bo?.buyer_user_id) {
+          await query(
+            `INSERT INTO buyer_notifications (id, buyer_user_id, type, title, body, link) VALUES (?, ?, 'system', ?, ?, ?)`,
+            [crypto.randomUUID(), bo.buyer_user_id, subject, body, '/my-tickets']
+          );
+        }
+      } catch (e) {
+        console.error('installment reminder in-app notification failed', e);
+      }
+    }
+
+    const col = kind === 'overdue' ? 'reminder_sent_for' : kind === 'day' ? 'reminder_day_sent_for' : 'reminder_week_sent_for';
+    await query(`UPDATE organizer_installment_plans SET ${col} = ? WHERE id = ?`, [p.next_due_at, p.id]);
+    sent++;
+  }
+  return sent;
 }
 
 /** Seat labels stored on a plan — free-form strings, parse defensively. */
@@ -703,6 +986,9 @@ function mapInstallmentPlan(r, schedule = []) {
     resold: Number(r.resold) || 0,
     note: r.note || undefined,
     createdAt: r.created_at ? new Date(r.created_at).toISOString() : '',
+    // Owner decision Q69 (2026-07-19): 10% grace-hour late fee total across this plan's chunks
+    // (0 = none) — matches Tazaker-Elio's shapeInstallmentPlan() shape for the buyer side.
+    lateFeesTotal: round2(schedule.reduce((sum, s) => sum + (Number(s.late_fee_cents) || 0), 0) / 100),
     schedule: schedule.map((s) => ({
       seq: Number(s.seq),
       amount: round2(Number(s.amount_cents) / 100),
@@ -710,6 +996,7 @@ function mapInstallmentPlan(r, schedule = []) {
       paidAt: s.paid_at ? new Date(s.paid_at).toISOString() : null,
       method: s.method || undefined,
       note: s.note || undefined,
+      lateFee: round2(Number(s.late_fee_cents || 0) / 100),
     })),
   };
 }
@@ -923,6 +1210,9 @@ export function registerOrganizerRoutes(app) {
    *  Raw messages (SQL/driver details) stay in the server log; production clients get a generic one. */
   const wrap = (fn) => async (req, res) => {
     try {
+      // Phase 3 settings console: one cheap warm (60s in-process cache, fails soft) per request so
+      // every settings-backed read below (installment clamp bounds, session TTL, etc.) is live.
+      await warmInstallmentBounds().catch(() => {});
       await fn(req, res);
     } catch (err) {
       console.error(`${req.method} ${req.path} error:`, err);
@@ -1209,6 +1499,21 @@ export function registerOrganizerRoutes(app) {
     });
   }));
 
+  // Phase 3 settings console: small whitelisted config surface for organizer-panel frontend
+  // consumption (e.g. the installment plan editor). Defaults match today's hardcoded 1/90/0/30
+  // exactly, so an unmodified deploy returns identical bounds to what's already hardcoded
+  // client-side — see the calling agent's summary for whether any client-side mirror was
+  // switched to consume this endpoint.
+  app.get('/organizer/config', loadSession, wrap(async (req, res) => {
+    const bounds = getInstallmentBounds();
+    res.json({
+      installmentCadenceDaysMin: bounds.cadenceMin,
+      installmentCadenceDaysMax: bounds.cadenceMax,
+      installmentGraceDaysMin: bounds.graceMin,
+      installmentGraceDaysMax: bounds.graceMax,
+    });
+  }));
+
   /* ---------------- AI assistant ---------------- */
 
   // In-panel helper. Security: valid session required (loadSession), per-IP guard before
@@ -1389,6 +1694,7 @@ export function registerOrganizerRoutes(app) {
       installmentsOutstanding,
       grossRevenue: Math.round(totals.gross),
       netRevenue: Math.round(totals.net),
+      lateFees: totals.lateFees || 0,
       ticketsSold: totals.sold,
       checkins: totals.checkins,
       salesToday,
@@ -1510,6 +1816,10 @@ export function registerOrganizerRoutes(app) {
           results.push({ id, error: 'At least one sellable ticket type is required' });
           continue;
         }
+        if (!hasMinDescriptionLength(w)) {
+          results.push({ id, error: `Add a bit more detail to the description — at least ${MIN_EVENT_DESCRIPTION_LENGTH} characters` });
+          continue;
+        }
         await query(`UPDATE organizer_events SET status='pending', pending_note=? WHERE id=? AND org_id=?`, [
           'Submitted for approval', id, req.user.orgId,
         ]);
@@ -1582,6 +1892,25 @@ export function registerOrganizerRoutes(app) {
       };
     });
     mapped.installmentsEnabled = installmentsEnabledForEvent(w);
+    // IN23: per-showtime financial breakdown for a recurring event (e.g. an 8pm/10pm same-day
+    // comedy show) — capacity/price come from the wizard's own occurrence list (same values
+    // Tazaker-Elio/tazaker-admin materialize into event_occurrences); sold/revenue come from real
+    // orders via computeOrgStats' perOccurrence bucket (one order = one showtime).
+    const rec = extractRecurrence(w);
+    if (rec) {
+      const perOcc = stats?.perOccurrence || new Map();
+      mapped.showtimes = rec.occurrences.map((o) => {
+        const s = perOcc.get(o.id) || { sold: 0, gross: 0 };
+        return {
+          id: o.id,
+          date: o.date,
+          endDate: o.endDate || undefined,
+          capacity: o.capacity ?? null,
+          sold: s.sold,
+          revenue: round2(s.gross),
+        };
+      });
+    }
     res.json(mapped);
   }));
 
@@ -1688,6 +2017,112 @@ export function registerOrganizerRoutes(app) {
     res.status(201).json({ id: newId });
   }));
 
+  /* ---------------- Event presale signup pages (IN20) ----------------
+   * One config per event (event_presale_pages, UNIQUE event_id) minted with a stable
+   * opaque token on first save; the public site reads `${PUBLIC_SITE_ORIGIN}/presale/:token`.
+   * event_presale_* tables are unprefixed (not organizer_*) — same shared-table convention
+   * as event_preview_tokens — because Elio's storefront reads/writes them directly. */
+
+  const PRESALE_FIELD_TYPES = new Set(['text', 'email', 'phone', 'textarea']);
+
+  function parsePresaleFields(json) {
+    try {
+      const v = JSON.parse(json || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function parsePresaleData(json) {
+    try {
+      const v = JSON.parse(json || '{}');
+      return v && typeof v === 'object' ? v : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function sanitizePresaleFields(input) {
+    if (!Array.isArray(input)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const f of input) {
+      if (!f || typeof f !== 'object') continue;
+      const key = String(f.key || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+      if (!key || seen.has(key)) continue;
+      const type = PRESALE_FIELD_TYPES.has(f.type) ? f.type : 'text';
+      const label = String(f.label || key).slice(0, 120);
+      seen.add(key);
+      out.push({ key, label, type, required: Boolean(f.required) });
+    }
+    return out.slice(0, 20);
+  }
+
+  app.get('/organizer/events/:id/presale', loadSession, requireModule('events', 'view'), wrap(async (req, res) => {
+    const [ev] = await query('SELECT id FROM organizer_events WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
+    if (!ev) return res.status(404).json({ message: 'Event not found' });
+    const [row] = await query('SELECT * FROM event_presale_pages WHERE event_id = ?', [req.params.id]);
+    if (!row) return res.json({ presale: null, signupCount: 0 });
+    const [{ n }] = await query('SELECT COUNT(*) AS n FROM event_presale_signups WHERE token = ?', [row.token]);
+    res.json({
+      presale: {
+        token: row.token,
+        enabled: Boolean(row.enabled),
+        headline: row.headline || '',
+        description: row.description || '',
+        fields: parsePresaleFields(row.fields_json),
+        publicUrl: `${PUBLIC_SITE_ORIGIN}/presale/${row.token}`,
+      },
+      signupCount: Number(n) || 0,
+    });
+  }));
+
+  app.put('/organizer/events/:id/presale', loadSession, requireModule('events', 'edit'), wrap(async (req, res) => {
+    const [ev] = await query('SELECT id FROM organizer_events WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
+    if (!ev) return res.status(404).json({ message: 'Event not found' });
+    const enabled = req.body?.enabled ? 1 : 0;
+    const headline = req.body?.headline != null ? String(req.body.headline).slice(0, 255) : null;
+    const description = req.body?.description != null ? String(req.body.description).slice(0, 5000) : null;
+    const fields = sanitizePresaleFields(req.body?.fields);
+    const fieldsJson = JSON.stringify(fields);
+
+    const [existing] = await query('SELECT token FROM event_presale_pages WHERE event_id = ?', [req.params.id]);
+    if (!existing) {
+      const token = crypto.randomBytes(8).toString('hex');
+      await query(
+        `INSERT INTO event_presale_pages (token, event_id, org_id, enabled, headline, description, fields_json, created_by_user_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [token, req.params.id, req.user.orgId, enabled, headline, description, fieldsJson, req.user.id || null]
+      );
+      await audit(req.user.orgId, req.user.id, 'presale_create', { eventId: req.params.id, token, enabled: Boolean(enabled) });
+      return res.status(201).json({ token, publicUrl: `${PUBLIC_SITE_ORIGIN}/presale/${token}` });
+    }
+    await query(
+      'UPDATE event_presale_pages SET enabled = ?, headline = ?, description = ?, fields_json = ? WHERE event_id = ?',
+      [enabled, headline, description, fieldsJson, req.params.id]
+    );
+    await audit(req.user.orgId, req.user.id, 'presale_update', { eventId: req.params.id, token: existing.token, enabled: Boolean(enabled) });
+    res.json({ token: existing.token, publicUrl: `${PUBLIC_SITE_ORIGIN}/presale/${existing.token}` });
+  }));
+
+  app.get('/organizer/events/:id/presale/signups', loadSession, requireModule('events', 'view'), wrap(async (req, res) => {
+    const [ev] = await query('SELECT id FROM organizer_events WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
+    if (!ev) return res.status(404).json({ message: 'Event not found' });
+    const [presale] = await query('SELECT token FROM event_presale_pages WHERE event_id = ?', [req.params.id]);
+    if (!presale) return res.json([]);
+    const rows = await query(
+      'SELECT id, data_json, email, created_at FROM event_presale_signups WHERE token = ? ORDER BY created_at DESC',
+      [presale.token]
+    );
+    res.json(rows.map((r) => ({
+      id: r.id,
+      data: parsePresaleData(r.data_json),
+      email: r.email || undefined,
+      createdAt: r.created_at,
+    })));
+  }));
+
   // Permanently delete an event. Events with paid orders are protected (archive keeps the
   // records); the owner can force-delete with ?force=1. Public listing + panel children
   // (PR links, scanners) are cleaned up; buyer_orders is shared with the public site and
@@ -1731,6 +2166,9 @@ export function registerOrganizerRoutes(app) {
       if (!hasSellableInventory(w)) {
         return res.status(400).json({ message: 'Cannot publish without at least one sellable inventory.' });
       }
+      if (!hasMinDescriptionLength(w)) {
+        return res.status(400).json({ message: `Add a bit more detail to the description — at least ${MIN_EVENT_DESCRIPTION_LENGTH} characters.` });
+      }
       await query(`UPDATE organizer_events SET status='pending', pending_note=? WHERE id=?`, ['Submitted for approval', req.params.id]);
       await audit(req.user.orgId, req.user.id, 'publish_submit', { id: req.params.id, title: ev.title });
       return res.json({ status: 'pending' });
@@ -1772,7 +2210,7 @@ export function registerOrganizerRoutes(app) {
   app.post('/organizer/uploads', uploadLimiter, loadSession, requireModule('events', 'edit'), wrap(async (req, res) => {
     let saved;
     try {
-      saved = saveUploadedImage(req.body?.filename, req.body?.dataBase64);
+      saved = await saveUploadedImage(req.body?.filename, req.body?.dataBase64);
     } catch (e) {
       return res.status(e.status || 400).json({ message: e.message });
     }
@@ -1789,7 +2227,7 @@ export function registerOrganizerRoutes(app) {
 
   app.get('/organizer/refunds', loadSession, requireModule('orders', 'view'), wrap(async (req, res) => {
     const rows = await query(
-      `SELECT rr.id, rr.order_id, rr.reason, rr.status, rr.created_at, rr.decided_at,
+      `SELECT rr.id, rr.order_id, rr.reason, rr.status, rr.created_at, rr.decided_at, rr.refundable_cents,
               bo.event_id, bo.event_title, bo.total, bo.currency, bo.items, bo.status AS order_status,
               bo.ticket_code, bo.created_at AS order_created_at, bo.buyer_name, bo.buyer_email,
               ou.display_name AS decided_by_name, ou.email AS decided_by_email
@@ -1809,7 +2247,12 @@ export function registerOrganizerRoutes(app) {
         eventTitle: r.event_title || 'Event',
         buyerName: r.buyer_name || 'Guest',
         buyerEmail: r.buyer_email || undefined,
-        amount: round2(r.total),
+        // Money-display fix: buyer-account.js computes the correct refundable amount at request
+        // time (0 if an installment plan is still active/incomplete per Q70/Q71/Q546 forfeiture,
+        // else what was actually paid) and persists it in refundable_cents. Use it when present;
+        // fall back to the raw order total for pre-existing rows / non-installment orders where
+        // it's null (unchanged behavior for the common case).
+        amount: r.refundable_cents != null ? round2(r.refundable_cents / 100) : round2(r.total),
         currency: r.currency || 'USD',
         quantity: orderQty(items),
         ticketType: orderTicketType(items),
@@ -1829,7 +2272,7 @@ export function registerOrganizerRoutes(app) {
     const action = String(req.body?.action || '');
     if (action !== 'approve' && action !== 'deny') return res.status(400).json({ message: 'action must be approve or deny' });
     const [rr] = await query(
-      `SELECT rr.id, rr.order_id, rr.status, rr.buyer_user_id, bo.event_title, bo.total, bo.buyer_name
+      `SELECT rr.id, rr.order_id, rr.status, rr.buyer_user_id, rr.refundable_cents, bo.event_title, bo.total, bo.buyer_name
        FROM buyer_refund_requests rr
        JOIN buyer_orders bo ON bo.id = rr.order_id
        JOIN organizer_events oe ON oe.id = bo.event_id AND oe.org_id = ?
@@ -1838,10 +2281,25 @@ export function registerOrganizerRoutes(app) {
     );
     if (!rr) return res.status(404).json({ message: 'Refund request not found' });
     if (rr.status !== 'pending') return res.status(409).json({ message: `Request already ${rr.status}` });
+    // Same refundable_cents fallback as GET /organizer/refunds above — the amount shown/logged on
+    // approve/deny must match what the organizer was shown when deciding.
+    const decidedAmount = rr.refundable_cents != null ? round2(rr.refundable_cents / 100) : round2(rr.total);
 
     if (action === 'approve') {
       await query(`UPDATE buyer_refund_requests SET status='approved', decided_at=NOW(), decided_by=? WHERE id=?`, [req.user.id, rr.id]);
       await query(`UPDATE buyer_orders SET status='refunded' WHERE id=?`, [rr.order_id]);
+      // Q527: a fully-refunded order's coupon use goes back into the code's pool — unless the
+      // coupon is currently paused/blocked, in which case the freed use is not restored.
+      try {
+        const [ord] = await query(`SELECT coupon_id FROM buyer_orders WHERE id=?`, [rr.order_id]);
+        if (ord && ord.coupon_id) {
+          const [c] = await query(`SELECT id, active, disabled_by_admin FROM organizer_coupons WHERE id=?`, [ord.coupon_id]);
+          if (c && c.active && !c.disabled_by_admin) {
+            await query(`UPDATE organizer_coupons SET used_count = GREATEST(used_count - 1, 0) WHERE id=?`, [c.id]);
+            await query(`DELETE FROM organizer_coupon_redemptions WHERE coupon_id=? AND order_id=?`, [c.id, rr.order_id]);
+          }
+        }
+      } catch (e) { console.error('coupon pool restore on refund failed', e); }
       // If this order was backed by an active installment plan, the approved refund means the
       // buyer no longer holds inventory — cancel the plan and release its held spot (same effect
       // as a manual cancel: released_qty = qty), so the seats return to public availability.
@@ -1871,7 +2329,7 @@ export function registerOrganizerRoutes(app) {
           rr.buyer_user_id,
           action === 'approve' ? 'Refund approved' : 'Refund request declined',
           action === 'approve'
-            ? `Your refund for "${rr.event_title}" ($${round2(rr.total)}) was approved by the organizer.`
+            ? `Your refund for "${rr.event_title}" ($${decidedAmount}) was approved by the organizer.`
             : `Your refund request for "${rr.event_title}" was declined by the organizer.`,
           '/my-tickets',
         ]
@@ -1880,7 +2338,7 @@ export function registerOrganizerRoutes(app) {
       console.error('buyer notification insert failed', e);
     }
     await audit(req.user.orgId, req.user.id, action === 'approve' ? 'refund_approved' : 'refund_denied', {
-      refundId: rr.id, orderId: rr.order_id, buyer: rr.buyer_name, event: rr.event_title, amount: round2(rr.total),
+      refundId: rr.id, orderId: rr.order_id, buyer: rr.buyer_name, event: rr.event_title, amount: decidedAmount,
     });
     res.json({ ok: true, status: action === 'approve' ? 'approved' : 'denied' });
   }));
@@ -1950,19 +2408,30 @@ export function registerOrganizerRoutes(app) {
     const qty = seats.length ? seats.length : Math.max(0, Math.floor(Number(body.qty) || 0));
     if (!qty) return res.status(400).json({ message: `Quantity required for ${typeName}` });
 
-    // Plan knobs: explicit overrides win, then the ticket type's wizard config
-    // (seat/table plans fall back to the event-level seatInstallments block).
-    const cfg = (seats.length ? seatInstallmentConfig(w) : null)
-      || installmentConfigForType(w, typeId)
-      || { ...INSTALLMENT_DEFAULTS, enabled: true };
+    // Q550: box office can only log a plan where installments are ALREADY enabled for this ticket
+    // type online — no phantom always-enabled fallback, matching the owner's explicit "No — only
+    // where installments are enabled for everyone."
+    const cfg = (seats.length ? seatInstallmentConfig(w) : null) || installmentConfigForType(w, typeId);
+    if (!cfg) {
+      return res.status(400).json({ message: `Installments are not enabled for "${typeName}" — enable them in the ticket type settings first.` });
+    }
     const clamp = (v, def, min, max) => {
       const n = Math.floor(Number(v));
       return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
     };
     const depositPct = clamp(body.depositPct, cfg.depositPct, 5, 95);
-    const count = clamp(body.installments, cfg.count, 1, 12);
+    let count = clamp(body.installments, cfg.count, 1, 12);
     const cadenceDays = clamp(body.cadenceDays, cfg.cadenceDays, 1, 90);
     const graceDays = clamp(body.graceDays, cfg.graceDays, 0, 30);
+    // Q62/Q73: fewer cuts as the event nears, refuse the plan outright if even 2 cuts can't finish
+    // before the event starts — "must complete before the event" is a hard rule.
+    if (ev.start_at) {
+      const daysUntilEvent = (new Date(ev.start_at).getTime() - Date.now()) / 86400000;
+      if (daysUntilEvent < 5) count = Math.min(count, 2);
+      if (daysUntilEvent < count * cadenceDays) {
+        return res.status(400).json({ message: 'Too close to the event date for a payment plan.' });
+      }
+    }
 
     // Availability check — identical math to PR allocations (capacity − sold − all holds).
     const [{ byEvent }, holds, instHolds] = await Promise.all([
@@ -1983,7 +2452,8 @@ export function registerOrganizerRoutes(app) {
       });
     }
 
-    const unitTotal = Number(body.totalOverride) > 0 ? Number(body.totalOverride) : (Number(t.price) || 0) * qty;
+    // Q552: organizer cannot set a custom total different from the listed ticket price.
+    const unitTotal = (Number(t.price) || 0) * qty;
     const totalCents = Math.max(0, Math.round(unitTotal * 100));
     if (!totalCents) return res.status(400).json({ message: 'Plan total must be greater than zero' });
     const depositCents = Math.round((totalCents * depositPct) / 100);
@@ -2080,6 +2550,15 @@ export function registerOrganizerRoutes(app) {
     if (!next) return res.status(409).json({ message: 'Nothing left to pay on this plan' });
     const amountCents = Number(req.body?.amount) > 0 ? Math.round(Number(req.body.amount) * 100) : Number(next.amount_cents);
     const method = String(req.body?.method || 'cash').slice(0, 24);
+    // Payment method is locked to whatever was first recorded on this plan — a buyer can't
+    // switch payment rails mid-plan (fraud/reconciliation guard).
+    const [firstPayment] = await query(
+      'SELECT method FROM organizer_installment_payments WHERE org_id = ? AND plan_id = ? AND method IS NOT NULL ORDER BY created_at ASC LIMIT 1',
+      [req.user.orgId, plan.id]
+    );
+    if (firstPayment?.method && firstPayment.method !== method) {
+      return res.status(400).json({ message: `This plan's payment method is locked to "${firstPayment.method}" — record with the same method as the first payment.` });
+    }
     await query(
       'UPDATE organizer_installment_payments SET paid_at = NOW(), amount_cents = ?, method = ?, note = ?, recorded_by = ? WHERE id = ?',
       [amountCents, method, req.body?.note ? String(req.body.note).slice(0, 255) : null, req.user.id, next.id]
@@ -2105,28 +2584,8 @@ export function registerOrganizerRoutes(app) {
     await respondWithPlan(req, res);
   }));
 
-  // Push the remaining due dates back — the organizer's mercy lever.
-  app.post('/organizer/installments/:id/extend', loadSession, requireModule('orders', 'edit'), wrap(async (req, res) => {
-    const plan = await loadPlan(req, res);
-    if (!plan) return;
-    if (plan.status !== 'active') return res.status(409).json({ message: `Plan is ${plan.status} — nothing to extend` });
-    const days = Math.floor(Number(req.body?.days));
-    if (!Number.isFinite(days) || days < 1 || days > 60) {
-      return res.status(400).json({ message: 'Extension must be between 1 and 60 days' });
-    }
-    await query(
-      'UPDATE organizer_installment_payments SET due_at = DATE_ADD(due_at, INTERVAL ? DAY) WHERE org_id = ? AND plan_id = ? AND paid_at IS NULL AND due_at IS NOT NULL',
-      [days, req.user.orgId, plan.id]
-    );
-    await query(
-      'UPDATE organizer_installment_plans SET next_due_at = DATE_ADD(next_due_at, INTERVAL ? DAY) WHERE id = ? AND org_id = ? AND next_due_at IS NOT NULL',
-      [days, plan.id, req.user.orgId]
-    );
-    await audit(req.user.orgId, req.user.id, 'installment_due_extend', {
-      id: plan.id, buyer: plan.buyer_name, event: plan.event_title, days,
-    });
-    await respondWithPlan(req, res);
-  }));
+  // Q554: no mercy lever — the schedule is fixed once agreed, so the due-date-extend endpoint
+  // that used to live here was removed (frontend button was already removed earlier).
 
   // Cancel an active plan — the held spot returns to public sale immediately.
   app.post('/organizer/installments/:id/cancel', loadSession, requireModule('orders', 'edit'), wrap(async (req, res) => {
@@ -2217,6 +2676,23 @@ export function registerOrganizerRoutes(app) {
   }));
 
   async function checkInOrder(orgId, order, { source, scannerId, userId }) {
+    // An order on a payment plan only gets in once the plan is fully paid —
+    // enforced here so every check-in path (manual + scanner) shares the guard.
+    const [plan] = await query(
+      `SELECT id, status, total_cents, paid_cents FROM organizer_installment_plans
+       WHERE org_id = ? AND order_id = ? AND status IN ('active','defaulted','cancelled') LIMIT 1`,
+      [orgId, order.id]
+    );
+    if (plan) {
+      const owed = round2(Math.max(0, Number(plan.total_cents) - Number(plan.paid_cents)) / 100);
+      await audit(orgId, userId, 'checkin_denied', {
+        orderId: order.id, buyer: order.buyerName, event: order.eventTitle, reason: 'not fully paid',
+      });
+      const err = new Error(`Payment plan is not settled ($${owed} still owed) — entry denied`);
+      err.status = 409;
+      err.order = order;
+      throw err;
+    }
     const id = `CHK${crypto.randomBytes(5).toString('hex').toUpperCase()}`;
     try {
       await query(
@@ -2246,7 +2722,13 @@ export function registerOrganizerRoutes(app) {
     const order = orders.find((o) => o.id === req.params.orderId);
     if (!order) return res.status(404).json({ message: 'Order not found' });
     if (checked) {
-      const { duplicate } = await checkInOrder(req.user.orgId, order, { source: 'manual', userId: req.user.id });
+      let duplicate;
+      try {
+        ({ duplicate } = await checkInOrder(req.user.orgId, order, { source: 'manual', userId: req.user.id }));
+      } catch (e) {
+        if (e.status === 409) return res.status(409).json({ message: e.message, order: e.order });
+        throw e;
+      }
       if (duplicate) {
         await audit(req.user.orgId, req.user.id, 'checkin_duplicate', {
           orderId: order.id, buyer: order.buyerName, event: order.eventTitle, source: 'manual',
@@ -2277,20 +2759,14 @@ export function registerOrganizerRoutes(app) {
       });
       return res.status(409).json({ message: `Order is ${order.status} — entry denied`, order });
     }
-    // An order on a payment plan only gets in once the plan is fully paid.
-    const [plan] = await query(
-      `SELECT id, status, total_cents, paid_cents FROM organizer_installment_plans
-       WHERE org_id = ? AND order_id = ? AND status IN ('active','defaulted','cancelled') LIMIT 1`,
-      [req.user.orgId, order.id]
-    );
-    if (plan) {
-      const owed = round2(Math.max(0, Number(plan.total_cents) - Number(plan.paid_cents)) / 100);
-      await audit(req.user.orgId, req.user.id, 'checkin_denied', {
-        orderId: order.id, buyer: order.buyerName, event: order.eventTitle, reason: 'not fully paid',
-      });
-      return res.status(409).json({ message: `Payment plan is not settled ($${owed} still owed) — entry denied`, order });
+    // Payment-plan settlement is enforced inside checkInOrder() so every path shares the guard.
+    let duplicate;
+    try {
+      ({ duplicate } = await checkInOrder(req.user.orgId, order, { source: 'scanner', scannerId, userId: req.user.id }));
+    } catch (e) {
+      if (e.status === 409) return res.status(409).json({ message: e.message, order: e.order });
+      throw e;
     }
-    const { duplicate } = await checkInOrder(req.user.orgId, order, { source: 'scanner', scannerId, userId: req.user.id });
     if (duplicate) {
       await audit(req.user.orgId, req.user.id, 'checkin_duplicate', {
         orderId: order.id, buyer: order.buyerName, event: order.eventTitle, source: 'scanner',
@@ -2813,6 +3289,199 @@ export function registerOrganizerRoutes(app) {
     res.json({ ok: true });
   }));
 
+  /* ---------------- Coupons (organizer discount codes) ---------------- */
+  // Restoration note (2026-07-19): this block + the matching organizerApi.ts functions/types were
+  // lost from a concurrent-edit overwrite (see memory/brain/Cross-Project Gotchas.md — org-panel
+  // uncommitted tree). Rebuilt from VendorCoupons.tsx's call shape + organizer_coupons' live schema
+  // (migrations 0003/0015-0018/0020) + the parallel /admin/coupons implementation in tazaker-admin.
+  function parseJsonArr(json) {
+    try {
+      const v = JSON.parse(json || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function mapCouponRow(r) {
+    const eventIds = parseJsonArr(r.event_ids_json);
+    return {
+      id: r.id,
+      eventId: r.event_id,
+      eventIds: eventIds.length ? eventIds : (r.event_id ? [r.event_id] : []),
+      eventTitle: r.event_title || undefined,
+      code: r.code,
+      name: r.name,
+      discountType: r.discount_type,
+      discountValue: Number(r.discount_value),
+      minPurchase: r.min_purchase != null ? Number(r.min_purchase) : null,
+      maxDiscount: r.max_discount != null ? Number(r.max_discount) : null,
+      maxUses: r.max_uses != null ? Number(r.max_uses) : null,
+      usedCount: Number(r.used_count || 0),
+      perUserLimit: r.per_user_limit != null ? Number(r.per_user_limit) : null,
+      ticketTypeIds: parseJsonArr(r.ticket_type_ids_json),
+      seats: parseJsonArr(r.seats_json),
+      usageMode: r.usage_mode || 'per_order',
+      startsAt: r.starts_at ? isoInstant(r.starts_at) : null,
+      expiresAt: r.expires_at ? isoInstant(r.expires_at) : null,
+      active: Number(r.active) === 1,
+      disabledByAdmin: Number(r.disabled_by_admin) === 1,
+      approvalStatus: r.approval_status || 'approved',
+      approvalNotes: r.approval_notes || null,
+      createdAt: isoInstant(r.created_at),
+    };
+  }
+
+  app.get('/organizer/coupons', loadSession, requireModule('events', 'view'), wrap(async (req, res) => {
+    const rows = await query(
+      `SELECT c.*, oe.title AS event_title FROM organizer_coupons c
+       LEFT JOIN organizer_events oe ON oe.id = c.event_id
+       WHERE c.org_id = ? AND c.deleted_at IS NULL
+       ORDER BY c.created_at DESC LIMIT 1000`,
+      [req.user.orgId],
+    ).catch(() => []);
+    res.json(rows.map(mapCouponRow));
+  }));
+
+  app.post('/organizer/coupons', loadSession, requireModule('events', 'edit'), wrap(async (req, res) => {
+    const b = req.body || {};
+    const eventIds = (Array.isArray(b.eventIds) ? b.eventIds : (b.eventId ? [b.eventId] : []))
+      .map((v) => String(v)).filter(Boolean);
+    if (!eventIds.length) return res.status(400).json({ message: 'Select at least one event.' });
+    const code = String(b.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+    const name = String(b.name || '').trim().slice(0, 255);
+    if (!code || !name) return res.status(400).json({ message: 'Code and name are required.' });
+    const discountType = String(b.discountType || 'percent').toLowerCase() === 'fixed' ? 'fixed' : 'percent';
+    const discountValue = Math.max(0, Number(b.discountValue) || 0);
+    if (discountValue <= 0) return res.status(400).json({ message: 'Discount value must be greater than zero.' });
+    if (discountType === 'percent' && discountValue > 100) {
+      return res.status(400).json({ message: 'Percent discount cannot exceed 100.' });
+    }
+    // Every event in scope must belong to this org — no cross-org coupon scoping.
+    const owned = await query(
+      `SELECT id FROM organizer_events WHERE org_id = ? AND id IN (${eventIds.map(() => '?').join(',')})`,
+      [req.user.orgId, ...eventIds],
+    );
+    if (owned.length !== eventIds.length) return res.status(400).json({ message: 'One or more selected events are invalid.' });
+    const [dup] = await query('SELECT id FROM organizer_coupons WHERE UPPER(code) = ? AND deleted_at IS NULL', [code]);
+    if (dup) return res.status(409).json({ message: 'This promo code is already in use.' });
+    const id = crypto.randomUUID();
+    await query(
+      `INSERT INTO organizer_coupons
+         (id, org_id, event_id, event_ids_json, code, name, discount_type, discount_value, min_purchase, max_discount,
+          max_uses, per_user_limit, ticket_type_ids_json, seats_json, usage_mode, starts_at, expires_at, active, approval_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')`,
+      [
+        id, req.user.orgId, eventIds[0], eventIds.length > 1 ? JSON.stringify(eventIds) : null,
+        code, name, discountType, discountValue,
+        b.minPurchase != null ? Math.max(0, Number(b.minPurchase)) : null,
+        b.maxDiscount != null ? Math.max(0, Number(b.maxDiscount)) : null,
+        b.maxUses != null ? Math.max(1, Math.round(Number(b.maxUses))) : null,
+        b.perUserLimit != null ? Math.max(1, Math.round(Number(b.perUserLimit))) : null,
+        Array.isArray(b.ticketTypeIds) && b.ticketTypeIds.length ? JSON.stringify(b.ticketTypeIds) : null,
+        Array.isArray(b.seats) && b.seats.length ? JSON.stringify(b.seats) : null,
+        String(b.usageMode) === 'per_ticket' ? 'per_ticket' : 'per_order',
+        b.startsAt ? new Date(b.startsAt) : null,
+        b.expiresAt ? new Date(b.expiresAt) : null,
+        b.active === false ? 0 : 1,
+      ],
+    );
+    await audit(req.user.orgId, req.user.id, 'coupon_create', { id, code, name, eventIds });
+    const [row] = await query(
+      `SELECT c.*, oe.title AS event_title FROM organizer_coupons c
+       LEFT JOIN organizer_events oe ON oe.id = c.event_id WHERE c.id = ?`,
+      [id],
+    );
+    res.status(201).json(mapCouponRow(row));
+  }));
+
+  app.patch('/organizer/coupons/:id', loadSession, requireModule('events', 'edit'), wrap(async (req, res) => {
+    const [row] = await query('SELECT * FROM organizer_coupons WHERE id = ? AND org_id = ? AND deleted_at IS NULL', [req.params.id, req.user.orgId]);
+    if (!row) return res.status(404).json({ message: 'Promo code not found.' });
+    const b = req.body || {};
+    const sets = [];
+    const params = [];
+    if (b.code !== undefined) {
+      const code = String(b.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+      if (!code) return res.status(400).json({ message: 'Code is required.' });
+      const [dup] = await query('SELECT id FROM organizer_coupons WHERE UPPER(code) = ? AND id <> ? AND deleted_at IS NULL', [code, req.params.id]);
+      if (dup) return res.status(409).json({ message: 'This promo code is already in use.' });
+      sets.push('code = ?'); params.push(code);
+    }
+    if (b.name !== undefined) { sets.push('name = ?'); params.push(String(b.name).trim().slice(0, 255)); }
+    if (b.discountType !== undefined) {
+      const dt = String(b.discountType).toLowerCase() === 'fixed' ? 'fixed' : 'percent';
+      sets.push('discount_type = ?'); params.push(dt);
+    }
+    if (b.discountValue !== undefined) {
+      const v = Math.max(0, Number(b.discountValue) || 0);
+      if (v <= 0) return res.status(400).json({ message: 'Discount value must be greater than zero.' });
+      sets.push('discount_value = ?'); params.push(v);
+    }
+    if (b.minPurchase !== undefined) { sets.push('min_purchase = ?'); params.push(b.minPurchase != null ? Math.max(0, Number(b.minPurchase)) : null); }
+    if (b.maxDiscount !== undefined) { sets.push('max_discount = ?'); params.push(b.maxDiscount != null ? Math.max(0, Number(b.maxDiscount)) : null); }
+    if (b.maxUses !== undefined) { sets.push('max_uses = ?'); params.push(b.maxUses != null ? Math.max(1, Math.round(Number(b.maxUses))) : null); }
+    if (b.perUserLimit !== undefined) { sets.push('per_user_limit = ?'); params.push(b.perUserLimit != null ? Math.max(1, Math.round(Number(b.perUserLimit))) : null); }
+    if (b.eventIds !== undefined) {
+      const eventIds = (Array.isArray(b.eventIds) ? b.eventIds : []).map((v) => String(v)).filter(Boolean);
+      if (!eventIds.length) return res.status(400).json({ message: 'Select at least one event.' });
+      const owned = await query(
+        `SELECT id FROM organizer_events WHERE org_id = ? AND id IN (${eventIds.map(() => '?').join(',')})`,
+        [req.user.orgId, ...eventIds],
+      );
+      if (owned.length !== eventIds.length) return res.status(400).json({ message: 'One or more selected events are invalid.' });
+      sets.push('event_id = ?'); params.push(eventIds[0]);
+      sets.push('event_ids_json = ?'); params.push(eventIds.length > 1 ? JSON.stringify(eventIds) : null);
+    }
+    if (b.ticketTypeIds !== undefined) { sets.push('ticket_type_ids_json = ?'); params.push(Array.isArray(b.ticketTypeIds) && b.ticketTypeIds.length ? JSON.stringify(b.ticketTypeIds) : null); }
+    if (b.seats !== undefined) { sets.push('seats_json = ?'); params.push(Array.isArray(b.seats) && b.seats.length ? JSON.stringify(b.seats) : null); }
+    if (b.usageMode !== undefined) { sets.push('usage_mode = ?'); params.push(String(b.usageMode) === 'per_ticket' ? 'per_ticket' : 'per_order'); }
+    if (b.startsAt !== undefined) { sets.push('starts_at = ?'); params.push(b.startsAt ? new Date(b.startsAt) : null); }
+    if (b.expiresAt !== undefined) { sets.push('expires_at = ?'); params.push(b.expiresAt ? new Date(b.expiresAt) : null); }
+    if (b.active !== undefined) { sets.push('active = ?'); params.push(b.active ? 1 : 0); }
+    if (sets.length === 0) return res.json(mapCouponRow(row));
+    params.push(req.params.id, req.user.orgId);
+    await query(`UPDATE organizer_coupons SET ${sets.join(', ')} WHERE id = ? AND org_id = ?`, params);
+    await audit(req.user.orgId, req.user.id, 'coupon_update', { id: req.params.id, code: b.code || row.code });
+    const [updated] = await query(
+      `SELECT c.*, oe.title AS event_title FROM organizer_coupons c
+       LEFT JOIN organizer_events oe ON oe.id = c.event_id WHERE c.id = ?`,
+      [req.params.id],
+    );
+    res.json(mapCouponRow(updated));
+  }));
+
+  // Q531: soft-delete — the row stays for tazaker-admin's own view, just hidden from the organizer.
+  app.delete('/organizer/coupons/:id', loadSession, requireModule('events', 'edit'), wrap(async (req, res) => {
+    const [row] = await query('SELECT * FROM organizer_coupons WHERE id = ? AND org_id = ? AND deleted_at IS NULL', [req.params.id, req.user.orgId]);
+    if (!row) return res.status(404).json({ message: 'Promo code not found.' });
+    await query('UPDATE organizer_coupons SET deleted_at = NOW() WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
+    await audit(req.user.orgId, req.user.id, 'coupon_delete', { id: req.params.id, code: row.code });
+    res.json({ ok: true });
+  }));
+
+  // Q536: per-code redemption log — buyer, discount amount, date.
+  app.get('/organizer/coupons/:id/redemptions', loadSession, requireModule('events', 'view'), wrap(async (req, res) => {
+    const [coupon] = await query('SELECT id FROM organizer_coupons WHERE id = ? AND org_id = ?', [req.params.id, req.user.orgId]);
+    if (!coupon) return res.status(404).json({ message: 'Promo code not found.' });
+    const rows = await query(
+      `SELECT r.*, bo.buyer_name, bo.buyer_email FROM organizer_coupon_redemptions r
+       LEFT JOIN buyer_orders bo ON bo.id = r.order_id
+       WHERE r.coupon_id = ? ORDER BY r.created_at DESC LIMIT 500`,
+      [req.params.id],
+    ).catch(() => []);
+    res.json({
+      redemptions: rows.map((r) => ({
+        id: r.id,
+        orderId: r.order_id,
+        buyerName: r.buyer_name || null,
+        buyerEmail: r.buyer_email || null,
+        discountAmount: Number(r.discount_amount),
+        redeemedAt: isoInstant(r.created_at),
+      })),
+    });
+  }));
+
   /* ---------------- Analytics & reports ---------------- */
 
   app.get('/organizer/analytics', loadSession, requireModule('analytics', 'view'), wrap(async (req, res) => {
@@ -2959,6 +3628,7 @@ export function registerOrganizerRoutes(app) {
       balance: round2(balanceCents / 100),
       grossRevenue: totals.gross,
       netRevenue: totals.net,
+      lateFees: totals.lateFees || 0,
       // PR money is informational: PR sales happen outside the public checkout,
       // so they are not part of the withdrawable balance.
       prSales: round2(Number(owed?.pr_sales_cents || 0) / 100),
@@ -3489,7 +4159,7 @@ export function registerOrganizerRoutes(app) {
   app.post('/organizer/account/logo', uploadLimiter, loadSession, wrap(async (req, res) => {
     let saved;
     try {
-      saved = saveUploadedImage(req.body?.filename, req.body?.dataBase64);
+      saved = await saveUploadedImage(req.body?.filename, req.body?.dataBase64);
     } catch (e) {
       return res.status(e.status || 400).json({ message: e.message });
     }

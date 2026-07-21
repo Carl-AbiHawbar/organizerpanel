@@ -1,0 +1,42 @@
+# org-panel trust/safety/comms scan
+- Login/signup failed-attempt rate limit — windowMs 15min, max 80 (env RL_AUTH_CREDENTIALS_MAX) — server/src/security-middleware.js:80-90
+- Uploads rate limit — windowMs 15min, max 300 (env RL_UPLOADS_MAX) — server/src/security-middleware.js:93-102
+- Auto-login endpoint rate limit — windowMs 15min, max 30 (env RL_AUTO_LOGIN_MAX) — server/src/security-middleware.js:109-118
+- OAuth flow rate limit — windowMs 15min, max 800 (env RL_OAUTH_MAX) — server/src/security-middleware.js:121-130
+- AI assistant per-IP burst limit — windowMs 10min, max 100 (env RL_ASSISTANT_IP_MAX) — server/src/security-middleware.js:136-145
+- AI assistant per-organizer limit — windowMs 10min, max 40 (env RL_ASSISTANT_MAX) — server/src/security-middleware.js:151-163
+- TOTP step size — 30s per code window — server/src/totp.js:11
+- TOTP code length — 6 digits — server/src/totp.js:12
+- TOTP secret length — 20 bytes (160-bit) — server/src/totp.js:15
+- TOTP verify clock-skew tolerance — default window=1 (±30s) — server/src/totp.js:77
+- Email OTP code — 6-digit numeric, 0-999999 — server/src/totp.js:101-103
+- Image re-encode quality — webp quality 82 — server/src/imageValidation.js:44
+- Image format policy — everything except gif converted to webp (gif kept as-is) — server/src/imageValidation.js:34-44
+- Scheduled reports cron tick interval — 30 min in-process poll — server/src/reportsCron.js:17
+- Scheduled report due-thresholds — daily>1 day, weekly>7 day, monthly>30 day since last_sent — server/src/reportsCron.js:26-28
+- Mailer SMTP port default — 587 — server/src/mailer.js:38
+- AI assistant topic gate — hardcoded ON_TOPIC/OFF_TOPIC/JAILBREAK keyword lists gate whether a message reaches the LLM — server/src/assistant/gate.js:8-51
+- Session lifetime — 30 days (60*24*30 min), env ORG_SESSION_MINUTES overridable — server/src/organizerRoutes.js:30
+- Auto-login (no-login demo panel) toggle — env AUTO_LOGIN, default enabled — server/src/organizerRoutes.js:31
+- Upload max size — 8MB, extension whitelist png/jpg/jpeg/webp/gif — server/src/organizerRoutes.js:44-45
+- 2FA enrollment code TTL — 10 min — server/src/organizerRoutes.js:49
+- 2FA login-challenge code TTL — 5 min — server/src/organizerRoutes.js:50
+- 2FA max verify attempts before challenge invalidated — 5 — server/src/organizerRoutes.js:51
+- Event tags — max 5 tags per event, each tag capped to 24 chars — server/src/organizerRoutes.js:905,911,924
+- AI assistant message cap — 2000 chars/message, 10 history turns, 8000 chars total context — server/src/organizerRoutes.js:1332-1334
+- AI seatmap-prompt cap — 1200 chars — server/src/organizerRoutes.js:1393
+- Session purge cadence — hourly interval — server/src/index.js:78
+- Installment default+reminder sweep cadence — hourly interval — server/src/index.js:79
+- Installment plan default rule — next_due_at + grace_days (per-plan) elapsed OR event already started forces default — server/src/organizerRoutes.js:624-633
+- Installment reminder schedule — week-before, day-before, and once-per-due-date overdue reminder (fires through grace window) — server/src/organizerRoutes.js:706-717
+- Uploads static cache — maxAge 365d immutable — server/src/index.js:41
+- JSON body size caps — 1MB default, 15MB for upload/logo paths — server/src/index.js:30-33
+- QR scan error-display/re-arm cooldown — invalid ticket held on screen 2400ms before rescanning re-enabled — src/components/vendor/QrScannerOverlay.tsx:241-246
+- Cross-origin login handoff redirect-loop guard window — 20s — src/lib/organizerAuth.ts:26
+- Client-side session TTL fallback (when server didn't return exp/expiresAt and token isn't a decodable JWT) — 7 days — src/lib/organizerAuth.ts:29
+- Audit log page size (client "load more" increment) — 50 rows — src/pages/vendor/VendorAuditLog.tsx:309
+- Audit log query cap (server) — LIMIT 500 rows returned — server/src/organizerRoutes.js:3946,3985
+- Installment plan schema defaults — cadence_days=30, grace_days=5 (per-plan override possible in UI, but these are the hardcoded fallback defaults) — server/src/organizerSchema.js:266-267
+- AI assistant provider request timeout — 30000ms (env ASSISTANT_TIMEOUT_MS) — server/src/assistant/provider.js:12,18
+- AI assistant output token cap — 500 tokens (env ASSISTANT_MAX_TOKENS) — server/src/assistant/provider.js:13,19
+- AI assistant temperature/topP — 0.3 / 0.9 hardcoded, not env-configurable — server/src/assistant/provider.js:65,86

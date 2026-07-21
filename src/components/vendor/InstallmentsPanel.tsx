@@ -56,11 +56,9 @@ import { fmtDate, fmtDateTime, fmtMoney } from "@/lib/format";
 import { downloadXlsx } from "@/lib/xlsx";
 import { cn } from "@/lib/utils";
 import {
-  INSTALLMENT_CONFIG_DEFAULTS,
   cancelInstallmentPlan,
   createInstallmentPlan,
   defaultInstallmentPlan,
-  extendInstallmentDue,
   fetchInstallmentPlans,
   recordInstallmentPayment,
   recordInstallmentResale,
@@ -215,7 +213,6 @@ export function InstallmentsPanel({
 
   // Per-plan action dialogs (driven by the currently-open plan).
   const [recordFor, setRecordFor] = useState<InstallmentPlan | null>(null);
-  const [extendFor, setExtendFor] = useState<InstallmentPlan | null>(null);
   const [cancelFor, setCancelFor] = useState<InstallmentPlan | null>(null);
   const [defaultFor, setDefaultFor] = useState<InstallmentPlan | null>(null);
   const [resaleFor, setResaleFor] = useState<InstallmentPlan | null>(null);
@@ -480,7 +477,6 @@ export function InstallmentsPanel({
             <PlanActions
               plan={selected}
               onRecord={() => setRecordFor(selected)}
-              onExtend={() => setExtendFor(selected)}
               onCancel={() => setCancelFor(selected)}
               onDefault={() => setDefaultFor(selected)}
               onResale={() => setResaleFor(selected)}
@@ -545,20 +541,6 @@ export function InstallmentsPanel({
               () => recordInstallmentPayment(recordFor.id, body),
               t("installments.paymentRecorded"),
               () => setRecordFor(null)
-            )
-          }
-        />
-      ) : null}
-
-      {extendFor ? (
-        <ExtendDialog
-          busy={busy}
-          onClose={() => setExtendFor(null)}
-          onSubmit={(days) =>
-            runMutation(
-              () => extendInstallmentDue(extendFor.id, days),
-              t("installments.extended", { n: days }),
-              () => setExtendFor(null)
             )
           }
         />
@@ -641,14 +623,12 @@ function Mini({ label, value, tone }: { label: string; value: ReactNode; tone?: 
 function PlanActions({
   plan,
   onRecord,
-  onExtend,
   onCancel,
   onDefault,
   onResale,
 }: {
   plan: InstallmentPlan;
   onRecord: () => void;
-  onExtend: () => void;
   onCancel: () => void;
   onDefault: () => void;
   onResale: () => void;
@@ -660,8 +640,8 @@ function PlanActions({
         <Button className="h-11 sm:h-10 w-full bg-[#3A0D0A] text-[#E5D4CC] border border-[#AA2C1F]/40 hover:bg-[#4A120E]" onClick={onRecord}>
           {t("installments.recordPayment")}
         </Button>
-        <div className="grid grid-cols-3 gap-2">
-          <Button variant="outline" className="h-11 sm:h-10" onClick={onExtend}>{t("installments.extendDue")}</Button>
+        {/* Q554: mercy-lever "extend due date" removed — owner: schedule is fixed once agreed. */}
+        <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" className="h-11 sm:h-10" onClick={onDefault}>{t("installments.markDefaulted")}</Button>
           <Button variant="outline" className="h-11 sm:h-10" onClick={onCancel}>{t("installments.cancelPlan")}</Button>
         </div>
@@ -693,8 +673,11 @@ function RecordPaymentDialog({
 }) {
   const { t } = useLanguage();
   const chunk = nextChunk(plan);
+  // Payment method locks to whatever was first recorded on this plan (server rejects a mismatch) —
+  // find the earliest paid chunk with a method on file, in schedule order (already seq-ascending).
+  const lockedMethod = plan.schedule.find((s) => s.paidAt && s.method)?.method;
   const [amount, setAmount] = useState(chunk ? String(chunk.amount) : "");
-  const [method, setMethod] = useState("cash");
+  const [method, setMethod] = useState(lockedMethod || "cash");
   const [note, setNote] = useState("");
   return (
     <ResponsiveModal
@@ -726,7 +709,7 @@ function RecordPaymentDialog({
         </div>
         <div>
           <Label>{t("installments.method")}</Label>
-          <Select value={method} onValueChange={setMethod}>
+          <Select value={method} onValueChange={setMethod} disabled={Boolean(lockedMethod)}>
             <SelectTrigger className="mt-1 h-11 sm:h-10 w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="cash">{t("installments.methodCash")}</SelectItem>
@@ -735,40 +718,14 @@ function RecordPaymentDialog({
               <SelectItem value="other">{t("installments.methodOther")}</SelectItem>
             </SelectContent>
           </Select>
+          {lockedMethod ? (
+            <p className="text-xs text-[#6E6E54] mt-1">{t("installments.methodLockedHint")}</p>
+          ) : null}
         </div>
         <div>
           <Label>{t("installments.noteOptional")}</Label>
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} className="mt-1" />
         </div>
-      </div>
-    </ResponsiveModal>
-  );
-}
-
-/* ─────────────────────────── Extend due ─────────────────────────── */
-
-function ExtendDialog({ busy, onClose, onSubmit }: { busy: boolean; onClose: () => void; onSubmit: (days: number) => void }) {
-  const { t } = useLanguage();
-  const [days, setDays] = useState("7");
-  return (
-    <ResponsiveModal
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={t("installments.extendDue")}
-      description={t("installments.extendDesc")}
-      dismissible={!busy}
-      footer={
-        <>
-          <Button variant="outline" className="h-11 sm:h-10" disabled={busy} onClick={onClose}>{t("kit.cancel")}</Button>
-          <Button className="h-11 sm:h-10 bg-primary text-primary-foreground hover:bg-primary/90" disabled={busy || !(Number(days) >= 1)} onClick={() => onSubmit(Math.floor(Number(days)))}>
-            {busy ? t("installments.extending") : t("installments.extendDue")}
-          </Button>
-        </>
-      }
-    >
-      <div className="py-1">
-        <Label>{t("installments.extendDays")}</Label>
-        <Input type="number" inputMode="numeric" min="1" max="60" value={days} onChange={(e) => setDays(e.target.value)} className="mt-1 h-11 sm:h-10" />
       </div>
     </ResponsiveModal>
   );
@@ -842,26 +799,16 @@ function CreatePlanDialog({
   const { toast } = useToast();
   const [typeId, setTypeId] = useState(ticketTypes[0]?.id ?? "");
   const selectedType = ticketTypes.find((tt) => tt.id === typeId) ?? ticketTypes[0];
-  const cfg = { ...INSTALLMENT_CONFIG_DEFAULTS, ...(selectedType?.installments || {}) };
 
   const [qty, setQty] = useState("1");
   const [seats, setSeats] = useState("");
   const [buyerName, setBuyerName] = useState("");
   const [buyerEmail, setBuyerEmail] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
-  const [depositPct, setDepositPct] = useState(String(cfg.depositPct));
-  const [count, setCount] = useState(String(cfg.count));
-  const [cadenceDays, setCadenceDays] = useState(String(cfg.cadenceDays));
-  const [graceDays, setGraceDays] = useState(String(cfg.graceDays));
-  const [firstDueAt, setFirstDueAt] = useState("");
-  const [totalOverride, setTotalOverride] = useState("");
 
   const seatList = seats.split(",").map((s) => s.trim()).filter(Boolean);
   const effectiveQty = seatList.length ? seatList.length : Math.max(1, Math.floor(Number(qty) || 1));
-  const total = Number(totalOverride) > 0 ? Number(totalOverride) : (Number(selectedType?.price) || 0) * effectiveQty;
-  const depositAmt = (total * (Number(depositPct) || 0)) / 100;
-  const nInst = Math.max(1, Math.floor(Number(count) || 1));
-  const chunk = nInst > 0 ? (total - depositAmt) / nInst : 0;
+  const total = (Number(selectedType?.price) || 0) * effectiveQty;
 
   const submit = () => {
     if (!buyerName.trim()) {
@@ -880,12 +827,6 @@ function CreatePlanDialog({
       buyerName: buyerName.trim(),
       buyerEmail: buyerEmail.trim() || undefined,
       buyerPhone: buyerPhone.trim() || undefined,
-      depositPct: Number(depositPct) || undefined,
-      installments: Number(count) || undefined,
-      cadenceDays: Number(cadenceDays) || undefined,
-      graceDays: Number.isFinite(Number(graceDays)) ? Number(graceDays) : undefined,
-      firstDueAt: firstDueAt || undefined,
-      totalOverride: Number(totalOverride) || undefined,
     });
   };
 
@@ -921,13 +862,9 @@ function CreatePlanDialog({
               </SelectContent>
             </Select>
           </div>
-          <div>
+          <div className="col-span-2">
             <Label>{t("installments.quantity")}</Label>
             <Input type="number" inputMode="numeric" min="1" value={seatList.length ? String(seatList.length) : qty} disabled={seatList.length > 0} onChange={(e) => setQty(e.target.value)} className="mt-1 h-11 sm:h-10" />
-          </div>
-          <div>
-            <Label>{t("installments.totalOverride")}</Label>
-            <Input type="number" inputMode="decimal" min="0" step="0.01" value={totalOverride} onChange={(e) => setTotalOverride(e.target.value)} className="mt-1 h-11 sm:h-10" placeholder={fmtMoney(total, currency)} />
           </div>
           <div className="col-span-2">
             <Label>{t("installments.seatLabels")}</Label>
@@ -946,33 +883,11 @@ function CreatePlanDialog({
             <Label>{t("installments.buyerPhone")}</Label>
             <Input value={buyerPhone} onChange={(e) => setBuyerPhone(e.target.value)} className="mt-1 h-11 sm:h-10" />
           </div>
-          <div>
-            <Label>{t("installments.depositPct")}</Label>
-            <Input type="number" inputMode="numeric" min="5" max="95" value={depositPct} onChange={(e) => setDepositPct(e.target.value)} className="mt-1 h-11 sm:h-10" />
-          </div>
-          <div>
-            <Label>{t("installments.count")}</Label>
-            <Input type="number" inputMode="numeric" min="1" max="12" value={count} onChange={(e) => setCount(e.target.value)} className="mt-1 h-11 sm:h-10" />
-          </div>
-          <div>
-            <Label>{t("installments.cadence")}</Label>
-            <Input type="number" inputMode="numeric" min="1" max="90" value={cadenceDays} onChange={(e) => setCadenceDays(e.target.value)} className="mt-1 h-11 sm:h-10" />
-          </div>
-          <div>
-            <Label>{t("installments.grace")}</Label>
-            <Input type="number" inputMode="numeric" min="0" max="30" value={graceDays} onChange={(e) => setGraceDays(e.target.value)} className="mt-1 h-11 sm:h-10" />
-          </div>
-          <div className="col-span-2">
-            <Label>{t("installments.firstDue")}</Label>
-            <Input type="date" value={firstDueAt} onChange={(e) => setFirstDueAt(e.target.value)} className="mt-1 h-11 sm:h-10" />
-          </div>
         </div>
 
         {total > 0 ? (
           <div className="rounded-lg border border-[#AA2C1F]/30 bg-[#3A0D0A]/30 px-3 py-2.5">
-            <p className="text-sm text-[#E5D4CC]">
-              {t("installments.planPreview", { deposit: fmtMoney(depositAmt, currency), count: nInst, chunk: fmtMoney(chunk, currency), days: Math.floor(Number(cadenceDays) || 0) })}
-            </p>
+            <p className="text-sm text-[#E5D4CC]">{fmtMoney(total, currency)}</p>
             <p className="text-xs text-[#9C9C78] mt-1">{t("installments.availabilityNote")}</p>
           </div>
         ) : null}

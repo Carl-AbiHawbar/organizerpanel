@@ -122,12 +122,24 @@ export interface EventTicketTypeStat {
   installmentsEnabled?: boolean;
 }
 
+/** IN23: one showtime/occurrence of a recurring event, with its OWN sold count + revenue — lets an
+ *  organizer see an 8pm show's numbers separately from a 10pm show on the same night. */
+export interface EventShowtimeStat {
+  id: string;
+  /** Full date+time (wall-clock, as authored) — e.g. "2026-08-01T20:00". */
+  date: string;
+  endDate?: string;
+  capacity: number | null;
+  sold: number;
+  revenue: number;
+}
+
 export function fetchOrganizerEvents(): Promise<OrganizerEventRow[]> {
   if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoFetchOrganizerEvents()) as Promise<OrganizerEventRow[]>;
   return organizerFetch<OrganizerEventRow[]>('/organizer/events');
 }
 
-export function fetchOrganizerEvent(id: string): Promise<OrganizerEventRow & { ticketTypes?: EventTicketTypeStat[] }> {
+export function fetchOrganizerEvent(id: string): Promise<OrganizerEventRow & { ticketTypes?: EventTicketTypeStat[]; showtimes?: EventShowtimeStat[] }> {
   if (shouldUseDemoBackend()) {
     return loadDemoBackend().then((demo) => demo.demoFetchOrganizerEvent(id)) as Promise<OrganizerEventRow & { ticketTypes?: EventTicketTypeStat[] }>;
   }
@@ -171,6 +183,58 @@ export function organizerPublishFlow(id: string, action: string, extra?: Record<
     `/organizer/events/${encodeURIComponent(id)}/publish-flow`,
     { method: 'POST', body: JSON.stringify({ action, ...extra }) }
   );
+}
+
+/* ================= Presale signup pages (IN20) =================
+ * No demo-mode branch — same precedent as the coupons functions below: a reasonably
+ * recent addition to this file with no demoFetch* shim. */
+
+export interface PresaleField {
+  key: string;
+  label: string;
+  type: 'text' | 'email' | 'phone' | 'textarea';
+  required: boolean;
+}
+
+export interface EventPresale {
+  token: string;
+  enabled: boolean;
+  headline: string;
+  description: string;
+  fields: PresaleField[];
+  publicUrl: string;
+}
+
+export interface EventPresaleResponse {
+  presale: EventPresale | null;
+  signupCount: number;
+}
+
+export interface EventPresaleSignup {
+  id: string;
+  data: Record<string, string>;
+  email?: string;
+  createdAt: string;
+}
+
+export function fetchEventPresale(eventId: string): Promise<EventPresaleResponse> {
+  return organizerFetch<EventPresaleResponse>(`/organizer/events/${encodeURIComponent(eventId)}/presale`);
+}
+
+export function updateEventPresale(eventId: string, body: {
+  enabled: boolean;
+  headline?: string;
+  description?: string;
+  fields: PresaleField[];
+}): Promise<{ token: string; publicUrl: string }> {
+  return organizerFetch<{ token: string; publicUrl: string }>(`/organizer/events/${encodeURIComponent(eventId)}/presale`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+export function fetchEventPresaleSignups(eventId: string): Promise<EventPresaleSignup[]> {
+  return organizerFetch<EventPresaleSignup[]>(`/organizer/events/${encodeURIComponent(eventId)}/presale/signups`);
 }
 
 /* ================= Media uploads ================= */
@@ -344,12 +408,6 @@ export interface CreateInstallmentPlanBody {
   buyerName: string;
   buyerEmail?: string;
   buyerPhone?: string;
-  depositPct?: number;
-  installments?: number;
-  cadenceDays?: number;
-  graceDays?: number;
-  firstDueAt?: string;
-  totalOverride?: number;
   method?: string;
   note?: string;
   orderId?: string;
@@ -368,14 +426,6 @@ export function recordInstallmentPayment(
   return organizerFetch<InstallmentPlan>(`/organizer/installments/${encodeURIComponent(id)}/payments`, {
     method: 'POST',
     body: JSON.stringify(body || {}),
-  });
-}
-
-export function extendInstallmentDue(id: string, days: number): Promise<InstallmentPlan> {
-  if (shouldUseDemoBackend()) return loadDemoBackend().then((demo) => demo.demoExtendInstallmentDue(id, days)) as Promise<InstallmentPlan>;
-  return organizerFetch<InstallmentPlan>(`/organizer/installments/${encodeURIComponent(id)}/extend`, {
-    method: 'POST',
-    body: JSON.stringify({ days }),
   });
 }
 
@@ -659,6 +709,94 @@ export function deletePrAllocation(id: string) {
   return organizerFetch<{ ok: boolean }>(`/organizer/pr/allocations/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
+}
+
+/* ================= Coupons ================= */
+// Restoration note (2026-07-19): types/functions rebuilt to match VendorCoupons.tsx's call shape
+// + organizer_coupons' live schema (usage_mode Q525/Q526, event_ids_json Q50, approval_status/
+// deleted_at Q530-534, seats_json/min_purchase Q54/Q528) + organizerRoutes.js's real /organizer/coupons
+// endpoints — see Cross-Project Gotchas.md for how this went missing.
+
+export interface OrganizerCoupon {
+  id: string;
+  eventId: string;
+  eventIds: string[];
+  eventTitle?: string;
+  code: string;
+  name: string;
+  discountType: 'percent' | 'fixed';
+  discountValue: number;
+  minPurchase: number | null;
+  maxDiscount: number | null;
+  maxUses: number | null;
+  usedCount: number;
+  perUserLimit: number | null;
+  ticketTypeIds: string[];
+  seats: string[];
+  usageMode: 'per_order' | 'per_ticket';
+  startsAt: string | null;
+  expiresAt: string | null;
+  active: boolean;
+  disabledByAdmin: boolean;
+  approvalStatus: 'pending' | 'approved' | 'rejected';
+  approvalNotes: string | null;
+  createdAt: string;
+}
+
+export function fetchOrganizerCoupons(): Promise<OrganizerCoupon[]> {
+  return organizerFetch<OrganizerCoupon[]>('/organizer/coupons');
+}
+
+export interface CreateOrganizerCouponBody {
+  eventId: string;
+  eventIds: string[];
+  code: string;
+  name: string;
+  discountType: 'percent' | 'fixed';
+  discountValue: number;
+  minPurchase?: number | null;
+  maxDiscount?: number | null;
+  maxUses?: number | null;
+  perUserLimit?: number | null;
+  ticketTypeIds?: string[];
+  seats?: string[];
+  usageMode?: 'per_order' | 'per_ticket';
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  active?: boolean;
+}
+
+export function createOrganizerCoupon(body: CreateOrganizerCouponBody): Promise<OrganizerCoupon> {
+  return organizerFetch<OrganizerCoupon>('/organizer/coupons', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function patchOrganizerCoupon(id: string, body: Partial<CreateOrganizerCouponBody>): Promise<OrganizerCoupon> {
+  return organizerFetch<OrganizerCoupon>(`/organizer/coupons/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteOrganizerCoupon(id: string) {
+  return organizerFetch<{ ok: boolean }>(`/organizer/coupons/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export interface OrganizerCouponRedemption {
+  id: string;
+  orderId: string;
+  buyerName: string | null;
+  buyerEmail: string | null;
+  discountAmount: number;
+  redeemedAt: string;
+}
+
+export function fetchOrganizerCouponRedemptions(id: string): Promise<{ redemptions: OrganizerCouponRedemption[] }> {
+  return organizerFetch<{ redemptions: OrganizerCouponRedemption[] }>(`/organizer/coupons/${encodeURIComponent(id)}/redemptions`);
 }
 
 /* ================= Analytics & reports ================= */

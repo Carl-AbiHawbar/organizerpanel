@@ -1,0 +1,919 @@
+/* Footer Replica — desktop-only, ~1440px viewport. Match reference pixel-perfect. */
+
+.footer-replica {
+  --footer-cream-bg: #F8F1CC;
+  --footer-dark-bg: #232323;
+  --footer-cream-text: #F6EFCB;
+  --footer-green-bright: #F6EFCB; /* was green — monochrome cream CTA/status dot */
+  --footer-green-dark: #14140D; /* was green — deep ink (currently unused) */
+  --footer-red: #AA2C1F;
+  --footer-line-muted: rgba(180, 175, 140, 0.13);
+  --footer-radius-top: 44px;
+  --footer-padding-x: 78px;
+  --footer-padding-bottom: 28px;
+  --footer-height-target: 330px;
+  --logo-width: 236px;
+  --logo-height: 256px;
+  --policy-box-bg: #F6EFCB;
+  --policy-box-text: #2a2a2a;
+  position: relative;
+  z-index: 20;
+}
+
+/* Outer section: warm cream, enough top space for overlapping logo */
+.footer-replica-section {
+  background-color: var(--footer-cream-bg);
+  min-height: 100vh;
+  padding-top: 80px;
+  padding-bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.footer-replica-wrapper {
+  max-width: 1440px;
+  margin: 0 auto;
+  position: relative;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.footer-replica-wrapper .footer-replica {
+  margin-top: auto;
+}
+
+/* When footer is used in app layout (not demo): add top spacing for overlapping logo */
+.footer-replica-spacer {
+  margin-top: 88px;
+}
+
+/* Footer block: dark charcoal, large top radius only */
+.footer-replica-block {
+  background-color: var(--footer-dark-bg);
+  border-radius: var(--footer-radius-top) var(--footer-radius-top) 0 0;
+  min-height: var(--footer-height-target);
+  padding: 0 var(--footer-padding-x) var(--footer-padding-bottom);
+  padding-top: 52px;
+  position: relative;
+}
+
+/* Decorative lines wrapper */
+.footer-replica-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.footer-replica-lines-desktop,
+.footer-replica-lines-mobile {
+  position: absolute;
+  inset: 0;
+  opacity: 0.72;
+}
+
+.footer-replica-lines-desktop {
+  display: none;
+}
+
+.footer-replica-lines-mobile {
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .footer-replica-lines-desktop {
+    display: block;
+  }
+
+  .footer-replica-lines-mobile {
+    display: none;
+  }
+}
+
+.footer-replica-lines svg {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.footer-replica-lines path {
+  fill: none;
+  stroke: var(--footer-line-muted);
+  stroke-width: 0.52;
+  stroke-linecap: round;
+}
+
+/* Emblem: centered on the top footer line (between body and footer) */
+.footer-replica-logo-wrap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: -128px; /* half logo height so emblem straddles the top footer edge */
+  width: var(--logo-width);
+  height: var(--logo-height);
+  z-index: 100;
+}
+
+.footer-replica-logo-wrap .footer-replica-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Organizer auth page only: nudge the centered footer emblem down a hair (~3px). */
+.organizer-auth-page .footer-replica-logo-wrap .footer-replica-logo-img {
+  transform: translateY(6px);
+}
+
+/* Only the core of the emblem is clickable (ellipse ~centered), not the full padded box */
+.footer-replica-logo-wrap .footer-replica-logo-link {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 38%;
+  height: 42%;
+  z-index: 1;
+  border-radius: 50%;
+  /* Invisible hit surface; focus ring still visible for keyboard users */
+  background: transparent;
+}
+.footer-replica-logo-wrap .footer-replica-logo-link:focus-visible {
+  outline: 2px solid var(--footer-cream-text);
+  outline-offset: 3px;
+}
+
+/* I'm an Organizer: top left of footer.
+   Desktop: kept as an invisible spacer so the columns below keep their exact position;
+   the visible link is relocated to .footer-replica-organizer-policy (above the year box). */
+.footer-replica-organizer-top {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 20px;
+  visibility: hidden;
+}
+
+/* I'm an Organizer relocated above the bottom-right year box (desktop).
+   Absolute + anchored to .footer-replica-block, like .footer-replica-policy-wrap, so it
+   aligns to the year box and has no effect on the rest of the footer layout. */
+.footer-replica-organizer-policy {
+  position: absolute;
+  right: var(--footer-padding-x);
+  bottom: calc(var(--footer-padding-bottom) + 24px + 8px);
+  text-align: right;
+  z-index: 2;
+}
+
+/* Match desktop nav: I AM AN ORGANIZER — 13px, font-light, tracking-wide */
+.footer-replica-organizer-link {
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 0.025em;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+/* Mobile: organizer on right side of footer; hidden on desktop */
+.footer-replica-organizer-right {
+  display: none;
+}
+
+/* Center brand block: title + tagline, tight spacing */
+.footer-replica-brand {
+  text-align: center;
+  margin-bottom: 12px;
+  position: relative;
+  z-index: 1;
+}
+
+.footer-replica-title {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.06;
+  color: var(--footer-cream-text);
+  letter-spacing: -0.02em;
+  margin: 0 0 2px;
+}
+
+.footer-replica-tagline {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 15px;
+  color: rgba(246, 239, 203, 0.82);
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+/* Center CTA buttons — more compact */
+.footer-replica-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 28px;
+  position: relative;
+  z-index: 1;
+}
+
+.footer-replica-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  min-width: 142px;
+  padding: 0 12px 0 16px;
+  border: none;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: default;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
+.footer-replica-btn--bright {
+  background-color: var(--footer-green-bright);
+  color: #1a1a1a;
+}
+
+.footer-replica-btn--dark {
+  background-color: var(--footer-red);
+  color: var(--footer-cream-text);
+}
+
+.footer-replica-btn-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  flex-shrink: 0;
+}
+
+.footer-replica-btn-icon svg {
+  width: 9px;
+  height: 9px;
+}
+
+/* Grid: left contact, center (already above), right quick links + policy box */
+.footer-replica-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 48px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Left: Contact block */
+.footer-replica-contact {
+  padding-left: 0;
+}
+
+.footer-replica-heading {
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--footer-cream-text);
+  margin: 0 0 6px;
+}
+
+.footer-replica-contact-text {
+  font-size: 13px;
+  color: rgba(246, 239, 203, 0.88);
+  line-height: 1.45;
+  margin: 0 0 6px;
+}
+
+.footer-replica-contact-email {
+  color: var(--footer-cream-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-replica-badges {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.footer-replica-score {
+  font-size: 11px;
+  color: rgba(246, 239, 203, 0.7);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.footer-replica-score-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--footer-green-bright);
+}
+
+.footer-replica-icon-badges {
+  display: flex;
+  gap: 6px;
+}
+
+.footer-replica-icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: rgba(246, 239, 203, 0.6);
+}
+
+/* Center column: spacer so buttons stay centered above */
+.footer-replica-center-spacer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Bottom row: Support, About, Authenticity columns + socials (desktop: year in policy-wrap bottom-right) */
+.footer-replica-bottom-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  justify-content: space-between;
+  gap: 48px 32px;
+  margin-top: 0;
+}
+
+.footer-replica-columns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 32px 48px;
+  max-width: 720px;
+}
+
+/* Year row: mobile only (plain text above socials line); hidden on desktop */
+.footer-replica-year-row {
+  display: none;
+}
+
+.footer-replica-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.footer-replica-col .footer-replica-heading {
+  margin-bottom: 6px;
+}
+
+/* Authenticity column only: tighter stack (title → payment marks → partner marks) */
+.footer-replica-columns .footer-replica-col:nth-child(3) .footer-replica-heading {
+  margin-bottom: 0;
+  line-height: 1.1;
+}
+
+.footer-replica-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px; /* items close together */
+}
+
+/* Support and About only: items almost no spacing */
+.footer-replica-col:nth-child(1) .footer-replica-list,
+.footer-replica-col:nth-child(2) .footer-replica-list {
+  gap: 0;
+}
+
+
+.footer-replica-list .footer-replica-link {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Visa + Mastercard: one row under AUTHENTICITY; Visa left, MC directly to the right */
+.footer-replica-authenticity-visa {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+/* Maliks + Whish: next row, no chip — same alignment as Visa row */
+.footer-replica-authenticity-partner-logos {
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin: -22px 0 6px;
+  padding: 0;
+}
+
+.footer-replica-visa-standalone,
+.footer-replica-mc-standalone,
+.footer-replica-maliks-standalone,
+.footer-replica-whish-standalone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.footer-replica-visa-standalone {
+  justify-content: flex-start;
+}
+
+.footer-replica-payment-mark-img {
+  display: block;
+  height: 11px;
+  width: auto;
+  max-height: 11px;
+  max-width: 32px;
+  object-fit: contain;
+}
+
+/* Mastercard: much smaller than Visa; 40×24 symbol scales with object-fit: contain */
+.footer-replica-payment-mark-img--mastercard {
+  height: 22px;
+  max-height: 22px;
+  max-width: 38px;
+}
+
+/* Visa only: ~2× prior mark; chip min-width fits 88px + horizontal padding */
+.footer-replica-payment-mark-img--visa {
+  height: 52px;
+  max-height: 52px;
+  max-width: 88px;
+}
+
+.footer-replica-payment-mark-img--maliks {
+  height: 36px;
+  max-height: 36px;
+  max-width: 104px;
+}
+
+.footer-replica-payment-mark-img--whish {
+  height: 48px;
+  max-height: 48px;
+  max-width: 96px;
+}
+
+.footer-replica-authenticity-text {
+  font-size: 11px;
+  color: rgba(246, 239, 203, 0.7);
+  line-height: 1.4;
+  margin: 8px 0 0;
+}
+
+.footer-replica-columns .footer-replica-col:nth-child(3) .footer-replica-authenticity-text {
+  margin-top: 4px;
+}
+
+/* Join us on our socials — bottom right */
+.footer-replica-socials-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.footer-replica-socials-label {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  color: rgba(246, 239, 203, 0.8);
+}
+
+.footer-replica-social-icons {
+  display: flex;
+  gap: 8px;
+}
+
+.footer-replica-social-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: rgba(246, 239, 203, 0.85);
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.footer-replica-social-icon:hover {
+  color: var(--footer-cream-text);
+  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.footer-replica-link {
+  color: rgba(246, 239, 203, 0.88);
+  text-decoration: none;
+}
+
+.footer-replica-link:hover {
+  color: var(--footer-cream-text);
+}
+
+/* I'm an Organizer link: custom cream color (overrides default footer-replica-link, resting + hover) */
+.footer-replica-link.footer-replica-organizer-link,
+.footer-replica-link.footer-replica-organizer-link:hover {
+  color: #F6F6D6;
+}
+
+.footer-replica-policy-wrap {
+  position: absolute;
+  right: var(--footer-padding-x);
+  bottom: var(--footer-padding-bottom);
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  z-index: 2;
+}
+
+.footer-replica-policy-links {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.footer-replica-policy-square {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 24px;
+  padding: 0 8px;
+  background: var(--policy-box-bg);
+  color: var(--policy-box-text);
+  font-size: 9px;
+  border-radius: 4px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.footer-replica-policy-square--text {
+  opacity: 0.85;
+}
+
+.footer-replica-policy-square:hover {
+  opacity: 0.95;
+}
+
+/* Layout adjustment: center column contains brand + buttons; left = contact + social; right = quick links */
+.footer-replica-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: start;
+  gap: 16px 48px;
+  margin-top: 0;
+}
+
+.footer-replica-left-col {
+  display: flex;
+  gap: 32px;
+  align-items: flex-start;
+}
+
+.footer-replica-right-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+/* Top row: centered brand + buttons, reduced gap */
+.footer-replica-top-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 2px;
+}
+
+/* ---------- Mobile: single-column stack, policy to the right of Authenticity ---------- */
+@media (max-width: 767px) {
+  .footer-replica-block {
+    --footer-padding-x: 20px;
+    --footer-padding-bottom: 20px;
+    min-height: auto;
+    padding-top: 44px;
+    padding-bottom: var(--footer-padding-bottom);
+    padding-left: max(var(--footer-padding-x), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--footer-padding-x), env(safe-area-inset-right, 0px));
+  }
+
+  .footer-replica-logo-wrap {
+    --logo-width: 176px;
+    --logo-height: 192px;
+    top: -96px; /* half logo height so emblem straddles the top footer edge */
+  }
+
+  .footer-replica-organizer-top {
+    display: none;
+  }
+
+  /* I'm an Organizer: right side of footer (opposite Support) */
+  .footer-replica-organizer-right {
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    justify-self: end;
+    text-align: right;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .footer-replica-organizer-right .footer-replica-organizer-link {
+    white-space: nowrap;
+    display: inline-block;
+    max-width: 100%;
+    font-size: clamp(9px, 2.5vw, 11px);
+    letter-spacing: 0.02em;
+  }
+
+  .footer-replica-inner {
+    display: block;
+  }
+
+  .footer-replica-bottom-row {
+    display: grid;
+    /* Right column sizes to the organizer link; left column takes the rest */
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto auto auto;
+    align-items: start;
+    /* Row gap = space between sections (title>items block); column gap unchanged */
+    gap: 20px 12px;
+    margin-top: 0;
+  }
+
+  /* Row 1 = Support (left) + I'm an Organizer (right); rows 2–3 = About, Authenticity */
+  .footer-replica-columns {
+    display: contents;
+  }
+
+  .footer-replica-columns .footer-replica-col:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .footer-replica-columns .footer-replica-col:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .footer-replica-columns .footer-replica-col:nth-child(3) {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .footer-replica-col {
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  .footer-replica-col .footer-replica-heading {
+    margin-bottom: 6px;
+  }
+
+  /* Mobile only: Support and About titles close to their items */
+  .footer-replica-col:nth-child(1) .footer-replica-heading,
+  .footer-replica-col:nth-child(2) .footer-replica-heading {
+    margin-bottom: 0;
+  }
+
+  /* Support: a little more space above Help Center */
+  .footer-replica-col:nth-child(1) .footer-replica-heading {
+    margin-bottom: 4px;
+  }
+
+  /* About: a little more space above Our Story */
+  .footer-replica-col:nth-child(2) .footer-replica-heading {
+    margin-bottom: 4px;
+  }
+
+  /* Mobile only: Support and About list items a little closer together */
+  .footer-replica-col:nth-child(1) .footer-replica-list .footer-replica-link,
+  .footer-replica-col:nth-child(2) .footer-replica-list .footer-replica-link {
+    line-height: 1.25;
+  }
+
+  .footer-replica-authenticity-partner-logos {
+    margin-bottom: 6px;
+  }
+
+  .footer-replica-authenticity-text {
+    margin-top: 6px;
+    margin-bottom: 0;
+  }
+
+  .footer-replica-year-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    grid-column: 2;
+    grid-row: 4;
+    align-self: end;
+    padding-bottom: 2px;
+    margin-top: 14px;
+    margin-bottom: -24px;
+    margin-right: 0;
+    padding-right: 20px;
+    font-size: 10px;
+    color: rgba(246, 239, 203, 0.7);
+    text-align: right;
+    /* align policies + year to the end of the line below them */
+    transform: translate(calc(-48px - 12vw - 10vw), 6px);
+  }
+
+  .footer-replica-year-text {
+    flex-shrink: 0;
+    order: 2;
+    font-size: 6px;
+    color: rgba(246, 239, 203, 0.88);
+    padding: 4px 0;
+    align-self: flex-end;
+  }
+
+  /* Policy links then year, both at end of line */
+  .footer-replica-policy-links-inline {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    order: 1;
+  }
+
+  .footer-replica-policy-links-inline .footer-replica-link {
+    font-size: 7px;
+    color: rgba(246, 239, 203, 0.88);
+    white-space: nowrap;
+    padding: 4px 0;
+  }
+
+  .footer-replica-policy-links-inline .footer-replica-link:hover {
+    color: var(--footer-cream-text);
+  }
+
+  .footer-replica-socials-block {
+    grid-column: 1;
+    grid-row: 5;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    align-self: start;
+    min-width: 0;
+    max-width: 100%;
+    margin-top: 8px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 10px;
+  }
+
+  .footer-replica-socials-label {
+    text-align: left;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-size: clamp(8px, 2.2vw, 10px);
+  }
+
+  .footer-replica-social-icons {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: clamp(5px, 1.6vw, 8px);
+  }
+
+  .footer-replica-social-icon {
+    width: clamp(28px, 7.2vw, 32px);
+    height: clamp(28px, 7.2vw, 32px);
+  }
+
+  .footer-replica-social-icon svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  /* Mobile: policy links are in year-row next to ©2026; hide policy-wrap */
+  .footer-replica-policy-wrap {
+    display: none;
+  }
+
+  /* Mobile keeps its own organizer link (.footer-replica-organizer-right); hide the desktop one */
+  .footer-replica-organizer-policy {
+    display: none;
+  }
+}
+
+/* ---------- Tablet / iPad (768–1199px): the desktop footer was tuned for ~1440px,
+   so on iPad it has too much side padding, a cramped AUTHENTICITY column, and a
+   detached top-right socials cluster. Re-fit it for the iPad range — covers every
+   iPad in portrait (768–834, plus 12.9" at 1024) and landscape (1024–1194); the
+   13" iPad landscape (1366) is wide enough to keep the real desktop layout. ---------- */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .footer-replica-block {
+    /* Trim the 78px desktop side padding so content uses the iPad width */
+    --footer-padding-x: 40px;
+  }
+
+  /* Lay the bottom out as an explicit in-flow grid so EVERY piece (socials,
+     I'm-an-Organizer, policy + year) has a reserved place and can never be
+     clipped or overlap — the desktop version absolutely-positions the organizer
+     + policy, which is what made them disappear at iPad heights.
+       Row 1: the three text columns (full width)
+       Row 2: socials (left)  |  I'm an Organizer (right)
+       Row 3:                 |  Cookies / Privacy / ©year (right) */
+  .footer-replica-bottom-row {
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 22px 24px;
+  }
+
+  /* Three columns span the full content width → AUTHENTICITY no longer wraps */
+  .footer-replica-columns {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    max-width: none;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px 32px;
+  }
+
+  /* Socials: bottom-left, centered against the organizer + policy stack */
+  .footer-replica-socials-block {
+    grid-column: 1;
+    grid-row: 2 / span 2;
+    align-self: center;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* I'm an Organizer: pull out of absolute flow → top of the right cluster */
+  .footer-replica-organizer-policy {
+    position: static;
+    right: auto;
+    bottom: auto;
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    text-align: right;
+  }
+
+  /* Policy links + year: pull out of absolute flow → below the organizer link */
+  .footer-replica-policy-wrap {
+    position: static;
+    right: auto;
+    bottom: auto;
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: end;
+    margin-top: -8px; /* sit close under the organizer link, like desktop */
+  }
+}

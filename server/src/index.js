@@ -9,7 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { corsMiddleware, helmetMiddleware } from './security-middleware.js';
 import { ensureOrganizerSchema } from './organizerSchema.js';
-import { registerOrganizerRoutes, sweepInstallmentDefaults } from './organizerRoutes.js';
+import { registerOrganizerRoutes, sweepInstallmentDefaults, sweepInstallmentReminders } from './organizerRoutes.js';
 import { query } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,6 +64,11 @@ async function sweepInstallments() {
   } catch (e) {
     console.error('installment sweep failed', e);
   }
+  try {
+    await sweepInstallmentReminders();
+  } catch (e) {
+    console.error('installment reminder sweep failed', e);
+  }
 }
 
 async function startServer() {
@@ -72,8 +77,13 @@ async function startServer() {
   await sweepInstallments();
   setInterval(purgeExpiredSessions, 60 * 60 * 1000).unref();
   setInterval(sweepInstallments, 60 * 60 * 1000).unref();
-  app.listen(PORT, () => {
-    console.log(`Org Panel API running at http://localhost:${PORT}`);
+  // AWS Activate audit 2026-07-21 (H36): was binding all interfaces (Node default with no host
+  // arg), confirmed externally reachable on the public IP — nginx already proxies via
+  // 127.0.0.1:3002 (organizer-tazaker site config), so 0.0.0.0 only opened a direct,
+  // firewall-unprotected path. BIND_HOST override kept for a future non-loopback deploy.
+  const BIND_HOST = process.env.BIND_HOST || '127.0.0.1';
+  app.listen(PORT, BIND_HOST, () => {
+    console.log(`Org Panel API running at http://${BIND_HOST}:${PORT}`);
   });
 }
 

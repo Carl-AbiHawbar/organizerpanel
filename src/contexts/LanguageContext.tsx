@@ -1256,17 +1256,21 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
 
   useEffect(() => {
-    // Translation only — the layout never mirrors. Arabic text still renders
-    // right-to-left inside its own runs (browser bidi), but placement of every
-    // element stays exactly where it is in English/French.
-    document.documentElement.dir = "ltr";
+    // IN14 fix (2026-07-19, owner-reported, same root cause as tazaker-admin): dir must track
+    // language. Pinning documentElement.dir="ltr" for Arabic broke bidi text-run ordering
+    // (trailing punctuation lands on the wrong visual end of the line, and any sentence
+    // mixing Arabic with a number/email/Latin name gets its clause order scrambled by the
+    // browser's own bidi algorithm) — this is separate from layout mirroring. No CSS in this
+    // repo is keyed off `[dir="rtl"]` (verified via grep), so this only fixes bidi text
+    // direction — layout (the `dir` const below, Radix DirectionProvider) stays pinned ltr.
+    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
     document.documentElement.lang = language;
   }, [language]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
     localStorage.setItem(STORAGE_KEY, lang);
-    document.documentElement.dir = "ltr";
+    document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.documentElement.lang = lang;
   };
 

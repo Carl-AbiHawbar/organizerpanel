@@ -1,14 +1,10 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# SEO fix batch 2026-07-17: org-panel is an authenticated organizer control room with zero public
+# content (events/orders/finance/check-in) — this file previously had "Allow: /" for every
+# crawler, so Google/Bing were free to index dashboard/login pages. Block everything instead;
+# the noindex meta tag in index.html is the defense-in-depth layer for anything a crawler already
+# has cached or reaches via an external link.
+# SEO questionnaire sweep 2026-07-21 (Q356): dist/robots.txt already had this fix live, but this
+# public/ SOURCE file (what `vite build` copies verbatim into the next dist/) was never updated to
+# match — the next rebuild would have silently reverted robots.txt back to "Allow: /" for everyone.
 User-agent: *
-Allow: /
+Disallow: /

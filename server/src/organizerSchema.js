@@ -297,10 +297,62 @@ CREATE TABLE IF NOT EXISTS organizer_installment_payments (
   note VARCHAR(255),
   recorded_by VARCHAR(36) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  late_fee_cents BIGINT NOT NULL DEFAULT 0,
   UNIQUE KEY uq_plan_seq (plan_id, seq),
   INDEX (org_id),
   INDEX (plan_id),
   FOREIGN KEY (org_id) REFERENCES organizer_orgs(id) ON DELETE CASCADE
+)`;
+
+// Discount coupons (Promo Codes screen) — mirrors migrations 0003, 0015-0018, 0020. org_id/
+// event_id are nullable (Q51: NULL+NULL means a platform-wide admin-created coupon usable at any
+// event). Q523: code is scoped UNIQUE per organizer, not globally, so two different organizers can
+// use the same code word — each coupon is tied to its own org's buyers/events regardless.
+const CREATE_COUPONS = `
+CREATE TABLE IF NOT EXISTS organizer_coupons (
+  id VARCHAR(36) PRIMARY KEY,
+  org_id VARCHAR(36) NULL,
+  event_id VARCHAR(36) NULL,
+  code VARCHAR(32) NOT NULL,
+  name VARCHAR(255) NOT NULL,
+  discount_type VARCHAR(12) NOT NULL DEFAULT 'percent',
+  discount_value DECIMAL(10,2) NOT NULL,
+  min_purchase DECIMAL(10,2) NULL,
+  max_discount DECIMAL(10,2) NULL,
+  max_uses INT NULL,
+  used_count INT NOT NULL DEFAULT 0,
+  ticket_type_ids_json TEXT NULL,
+  seats_json TEXT NULL,
+  starts_at DATETIME NULL,
+  expires_at DATETIME NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  disabled_by_admin TINYINT(1) NOT NULL DEFAULT 0,
+  admin_notes TEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  per_user_limit INT NULL,
+  event_ids_json TEXT NULL,
+  usage_mode ENUM('per_order','per_ticket') NOT NULL DEFAULT 'per_order',
+  approval_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved',
+  approval_notes TEXT NULL,
+  approved_by VARCHAR(64) NULL,
+  approved_at TIMESTAMP NULL,
+  deleted_at TIMESTAMP NULL,
+  UNIQUE KEY uq_org_coupon_code (org_id, code),
+  INDEX (org_id),
+  INDEX (event_id)
+)`;
+
+const CREATE_COUPON_REDEMPTIONS = `
+CREATE TABLE IF NOT EXISTS organizer_coupon_redemptions (
+  id VARCHAR(40) PRIMARY KEY,
+  coupon_id VARCHAR(36) NOT NULL,
+  order_id VARCHAR(40) NOT NULL,
+  buyer_user_id VARCHAR(36) NOT NULL,
+  discount_amount DECIMAL(10,2) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX (coupon_id),
+  INDEX (order_id),
+  UNIQUE KEY uq_coupon_order (coupon_id, order_id)
 )`;
 
 const CREATE_REPORTS = `
@@ -314,6 +366,39 @@ CREATE TABLE IF NOT EXISTS organizer_reports (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX (org_id),
   FOREIGN KEY (org_id) REFERENCES organizer_orgs(id) ON DELETE CASCADE
+)`;
+
+// Presale signup pages (IN20) — organizer mints one shareable public link per event to collect
+// signups (name/email/custom fields) before the event goes on sale. Unprefixed `event_presale_*`
+// (not `organizer_*`) because Elio's public storefront reads/writes these directly by name — same
+// cross-repo shared-table convention as `event_preview_tokens` (org-panel mints, Elio mirrors
+// idempotently). One row per event (UNIQUE event_id) so the public URL stays stable.
+const CREATE_PRESALE_PAGES = `
+CREATE TABLE IF NOT EXISTS event_presale_pages (
+  token VARCHAR(64) PRIMARY KEY,
+  event_id VARCHAR(36) NOT NULL,
+  org_id VARCHAR(36) NULL,
+  enabled TINYINT(1) NOT NULL DEFAULT 1,
+  headline VARCHAR(255) NULL,
+  description TEXT NULL,
+  fields_json LONGTEXT NULL,
+  created_by_user_id VARCHAR(36) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_presale_event (event_id),
+  INDEX idx_presale_enabled (enabled)
+)`;
+
+const CREATE_PRESALE_SIGNUPS = `
+CREATE TABLE IF NOT EXISTS event_presale_signups (
+  id VARCHAR(36) PRIMARY KEY,
+  token VARCHAR(64) NOT NULL,
+  event_id VARCHAR(36) NOT NULL,
+  data_json LONGTEXT NOT NULL,
+  email VARCHAR(255) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_presale_signup_token (token),
+  INDEX idx_presale_signup_event (event_id)
 )`;
 
 async function tryAlter(sql) {
@@ -351,7 +436,11 @@ export async function ensureOrganizerSchema() {
   await query(CREATE_PR_ALLOCATIONS);
   await query(CREATE_INSTALLMENT_PLANS);
   await query(CREATE_INSTALLMENT_PAYMENTS);
+  await query(CREATE_COUPONS);
+  await query(CREATE_COUPON_REDEMPTIONS);
   await query(CREATE_REPORTS);
+  await query(CREATE_PRESALE_PAGES);
+  await query(CREATE_PRESALE_SIGNUPS);
   await query(CREATE_2FA_CHALLENGES);
 
   // Shared-table columns: additive, nullable/defaulted only (the public site's
@@ -409,4 +498,27 @@ export async function ensureOrganizerSchema() {
   await tryAlterShared('ALTER TABLE buyer_refund_requests ADD INDEX idx_refund_order (order_id)');
   await tryAlterShared('ALTER TABLE organizer_users ADD INDEX idx_organizer_users_org (org_id)');
   await tryAlterShared('ALTER TABLE organizer_sessions ADD INDEX idx_org_sessions_expires (expires_at)');
+
+  // Coupons (CREATE_COUPONS above defines the fresh-bootstrap shape). These ALTERs bring an
+  // already-existing organizer_coupons table (created back when org_id/event_id were NOT NULL and
+  // code was globally UNIQUE) up to the current shape — every column below is additive/widening,
+  // matching migrations 0015-0020 exactly. tryAlter already swallows ER_DUP_FIELDNAME/ER_DUP_KEYNAME.
+  await tryAlter('ALTER TABLE organizer_coupons MODIFY COLUMN org_id VARCHAR(36) NULL');
+  await tryAlter('ALTER TABLE organizer_coupons MODIFY COLUMN event_id VARCHAR(36) NULL');
+  await tryAlter('ALTER TABLE organizer_coupons ADD COLUMN per_user_limit INT NULL');
+  await tryAlter('ALTER TABLE organizer_coupons ADD COLUMN event_ids_json TEXT NULL');
+  await tryAlter("ALTER TABLE organizer_coupons ADD COLUMN usage_mode ENUM('per_order','per_ticket') NOT NULL DEFAULT 'per_order'");
+  await tryAlter("ALTER TABLE organizer_coupons ADD COLUMN approval_status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'approved'");
+  await tryAlter('ALTER TABLE organizer_coupons ADD COLUMN approval_notes TEXT NULL');
+  await tryAlter('ALTER TABLE organizer_coupons ADD COLUMN approved_by VARCHAR(64) NULL');
+  await tryAlter('ALTER TABLE organizer_coupons ADD COLUMN approved_at TIMESTAMP NULL');
+  await tryAlter('ALTER TABLE organizer_coupons ADD COLUMN deleted_at TIMESTAMP NULL');
+  // Q523: code must be unique per-organizer, not globally — two different organizers can use the
+  // same code word. Rescope from the original migration 0003's global UNIQUE KEY.
+  try {
+    await query('ALTER TABLE organizer_coupons DROP INDEX uq_coupon_code');
+  } catch (e) {
+    if (e.code !== 'ER_CANT_DROP_FIELD_OR_KEY') throw e;
+  }
+  await tryAlter('ALTER TABLE organizer_coupons ADD UNIQUE KEY uq_org_coupon_code (org_id, code)');
 }

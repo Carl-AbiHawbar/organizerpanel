@@ -36,6 +36,14 @@ function hasSellableInventory(wizard: Record<string, unknown>): boolean {
   return wizardTickets(wizard).some((t) => Number(t.capacity) > 0);
 }
 
+// Q394: mirrors organizerRoutes.js's MIN_EVENT_DESCRIPTION_LENGTH/hasMinDescriptionLength.
+const MIN_EVENT_DESCRIPTION_LENGTH = 200;
+
+function hasMinDescriptionLength(wizard: Record<string, unknown>): boolean {
+  const basics = (wizard.basics || {}) as { description?: string };
+  return String(basics.description ?? "").trim().length >= MIN_EVENT_DESCRIPTION_LENGTH;
+}
+
 type ListEvent = {
   id: string;
   title: string;
@@ -734,6 +742,10 @@ export async function demoOrganizerEventsBulk(ids: string[], action: string) {
         results.push({ id, error: 'At least one sellable ticket type is required' });
         continue;
       }
+      if (!hasMinDescriptionLength(w)) {
+        results.push({ id, error: `Add a bit more detail to the description — at least ${MIN_EVENT_DESCRIPTION_LENGTH} characters` });
+        continue;
+      }
       applyEventUpdate(id, {
         forceStatus: 'pending',
         pendingNote: 'Submitted for approval',
@@ -789,6 +801,9 @@ export async function demoOrganizerPublishFlow(id: string, action: string, extra
   if (action === 'submit' || action === 'publish') {
     if (!hasSellableInventory(w)) {
       throw new Error('Cannot publish without at least one sellable inventory.');
+    }
+    if (!hasMinDescriptionLength(w)) {
+      throw new Error(`Add a bit more detail to the description — at least ${MIN_EVENT_DESCRIPTION_LENGTH} characters.`);
     }
     applyEventUpdate(id, {
       forceStatus: 'pending',
@@ -1612,24 +1627,6 @@ export async function demoRecordInstallmentPayment(id: string, body?: { amount?:
   pushAudit('installment_payment_record', {
     id: p.id, buyer: p.buyerName, event: events.find((e) => e.id === p.eventId)?.title,
     seq: next.seq, amount: next.amount, method: next.method, completed: p.status === 'completed',
-  });
-  return mapDemoPlan(p);
-}
-
-export async function demoExtendInstallmentDue(id: string, days: number) {
-  await delay();
-  ensureDemoSession();
-  const p = installmentPlans.find((x) => x.id === id);
-  if (!p) throw new Error('Installment plan not found');
-  if (p.status !== 'active') throw new Error(`Plan is ${p.status} — nothing to extend`);
-  const d = Math.floor(Number(days));
-  if (!Number.isFinite(d) || d < 1 || d > 60) throw new Error('Extension must be between 1 and 60 days');
-  for (const s of p.schedule) {
-    if (!s.paidAt && s.dueAt) s.dueAt = new Date(new Date(s.dueAt).getTime() + d * 86400000).toISOString();
-  }
-  if (p.nextDueAt) p.nextDueAt = new Date(new Date(p.nextDueAt).getTime() + d * 86400000).toISOString();
-  pushAudit('installment_due_extend', {
-    id: p.id, buyer: p.buyerName, event: events.find((e) => e.id === p.eventId)?.title, days: d,
   });
   return mapDemoPlan(p);
 }

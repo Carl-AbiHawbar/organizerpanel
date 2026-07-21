@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
+    <!-- SEO fix batch 2026-07-17: authenticated organizer tool, no public content — keep it out of
+         search results even if a crawler ignores robots.txt or reaches a page via an external link.
+         SEO questionnaire sweep 2026-07-21 (Q356): dist/index.html already had this tag live, but
+         this SOURCE index.html (what `vite build` regenerates dist/ from) never got it — the next
+         rebuild would have silently dropped this defense-in-depth layer. -->
+    <meta name="robots" content="noindex, nofollow" />
     <!-- Same-origin font still needs crossorigin so preload matches @font-face (fixes missing brand face on some desktop browsers). -->
     <link rel="preload" href="/media/fonts/MonumentExtended-Ultrabold.otf?v=1" as="font" type="font/otf" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
